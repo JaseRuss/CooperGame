@@ -16,8 +16,8 @@ export interface SkyLook {
   /** No air (the Moon): only the reflections and tone mapping, no sky. */
   airless?: boolean;
   exposure?: number;
-  /** How high Father Christmas flies over the player at Christmas. */
-  santaHeight?: number;
+  /** Whose sky Father Christmas may cross at the moment, at Christmas: nobody's if it's empty, and he never comes if it's left out. */
+  santa?: () => THREE.Vector3[];
 }
 
 const VERTEX = /* glsl */ `
@@ -137,7 +137,7 @@ export class Atmosphere {
       scene.add(this.sky);
       if (CHRISTMAS) {
         this.snowfall = new Snowfall(scene);
-        this.santa = new SantaFlight(scene, () => sun.target.position, look.santaHeight ?? 62);
+        if (look.santa) this.santa = new SantaFlight(scene, look.santa);
       }
     }
   }

@@ -216,6 +216,8 @@ const HAS_NIGHT_SKY = NIGHT || ZOMBIES;
 /** How long the sky takes to go from day to full night (seconds), and how dark each fallen base makes it. */
 const DUSK_SECONDS = 30;
 const DARKNESS_PER_BASE = 0.8;
+/** It's dusk from this dark on: once the second base is down. */
+const DUSK = 0.3;
 const DAY_SKY = new THREE.Color(0x9fd3f0);
 const DUSK_SKY = new THREE.Color(0xe0946a);
 const NIGHT_SKY = new THREE.Color(0x0d1733);
@@ -614,7 +616,7 @@ export class Game {
     this.sun.shadow.bias = -0.0015;
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
-    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, JUNGLE ? { zenith: 0x7fa8a8, clouds: 0.7 } : { clouds: 0.5 });
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, JUNGLE ? { zenith: 0x7fa8a8, clouds: 0.7 } : { clouds: 0.5, santa: HAS_NIGHT_SKY ? () => this.darkSkies() : undefined });
 
     window.addEventListener('resize', () => this.onResize());
 
@@ -804,6 +806,12 @@ export class Game {
     if (this.darkness >= target) return;
     this.darkness = Math.min(target, this.darkness + dt / DUSK_SECONDS);
     this.applyDarkness();
+  }
+
+  /** Whose sky Father Christmas can cross at Christmas: everyone's at dusk and by night, and nobody's by day. */
+  private darkSkies(): THREE.Vector3[] {
+    if (this.darkness < DUSK) return [];
+    return this.player2 ? [this.player.position, this.player2.position] : [this.player.position];
   }
 
   /** Sets the sky, fog, sun and moon, stars, headlight and music for how dark it is. */

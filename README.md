@@ -150,9 +150,10 @@ sound on.
 Until the end of 2026 the whole game is dressed up for Christmas: snow on the ground and falling
 past you, trees, fairy lights and snowmen at the bases and in the towns, Santa hats for our side,
 antlers and red noses for the enemy, carols instead of the usual music (and a blizzard instead of
-the jungle's rain storm). Look up now and then for Father Christmas. There's no setting for it: it
-goes by the date on your computer and is gone from 1 January 2027. Nothing about how the game plays
-is different.
+the jungle's rain storm). Look up for Father Christmas on the tank levels at dusk and by night: on
+Day to Night he's out once the second enemy base has fallen, and on Zombie Attack all along. There's
+no setting for it: it goes by the date on your computer and is gone from 1 January 2027. Nothing
+about how the game plays is different.
 
 ## Playing
 
