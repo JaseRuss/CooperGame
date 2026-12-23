@@ -7,6 +7,10 @@ import { plastic, shade, ARMY_GREEN } from '../utils/plastic';
 import { createFigureMesh } from '../entities/Soldier';
 import { PartBuilder, loftGeometry, sandbagGeometry, tubeX, tubeZ, type LoftSection } from '../utils/modelKit';
 import { buildJeep, buildTruck } from './Vehicles';
+import { CHRISTMAS } from '../core/season';
+import { bulbs, candyCane, christmasTree, festiveMesh, lightString, presents, put, reindeer, snowman, v3, wreath, type Parts } from '../look/festive';
+import { frost } from '../look/ground';
+import { addShelter } from '../look/Snowfall';
 
 const WALL_RADIUS = BASE_RADIUS + 5;
 const GATE_HALF_WIDTH = 9;
@@ -194,6 +198,7 @@ export class HomeBase {
     });
 
     this.buildPad();
+    for (const part of this.root.children) part.userData.noSnow = true; // kept swept, so its markings show
     this.buildWall();
     this.buildGateTowers();
     this.buildTents();
@@ -206,6 +211,75 @@ export class HomeBase {
     this.buildGuards();
     this.buildMotorPool();
     this.placeKeepsake();
+    if (CHRISTMAS) this.dressForChristmas();
+  }
+
+  /**
+   * Snow on the camp, trees and snowmen where nobody drives (between the tents and by the flag),
+   * candy canes and lights at the gates, and the repair bay strung with lights. None of it is solid.
+   */
+  private dressForChristmas(): void {
+    if (this.bayFrame) this.bayFrame.userData.noSnow = true; // it's indoors (its roof has been done)
+    frost(this.root);
+    const { turn, flagSide } = this.layout;
+    const back = this.gateAngle + turn + Math.PI;
+    const parts: Parts = [];
+    /** Stands something on the ground at an angle and distance from the middle, facing the middle (-Z) unless turned. */
+    const stand = (made: Parts, angle: number, r: number, reach: number, spin = 0): void => {
+      if (this.gateAngles.some((gate) => inLane(angle, { angle, r, reach }, gate))) return;
+      const p = this.polar(angle, r);
+      parts.push(...put(made, p.x, this.gy(p.x, p.y), p.y, this.facingCenter(p.x, p.y) + Math.PI + spin));
+    };
+    stand(christmasTree(11, 1), back - 0.21, 46, 4);
+    stand(christmasTree(9, 2), back + 0.21, 46, 4);
+    stand(snowman('top'), back + 0.13, 41, 1.5, 0.3);
+    stand(snowman('santa'), this.gateAngle + flagSide * (FLAG_SPOT.angle + 0.09), FLAG_SPOT.r + 2, 1.5, Math.PI);
+    stand(presents(6, 1.3, 0.9, 3), this.gateAngle + flagSide * (FLAG_SPOT.angle - 0.02), FLAG_SPOT.r + 1.5, 1.5);
+    stand(reindeer(true), back - 0.33, 37, 2, 0.5);
+
+    // The gates: candy canes either side of the road, a wreath on each tower and lights across the top.
+    const gapHalf = Math.asin(GATE_HALF_WIDTH / WALL_RADIUS);
+    for (const gate of this.gateAngles) {
+      const at = (across: number, r: number): THREE.Vector3 => {
+        const p = this.polar(gate, r);
+        return v3(p.x - Math.sin(gate) * across, 0, p.y + Math.cos(gate) * across);
+      };
+      const towers = [-1, 1].map((s) => this.polar(gate + s * (gapHalf + 0.07), WALL_RADIUS + 1));
+      const yaw = this.facingCenter(Math.cos(gate), Math.sin(gate));
+      for (const [i, s] of [-1, 1].entries()) {
+        const out = this.polar(gate, 2.15);
+        const t = towers[i];
+        parts.push(...put(wreath(0.95), t.x + out.x, this.gy(t.x, t.y) + 6.9, t.y + out.y, yaw));
+        for (const r of [WALL_RADIUS + 7, WALL_RADIUS + 13]) {
+          const p = at(s * (GATE_HALF_WIDTH + 1.6), r);
+          parts.push(...put(candyCane(4.2), p.x, this.gy(p.x, p.z), p.z, yaw + (s > 0 ? Math.PI : 0)));
+        }
+      }
+      const [a, b] = towers.map((t) => v3(t.x, this.gy(t.x, t.y) + 8.2, t.y));
+      parts.push(...lightString(a, b, 0.7, 0.8, 0.13));
+    }
+    this.root.add(festiveMesh(parts));
+
+    // Inside the repair bay: lights along the eaves and over each arch, and a garland at each end.
+    if (!this.bayFrame) return;
+    const bay: Parts = [];
+    const eave = 5.2;
+    const rise = 2.8;
+    const { x: halfW, z: halfL } = this.bayHalf;
+    for (const s of [-1, 1]) {
+      for (let k = -2; k < 2; k++) bay.push(...lightString(v3(s * (halfW - 0.35), eave - 0.1, k * 4), v3(s * (halfW - 0.35), eave - 0.1, k * 4 + 4), 0.45, 0.35, 0.08));
+      const z = s * (halfL + 0.42);
+      bay.push(...bulbs(Array.from({ length: 27 }, (_, i) => v3(-Math.cos((i / 26) * Math.PI) * (halfW + 0.1), eave + Math.sin((i / 26) * Math.PI) * (rise + 0.05), z)), 0.12));
+      // (Up on the arch: the way through is where the camera looks.)
+      bay.push(...put(wreath(0.9), 0, eave + rise + 0.35, z + s * 0.15, s > 0 ? Math.PI : 0));
+      // Presents on the workbenches, and stockings... well, a little tree in the corner.
+      bay.push(...put(presents(3, 0.4, 0.4, 8 + s), s * (halfW - 0.9), 1.06, 5.4), ...put(christmasTree(1.5, 4 + s, false), s * (halfW - 0.9), 1.06, -5.6));
+    }
+    const strung = festiveMesh(bay);
+    this.bayFrame.add(strung);
+    const yaw = this.bayFrame.rotation.y;
+    addShelter(this.center.x, this.center.z, halfW + 0.3, halfL + 0.5, this.groundY + eave + rise, yaw);
+    for (const p of [back - 0.42, back, back + 0.42].map((a) => this.polar(a, 45))) addShelter(this.center.x + p.x, this.center.z + p.y, 3, 4, this.groundY + 3, this.facingCenter(p.x, p.y));
   }
 
   /** The family member's keepsake stands on a plinth beside the road, just outside the gate. */
@@ -630,17 +704,19 @@ export class HomeBase {
     const yaw = this.facingCenter(p.x, p.y);
     const pad = this.place(p.x, p.y, yaw);
     const top = PAD_TOP + 0.03; // a hair above the main pad so the two don't flicker
-    this.mesh(new THREE.CylinderGeometry(11, 11.3, 0.25, 48), plastic(0x55604f), pad, 0, top - 0.125, 0);
+    this.mesh(new THREE.CylinderGeometry(11, 11.3, 0.25, 48), plastic(0x55604f), pad, 0, top - 0.125, 0).userData.noSnow = true;
 
     const white = new THREE.MeshStandardMaterial({ color: 0xf4f1e4, polygonOffset: true, polygonOffsetFactor: -2 });
     const ring = new THREE.Mesh(new THREE.RingGeometry(9.6, 10.3, 64), white);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = top + 0.02;
+    ring.userData.noSnow = true;
     pad.add(ring);
     for (const [x, w, d] of [[-1.6, 0.7, 5], [1.6, 0.7, 5], [0, 3.2, 0.7]]) {
       const bar = new THREE.Mesh(new THREE.PlaneGeometry(w, d), white);
       bar.rotation.x = -Math.PI / 2;
       bar.position.set(x, top + 0.025, 0);
+      bar.userData.noSnow = true;
       pad.add(bar);
     }
 
@@ -767,7 +843,9 @@ export class HomeBase {
       const a = archPoint(t, 0, -0.32);
       roof.add(new THREE.BoxGeometry(0.1, 0.1, HALF_L * 2 + 1.2), roofMat, a.x, a.y, 0, 0, 0, Math.atan2(a.y - EAVE, a.x) - Math.PI / 2);
     }
-    roof.buildInto(bay, true, true);
+    const covered = new THREE.Group();
+    roof.buildInto(covered, true, true);
+    bay.add(frost(covered));
 
     // Work lamps hanging from the roof between the frames, kept high so the chase cam sees over them.
     const lamps = new PartBuilder();
@@ -943,6 +1021,7 @@ export class HomeBase {
       // Figures face -Z; point them away from (or toward) the centre.
       guard.rotation.y = this.facingCenter(p.x, p.y) + (s.outward ? 0 : Math.PI);
       guard.position.set(p.x, this.gy(p.x, p.y) + 0.3, p.y);
+      guard.userData.noSnow = true;
       this.root.add(guard);
     }
   }

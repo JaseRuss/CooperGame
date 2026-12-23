@@ -14,6 +14,7 @@ import {
   SITE_ROAD_WIDTH,
   enemyArmyOfSite,
 } from '../world/Landmarks';
+import { CHRISTMAS } from '../core/season';
 
 export interface MapHouse {
   x: number;
@@ -137,7 +138,8 @@ export class WorldMap {
         const z = -WORLD_HALF + (iz + 0.5) * cell;
         const t = Math.max(0, Math.min(1, (heightAt(x, z) / TERRAIN_HEIGHT + 1) / 2));
         const g = Math.round(95 + t * 60);
-        ctx.fillStyle = `rgb(${Math.round(55 + t * 50)},${g},${Math.round(45 + t * 20)})`;
+        const snow = 150 + t * 70;
+        ctx.fillStyle = CHRISTMAS ? `rgb(${Math.round(snow - 14)},${Math.round(snow)},${Math.round(snow + 14)})` : `rgb(${Math.round(55 + t * 50)},${g},${Math.round(45 + t * 20)})`;
         ctx.fillRect(x - cell / 2, z - cell / 2, cell + 1, cell + 1);
       }
     }
@@ -145,9 +147,9 @@ export class WorldMap {
     // Forests: dark green patches with a softer rim.
     for (const f of forests) {
       const grad = ctx.createRadialGradient(f.x, f.z, f.radius * 0.3, f.x, f.z, f.radius);
-      grad.addColorStop(0, 'rgba(38,78,34,0.95)');
-      grad.addColorStop(0.8, 'rgba(44,88,38,0.85)');
-      grad.addColorStop(1, 'rgba(50,95,42,0)');
+      grad.addColorStop(0, CHRISTMAS ? 'rgba(74,112,92,0.9)' : 'rgba(38,78,34,0.95)');
+      grad.addColorStop(0.8, CHRISTMAS ? 'rgba(92,130,112,0.8)' : 'rgba(44,88,38,0.85)');
+      grad.addColorStop(1, CHRISTMAS ? 'rgba(130,160,150,0)' : 'rgba(50,95,42,0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.arc(f.x, f.z, f.radius, 0, Math.PI * 2);
@@ -255,7 +257,7 @@ export class WorldMap {
     const s = width / metersAcross;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    ctx.fillStyle = '#35502f';
+    ctx.fillStyle = CHRISTMAS ? '#6d7d8c' : '#35502f';
     ctx.fillRect(0, 0, width, height);
 
     ctx.setTransform(s, 0, 0, s, width / 2 - cx * s, height / 2 - cz * s);

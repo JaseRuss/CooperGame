@@ -3,6 +3,9 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { heightAt } from './Terrain';
 import { plastic, shade, ARMY_GREEN } from '../utils/plastic';
 import { PartBuilder, tubeX, tubeZ } from '../utils/modelKit';
+import { CHRISTMAS } from '../core/season';
+import { christmasTree, festiveMesh, lightString, put, snowman, v3 } from '../look/festive';
+import { frost } from '../look/ground';
 
 /** A round helipad with nothing overhead, so the chopper can lift straight off it. */
 const PAD_RADIUS = 9;
@@ -99,6 +102,7 @@ export class ChopperStation {
 
     this.lamp = new THREE.MeshStandardMaterial({ color: 0xffd060, emissive: 0xffb020, emissiveIntensity: 0.4 });
     this.build();
+    if (CHRISTMAS) this.dressForChristmas();
 
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     for (const sx of [-1, 1]) {
@@ -132,6 +136,18 @@ export class ChopperStation {
     // The windsock swings about in the breeze.
     this.sock.rotation.y = 0.5 + Math.sin(this.time * 0.7) * 0.35 + Math.sin(this.time * 2.3) * 0.08;
     this.sock.rotation.z = -0.12 + Math.sin(this.time * 1.9) * 0.06;
+  }
+
+  private dressForChristmas(): void {
+    this.rotor.userData.noSnow = true;
+    const z = SIGN_Z;
+    this.root.add(festiveMesh([
+      ...lightString(v3(-3.9, SIGN_HEIGHT + 0.3, z - 0.3), v3(3.9, SIGN_HEIGHT + 0.3, z - 0.3), 0.5, 0.35, 0.11),
+      ...lightString(v3(-3.9, SIGN_HEIGHT + 0.3, z + 0.3), v3(3.9, SIGN_HEIGHT + 0.3, z + 0.3), 0.5, 0.35, 0.11),
+      ...put(christmasTree(6, 3), -6.4, 0, z),
+      ...put(snowman('santa'), 6.2, 0, z, Math.PI),
+    ]));
+    frost(this.root);
   }
 
   private build(): void {
@@ -184,6 +200,7 @@ export class ChopperStation {
     markings.rotation.x = -Math.PI / 2;
     markings.position.y = PAD_TOP + 0.01;
     markings.receiveShadow = true;
+    markings.userData.noSnow = true;
     this.root.add(markings);
 
     // "CHOPPER STATION" on both faces of the board.

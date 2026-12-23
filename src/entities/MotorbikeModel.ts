@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { PartBuilder, loftGeometry, tubeX, tubeZ } from '../utils/modelKit';
 import { plastic, shade, ARMY_RED } from '../utils/plastic';
+import { CHRISTMAS } from '../core/season';
+import { antlers, hang, lightString, put, redNose, santaHat } from '../look/festive';
 
 /**
  * The toy sports bike, laid out at real motorbike size (metres) and scaled up to the toy army's
@@ -103,6 +105,7 @@ function addRider(b: PartBuilder, skin: THREE.Material, kit: THREE.Material, bla
   b.add(new THREE.SphereGeometry(0.125, 16, 12), kit, head.x, head.y, head.z, 0, 0, 0, 1, 0.95, 1.08);
   // (The sphere's phi = -PI/2 faces -Z: the visor wraps round the front, just proud of the helmet.)
   b.add(new THREE.SphereGeometry(0.128, 14, 6, -Math.PI * 0.85, Math.PI * 0.7, Math.PI * 0.34, Math.PI * 0.26), visor, head.x, head.y, head.z - 0.012);
+  if (CHRISTMAS) hang(b, kit, put(santaHat(0.138), head.x, head.y + 0.05, head.z + 0.015, 0.3));
   b.add(new THREE.BoxGeometry(0.16, 0.05, 0.06), kit, head.x, head.y - 0.09, head.z - 0.1);
   b.add(new THREE.BoxGeometry(0.03, 0.05, 0.22), skin, head.x, head.y + 0.1, head.z + 0.02); // a stripe down the middle
   // Arms from the shoulders to the grips, bent at the elbows; gloves on the grips.
@@ -236,6 +239,11 @@ export function buildMotorbike(color: number): MotorbikeParts {
     ], 28, 2.8),
     body,
   );
+  if (CHRISTMAS) {
+    hang(b, body, put(redNose(0.085), 0, 0.8, -0.86));
+    hang(b, body, put(antlers(0.15), 0, 0.9, -0.68));
+    for (const s of [-1, 1]) hang(b, body, lightString(new THREE.Vector3(s * 0.17, 0.86, 0.1), new THREE.Vector3(s * 0.08, 0.99, 0.78), 0.11, 0.03, 0.02));
+  }
   b.add(new THREE.BoxGeometry(0.28, 0.24, 0.012), glass, 0, 1.06, -0.62, 0.95); // leaning back toward the rider
   for (const s of [-1, 1]) {
     b.add(new THREE.SphereGeometry(0.05, 12, 8), lamp, s * 0.075, 0.85, -0.8, 0, 0, 0, 1.2, 0.7, 0.5);

@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import type { Keepsake } from '../core/config';
 import { plastic } from '../utils/plastic';
+import { CHRISTMAS } from '../core/season';
+import { festiveMesh, presents, put, santaHat, type Parts } from '../look/festive';
+import { frost } from '../look/ground';
 
 const PLINTH_TOP = 1.2;
 
@@ -287,5 +290,14 @@ export function buildKeepsake(kind: Keepsake, name: string): THREE.Group {
   plaque.position.set(0, PLINTH_TOP / 2, 3.51);
   g.add(plaque);
   BUILDERS[kind](g);
+  if (CHRISTMAS) {
+    // Snow on it all, presents round the corners of the plinth, and a Santa hat for the dinosaur.
+    plaque.userData.noSnow = true;
+    frost(g);
+    const trim: Parts = [];
+    for (const [x, z, seed] of [[-2.7, 2.7, 1], [2.7, 2.7, 2], [2.7, -2.7, 3], [-2.7, -2.7, 4]]) trim.push(...put(presents(3, 0.5, 0.62, seed + kind.length), x, PLINTH_TOP, z));
+    if (kind === 'dinosaur') trim.push(...put(santaHat(0.95), 0, PLINTH_TOP + 7.1, 2.1, Math.PI, 1, 0.12));
+    g.add(festiveMesh(trim));
+  }
   return g;
 }

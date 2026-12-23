@@ -9,6 +9,7 @@ import { ImpactEffects } from '../combat/ImpactEffects';
 import { JamCannon } from '../combat/JamCannon';
 import { NightSky } from '../world/NightSky';
 import { loadSettings, saveSettings, AIM_SPEED_SCALE, GRAPHICS_QUALITY, type Settings } from '../core/Settings';
+import { Atmosphere } from '../look/Atmosphere';
 import { MISSION, startMission } from '../core/config';
 import { Facility, isOutsidePrisonPerimeter, ROOF_TOP, JETTY, type ClimbSpot, type FacilityLayout } from './Facility';
 import { Lighthouse } from './Lighthouse';
@@ -162,6 +163,8 @@ export class PrisonGame {
   private readonly hud: HUD;
   private readonly sound = new Sound(MISSION);
   private readonly sun: THREE.DirectionalLight;
+  /** The sky, reflections and tone mapping. */
+  private readonly atmosphere: Atmosphere;
   private readonly hemi: THREE.HemisphereLight;
   private readonly fog: THREE.Fog;
   private readonly clock = new THREE.Clock();
@@ -291,6 +294,7 @@ export class PrisonGame {
     sh.far = 200;
     this.sun.shadow.bias = -0.0008;
     this.scene.add(this.sun, this.sun.target);
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x3f7fc8, clouds: 0.45 });
     // A few real lights that hop between the floodlight poles nearest the player (the rest just glow).
     for (let i = 0; i < LAMP_LIGHTS; i++) {
       const light = new THREE.PointLight(0xffe2a8, 0, 42, 2);
@@ -414,6 +418,7 @@ export class PrisonGame {
       this.sun.shadow.map = null;
       this.sun.shadow.mapSize.set(size, size);
     }
+    this.atmosphere.setQuality(this.settings.graphicsQuality);
     this.input.setAimScale(AIM_SPEED_SCALE[this.settings.aimSpeed]);
     this.sound.setVolumes(this.settings.sfxVolume, this.settings.musicVolume);
     this.followers?.setNameTags(this.settings.nameTags, this.settings.buddyNames);

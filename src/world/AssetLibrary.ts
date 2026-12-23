@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { JUNGLE } from '../core/config';
+import { CHRISTMAS } from '../core/season';
+import { snowModel, stringLights, trimTree } from '../look/dressModels';
 
 /**
  * CC0 models in public/models/<dir>. The Kenney city kits keep their own Textures/colormap.png;
@@ -150,6 +152,19 @@ function prepareMaterials(obj: THREE.Object3D): void {
   });
 }
 
+/** The jungle trees that get baubles (there are thousands of trees, so it's only these few kinds). */
+const TRIMMED_JUNGLE = ['tree_default_dark', 'tree_detailed_dark', 'tree_palmDetailedTall'];
+
+/** Christmas: snow on everything, lights round the houses and shops, and baubles on the trees. */
+function dressForChristmas(group: AssetGroup, name: string, model: THREE.Object3D): void {
+  if (group === 'tree') trimTree(model, 13, true, name.length);
+  else if (group === 'jungleTree' && TRIMMED_JUNGLE.includes(name)) trimTree(model, 11, false, name.length);
+  else if (group === 'house') stringLights(model);
+  else if (group === 'commercial' && name.startsWith('building')) stringLights(model, name.includes('skyscraper'));
+  // Leaves slope more than roofs do, so they hold snow at a steeper angle.
+  snowModel(model, ['tree', 'jungleTree', 'undergrowth'].includes(group) ? 0.3 : undefined);
+}
+
 /** Loads and caches every GLB model used to populate the world. */
 export class AssetLibrary {
   private readonly models = new Map<string, THREE.Object3D>();
@@ -170,6 +185,7 @@ export class AssetLibrary {
       loader.load(job.url, (gltf) => {
         enableShadows(gltf.scene);
         if (JUNGLE_GROUPS.includes(job.group)) prepareMaterials(gltf.scene);
+        if (CHRISTMAS) dressForChristmas(job.group, job.name, gltf.scene);
         this.models.set(`${job.group}/${job.name}`, gltf.scene);
         loaded += 1;
         onProgress?.(loaded, total);

@@ -1,5 +1,9 @@
 import type { WorldMap, MapView, MapDrawOptions } from '../ui/WorldMap';
 import type { TownData, Pt } from './TownData';
+import { CHRISTMAS } from '../core/season';
+
+/** The ground under snow, on the map at Christmas (the rest of it is all one colour). */
+const SNOWY: Record<string, string> = { wood: '#5f7f70', water: '#6f9cba', parking: '#7a8088', court: '#757a80', yard: '#8d8b88', playground: '#9b8a84', scrub: '#8296a0' };
 
 /** How many metres across the little corner map shows. */
 const MINI_METERS = 260;
@@ -53,19 +57,19 @@ export class TownMap {
       pts.forEach((p, i) => (i ? ctx.lineTo(...px(p)) : ctx.moveTo(...px(p))));
       if (close) ctx.closePath();
     };
-    ctx.fillStyle = '#3e5a34';
+    ctx.fillStyle = CHRISTMAS ? '#8b9aa8' : '#3e5a34';
     ctx.fillRect(0, 0, size, size);
     const fills: Record<string, string> = { wood: '#2c4526', garden: '#4a6a3c', grass: '#4d6e3d', pitch: '#4f7a3a', parking: '#5c5e60', playground: '#7a5040', water: '#2f6f9e', basin: '#4a6e3a', school: '#5e8a45', scrub: '#435e34', allotment: '#5e5634', court: '#5c5a56', astro: '#4f8a46', lawn: '#4f7a3a', yard: '#6a5e4c' };
     for (const a of t.areas) {
       path(a.pts, true);
-      ctx.fillStyle = fills[a.kind] ?? '#4a6a3c';
+      ctx.fillStyle = (CHRISTMAS ? SNOWY[a.kind] : fills[a.kind]) ?? (CHRISTMAS ? '#97a6b4' : '#4a6a3c');
       ctx.fill();
     }
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (const r of t.roads) {
       path(r.pts, false);
-      ctx.strokeStyle = FOOT.has(r.kind) ? '#8f8770' : '#d8d4c6';
+      ctx.strokeStyle = CHRISTMAS ? (FOOT.has(r.kind) ? '#66707a' : '#41474e') : FOOT.has(r.kind) ? '#8f8770' : '#d8d4c6';
       ctx.lineWidth = Math.max(1.5, (FOOT.has(r.kind) ? r.width * 0.8 : r.width + 1) * RES);
       ctx.stroke();
     }
@@ -131,7 +135,7 @@ export class TownMap {
     const sy = (z: number) => (z - centreZ) * s + h / 2;
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#26361f';
+    ctx.fillStyle = CHRISTMAS ? '#5f6d7a' : '#26361f';
     ctx.fillRect(0, 0, w, h);
     ctx.imageSmoothingEnabled = true;
     // The pre-drawn plan, the part of it in view.

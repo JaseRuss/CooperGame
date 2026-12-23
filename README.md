@@ -145,6 +145,15 @@ until you click or press a key, and a controller button doesn't count, so if
 you're playing on a controller, click the game or press a key once to turn the
 sound on.
 
+## The Christmas version
+
+Until the end of 2026 the whole game is dressed up for Christmas: snow on the ground and falling
+past you, trees, fairy lights and snowmen at the bases and in the towns, Santa hats for our side,
+antlers and red noses for the enemy, carols instead of the usual music (and a blizzard instead of
+the jungle's rain storm). Look up now and then for Father Christmas. There's no setting for it: it
+goes by the date on your computer and is gone from 1 January 2027. Nothing about how the game plays
+is different.
+
 ## Playing
 
 - **Who's who:** green (you and your buddies) and **red** are friendly; **tan**
@@ -755,7 +764,8 @@ level select.
 ## Credits
 
 The tanks, soldiers, bases, the music and nearly everything else are made in
-code. The ready-made pieces are all free to use, and the pause screen lists them
+code. (The Christmas carols are traditional or long out of copyright, and are played by the game's
+own synthesiser too.) The ready-made pieces are all free to use, and the pause screen lists them
 too:
 
 - **[kenney.nl](https://kenney.nl/)**: City Kit Suburban, City Kit Commercial,

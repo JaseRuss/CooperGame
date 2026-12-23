@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createFigureMesh } from '../entities/Soldier';
 import { plastic, shade } from '../utils/plastic';
+import { CHRISTMAS } from '../core/season';
 
 /** An officer's peaked cap with a bright red band, worn over the helmet so he stands out in a scope. */
 export function officerCap(color: number): THREE.Group {
@@ -27,7 +28,8 @@ export function medicHelmet(): THREE.Group {
   cover.position.y = 1.665;
   g.add(cover);
   const red = plastic(0xd02a22);
-  for (const z of [-0.21, 0.21]) {
+  const out = CHRISTMAS ? 0.265 : 0.21; // on the front of his Santa hat's fur
+  for (const z of [-out, out]) {
     const a = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.035, 0.02), red);
     const b = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.12, 0.02), red);
     a.position.set(0, 1.76, z);

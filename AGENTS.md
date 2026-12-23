@@ -27,6 +27,35 @@ shipped once so it doesn't ship again.
   and renders nearly black; `AssetLibrary` sets their materials to matte on load.
 - Friendly armies are green (player) and red; enemies are tan and blue.
 
+## The look of things: `src/look/`
+
+- `Atmosphere.ts` gives each level its sky, clouds, reflections and tone mapping (one per game, in
+  its constructor). A level that sets `scene.background` or the fog keeps doing so: the sky follows them.
+- `shader.ts` adds optional looks to three's own shader chunks, switched on per material by a
+  define: `paint` (parts of one mesh in their own colours, still one draw call), `snowy` and
+  `groundDetail`. They work alongside a material's own `onBeforeCompile`, and
+  cloning a material keeps them.
+- Big areas of ground should use `groundMaterial('grass' | 'mud', ...)` from `ground.ts`, not a flat colour.
+- Don't lay the edge of a large ground plane exactly in a camera's plane: the dungeon's ground did,
+  and was drawn over the soldiers up to the chest.
+
+## The Christmas version
+
+- `CHRISTMAS` in `src/core/season.ts` is true until 1 January 2027 by the player's clock, and is
+  worked out once as the page loads. **It is not an option in the menu, on purpose.** To bring it
+  back another year, change the date there.
+- It may only change how things look and sound: no colliders, pickups, damage, sizes or timings.
+  Decorations on loaded models are left out of their bounds for the same reason (`attach` in
+  `dressModels.ts`).
+- The kit: `festive.ts` (trees, lights, hats, presents...), `costumes.ts` (Santa hats for friends,
+  antlers for enemies), `frost(root)` in `ground.ts` (snow on everything under `root`; set
+  `userData.noSnow` on what should stay clear), `Snowfall.ts` (`addShelter` keeps it out from under
+  a roof) and `src/audio/carols.ts`.
+- A new level or model needs to look right both ways. Check it with the computer's clock (or
+  Playwright's `page.clock.setFixedTime`) before and after 1 January.
+- Watch the triangle count: anything placed by the hundred should use `bauble`, `wreath(r, true)`
+  and no shadow.
+
 ## Case study: the invisible enemy helicopter
 
 **Symptom:** in game the enemy helicopter showed up as "a small tube and nothing else".

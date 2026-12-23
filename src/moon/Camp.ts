@@ -6,6 +6,8 @@ import { mulberry32 } from '../utils/rng';
 import { dome, tube, WHITE, STEEL, DARK } from '../world/MoonBase';
 import { makeCrate, MOON_G } from './Buggy';
 import { approach, DROP_DISTANCE, DROP_RADIUS, CRATES_NEEDED, type Faction } from './Layout';
+import { CHRISTMAS } from '../core/season';
+import { christmasTree, festiveMesh, presents, put } from '../look/festive';
 
 /** What a camp's building sequence can ask of the game around it. */
 export interface BuildFx {
@@ -213,6 +215,16 @@ export class Camp {
     planter.position.set(-9, 0, 4);
     planter.rotation.y = Math.PI * 0.8;
     this.group.add(planter);
+
+    // A Christmas tree beside the camp (there's no snow up here, but they've brought one all the same).
+    if (CHRISTMAS) {
+      this.group.add(
+        festiveMesh([
+          ...put(christmasTree(6.5, index + 1), 16, 0, 14),
+          ...put(presents(4, 0.8, 0.8, index + 5), pallet.x + 3.8, 0, pallet.z),
+        ]),
+      );
+    }
 
     this.group.add(this.buildGroup);
     this.makeBuild();

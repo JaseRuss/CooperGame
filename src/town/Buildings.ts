@@ -8,6 +8,10 @@ import { WATER_GROUPS } from '../prison/groups';
 import { withDetail } from './Surfaces';
 import { CAR_TYPES, parkedCars, type CarPlacement } from './Cars';
 import { OpeningWriter, WINDOWS, SCHOOL_WINDOW, DOUBLE_DOOR, DOOR_CELLS, GARAGE_DOORS, type Cell } from './Openings';
+import { CHRISTMAS } from '../core/season';
+import { christmasTree, festiveMesh, festivePlastic, put, star, wreath } from '../look/festive';
+import { frost } from '../look/ground';
+import { paint, snowy, twinkle } from '../look/shader';
 
 /** White and pale grey render on most of the new houses (as in a drone shot of the estate), some buff, a few rows of red brick. */
 const WALLS = [0xf4f3ef, 0xefeee9, 0xe9e8e3, 0xf6f4ee, 0xe3e2dd, 0xdcdbd6, 0xece6d8, 0xd9c7a8, 0xf1f0ec, 0xa9654e, 0xb5765c];
@@ -222,6 +226,11 @@ class PolyGrid {
   }
 }
 
+/** Snow on the town at Christmas. */
+function snowed<T extends THREE.Material>(mat: T, from = 0.45): T {
+  return CHRISTMAS ? snowy(mat, 1, from) : mat;
+}
+
 /** The school's own building, flagpole and flag (it isn't on the map, so it's built here). */
 /** An enemy pen holding two of our squad, away from the route down the hill. */
 export interface Pen {
@@ -282,6 +291,8 @@ export class Buildings {
   private readonly gardenLines: Line[] = [];
   private readonly gardenGrid = new PolyGrid();
   private readonly openings = new OpeningWriter();
+  /** The eaves with fairy lights along them at Christmas. */
+  private readonly eaves: [THREE.Vector3, THREE.Vector3][] = [];
 
   constructor(private readonly world: RAPIER.World, scene: THREE.Scene, private readonly town: TownData) {
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
@@ -292,7 +303,8 @@ export class Buildings {
     const rng = mulberry32(2611);
     for (const b of town.buildings) this.building(b, walls, rng);
     this.school = this.buildSchool();
-    const mesh = walls.build(withDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), 'building'));
+    const mesh = walls.build(snowed(withDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), 'building')));
+    if (CHRISTMAS) this.fairyLights();
     this.group.add(mesh);
     this.group.add(this.openings.build());
     this.count.buildings = town.buildings.length;
@@ -308,6 +320,24 @@ export class Buildings {
     this.barriers();
     this.cars(rng);
     scene.add(this.group);
+  }
+
+  /** Fairy lights along the front of getting on for half the houses: one instanced mesh for each colour. */
+  private fairyLights(): void {
+    const colors = ['red', 'gold', 'green', 'blue'] as const;
+    const at: THREE.Vector3[][] = colors.map(() => []);
+    for (const [a, b] of this.eaves) {
+      const n = Math.max(2, Math.round(a.distanceTo(b) / 0.6));
+      for (let i = 0; i <= n; i++) at[i % 4].push(a.clone().lerp(b, i / n).add(new THREE.Vector3(0, i % 2 ? -0.1 : -0.02, 0)));
+    }
+    const m = new THREE.Matrix4();
+    colors.forEach((c, k) => {
+      if (!at[k].length) return;
+      const im = new THREE.InstancedMesh(paint(new THREE.OctahedronGeometry(0.085), c, twinkle(k / 4)), festivePlastic(), at[k].length);
+      at[k].forEach((v, i) => im.setMatrixAt(i, m.makeTranslation(v)));
+      im.computeBoundingSphere();
+      this.group.add(im);
+    });
   }
 
   private ground(p: Pt): number {
@@ -453,6 +483,12 @@ export class Buildings {
     const dt = street ? (street.x - r.c.x) * -r.uz + (street.z - r.c.z) * r.ux : 1;
     const endOn = Math.abs(ds) / L > Math.abs(dt) / W;
     const front = endOn ? 0 : Math.sign(dt) || 1;
+    if (CHRISTMAS && !garage && street && hash(r.c.z, r.c.x) < 0.45) {
+      const end = Math.sign(ds) || 1;
+      const y = eave - 0.06;
+      if (endOn) this.eaves.push([at(end * (L + o + 0.03), -W - o, y), at(end * (L + o + 0.03), W + o, y)]);
+      else this.eaves.push([at(-L - o, front * (W + o + 0.03), y), at(L + o, front * (W + o + 0.03), y)]);
+    }
     const doorAt = n > 1 ? Math.floor(n / 2) : -1;
     const look = hash(r.c.x, r.c.z);
     // The way each long side faces (+t), and each end (+s).
@@ -638,7 +674,13 @@ export class Buildings {
     p.add(new THREE.CylinderGeometry(0.09, 0.12, 11, 10), plastic(0xdedede), poleAt.x, py + 5.5, poleAt.z);
     p.add(new THREE.SphereGeometry(0.18, 10, 8), plastic(0xd4a017), poleAt.x, py + 11.1, poleAt.z);
     p.add(new THREE.CylinderGeometry(0.7, 0.8, 0.4, 12), plastic(0x9a9a92), poleAt.x, py + 0.1, poleAt.z);
-    p.buildInto(this.group);
+    for (const m of p.buildInto(this.group)) frost(m);
+    if (CHRISTMAS) {
+      // The school's tree, on the side of the pole away from the buildings (not solid).
+      const d = Math.hypot(cc.x - c.x, cc.z - c.z) || 1;
+      const t = { x: poleAt.x + ((cc.x - c.x) / d) * 5, z: poleAt.z + ((cc.z - c.z) / d) * 5 };
+      this.group.add(festiveMesh(put(christmasTree(9, 9), t.x, this.ground(t), t.z)));
+    }
     const flag = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.4).translate(1.15, 0, 0), new THREE.MeshStandardMaterial({ color: 0x4b7a2e, side: THREE.DoubleSide }));
     flag.position.set(poleAt.x, py + 1.2, poleAt.z);
     flag.rotation.y = Math.atan2(cc.z - c.z, c.x - cc.x);
@@ -1063,8 +1105,8 @@ export class Buildings {
     const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.28, 1, 6, 1, true).translate(0, 0.5, 0), withDetail(new THREE.MeshStandardMaterial({ color: 0x6b4a2e, roughness: 0.95 }), 'bark'), n);
     const leafy = spots.filter((s) => !s.conifer);
     const pines = spots.filter((s) => s.conifer);
-    const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), withDetail(new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), 'leaves'), leafy.length);
-    const cone = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 8).translate(0, 0.5, 0), withDetail(new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), 'leaves'), pines.length);
+    const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), snowed(withDetail(new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), 'leaves'), 0.3), leafy.length);
+    const cone = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 8).translate(0, 0.5, 0), snowed(withDetail(new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), 'leaves'), 0.3), pines.length);
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const col = new THREE.Color();
@@ -1184,8 +1226,20 @@ export class Buildings {
       pole.setMatrixAt(i, m);
       head.setMatrixAt(i, m);
     });
-    for (const im of [pole, head]) {
-      im.castShadow = true;
+    const lamps: THREE.InstancedMesh[] = [pole, head];
+    for (const im of lamps) im.castShadow = true;
+    if (CHRISTMAS) {
+      // A lit star and a wreath up every lamp post, and the post striped like a candy cane.
+      const trim = festiveMesh([
+        ...put(star(0.42), 0.3, 4.9, 0),
+        ...put(wreath(0.36, true), 0, 4.0, -0.1),
+        ...[0.5, 1.2, 1.9, 2.6, 3.3].map((y) => paint(new THREE.CylinderGeometry(0.1, 0.1, 0.34, 7, 1, true), 'red').translate(0, y, 0)),
+      ]);
+      const trims = new THREE.InstancedMesh(trim.geometry, trim.material, n);
+      trims.instanceMatrix.copy(pole.instanceMatrix);
+      lamps.push(trims);
+    }
+    for (const im of lamps) {
       im.computeBoundingSphere();
       this.group.add(im);
     }
@@ -1215,7 +1269,7 @@ export class Buildings {
         }
       }
       if (!pieces.length) continue;
-      const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), withDetail(new THREE.MeshStandardMaterial({ color: k.color, roughness: kind === 'hedge' ? 1 : 0.9 }), kind === 'hedge' ? 'leaves' : kind === 'fence' || kind === 'garden' ? 'planks' : 'stone'), pieces.length);
+      const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), snowed(withDetail(new THREE.MeshStandardMaterial({ color: k.color, roughness: kind === 'hedge' ? 1 : 0.9 }), kind === 'hedge' ? 'leaves' : kind === 'fence' || kind === 'garden' ? 'planks' : 'stone')), pieces.length);
       const m = new THREE.Matrix4();
       pieces.forEach((p, i) => {
         const mid = { x: (p.a.x + p.b.x) / 2, z: (p.a.z + p.b.z) / 2 };

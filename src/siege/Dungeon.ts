@@ -18,6 +18,10 @@ import {
   BUFF,
 } from '../world/StirlingCastle';
 import type { GuardPost } from '../prison/Facility';
+import { CHRISTMAS } from '../core/season';
+import { christmasTree, festiveMesh, lightString, put, snowman, v3, wreath, type Parts } from '../look/festive';
+import { frost, groundMaterial } from '../look/ground';
+import { addShelter } from '../look/Snowfall';
 
 /** The courtyard: inside the walls it runs from -YARD_X to YARD_X across and -YARD_Z to YARD_Z deep. */
 export const YARD_X = 35.5;
@@ -162,6 +166,8 @@ export class Dungeon {
   /** Fires and the like that want a real light, besides the wall torches. */
   private readonly extraTorches: THREE.Vector3[] = [];
   private time = 0;
+  /** The cell block. */
+  private block?: THREE.Object3D;
 
   /**
    * `royal`: the Great Castle's dungeon, dressed like Stirling Castle: round corner towers and a
@@ -177,8 +183,23 @@ export class Dungeon {
     this.buildProps();
     const torches = this.buildTorches(cellList);
     this.layout = { cells: cellList, guards: this.guardPosts(), torches };
+    // (The cells are open-fronted alcoves in the front of the block: straw, not snow, on their floors.)
+    for (const part of this.group.children) frost(part, part === this.block ? 3 : 0);
+    if (CHRISTMAS) this.dressForChristmas();
     // Colliders added now aren't seen by queries until the world steps.
     this.world.step();
+  }
+
+  /** Lights along the front of the cells, wreaths by the gate, and a tree and a snowman in the corners of the yard. Nothing solid. */
+  private dressForChristmas(): void {
+    const parts: Parts = [...put(christmasTree(8, 8), -WALL_X + 8, 0, WALL_Z - 9), ...put(snowman(), WALL_X - 8.5, 0, WALL_Z - 9, 0.7)];
+    const width = this.layout.cells.length * CELL_PITCH + 2;
+    const z = DOOR_Z + 0.35;
+    const n = Math.max(1, Math.round(width / 5));
+    for (let i = 0; i < n; i++) parts.push(...lightString(v3(-width / 2 + (i * width) / n, 4.6, z), v3(-width / 2 + ((i + 1) * width) / n, 4.6, z), 0.45, 0.4, 0.1));
+    for (const s of [-1, 1]) parts.push(...put(wreath(1), s * (GATE_HALF + 4.5), 6.2, WALL_Z - 4.85, Math.PI));
+    this.group.add(festiveMesh(parts));
+    addShelter(0, DOOR_Z - CELL_DEPTH / 2, width / 2, CELL_DEPTH / 2, 4.4);
   }
 
   // ---------- helpers ----------
@@ -202,14 +223,16 @@ export class Dungeon {
   private buildGround(): void {
     const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     this.world.createCollider(RAPIER.ColliderDesc.cuboid(300, 0.5, 300).setTranslation(0, -0.5, 0), body);
-    const grass = new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: GRASS, roughness: 1 }));
+    const grass = new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), groundMaterial('grass', { color: GRASS }));
     grass.position.y = -0.02;
     grass.receiveShadow = true;
-    const dirt = new THREE.Mesh(new THREE.PlaneGeometry(WALL_X * 2, WALL_Z * 2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: GROUND, roughness: 1 }));
+    // (It stops short of the wall's middle line: that's exactly where the camera starts, and an edge right
+    // in its plane can be clipped so badly that the ground covers the players. The lane outside is the same.)
+    const dirt = new THREE.Mesh(new THREE.PlaneGeometry(WALL_X * 2, WALL_Z * 2 - 0.9).rotateX(-Math.PI / 2), groundMaterial('mud', { color: GROUND }));
     dirt.position.y = 0;
     dirt.receiveShadow = true;
     // A paved apron in front of the cells and a road from the gate up to it.
-    const paving = new THREE.MeshStandardMaterial({ color: PAVING, roughness: 0.95 });
+    const paving = groundMaterial('mud', { color: PAVING, roughness: 0.95 });
     const apron = new THREE.Mesh(new THREE.PlaneGeometry(52, 9).rotateX(-Math.PI / 2), paving);
     apron.position.set(0, 0.02, -15.5);
     apron.receiveShadow = true;
@@ -217,8 +240,8 @@ export class Dungeon {
     road.position.set(0, 0.02, 13);
     road.receiveShadow = true;
     // The road carries on out through the gate.
-    const lane = new THREE.Mesh(new THREE.PlaneGeometry(9, 80).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x7a6a4a, roughness: 1 }));
-    lane.position.set(0, 0.015, WALL_Z + 40);
+    const lane = new THREE.Mesh(new THREE.PlaneGeometry(9, 80).rotateX(-Math.PI / 2), groundMaterial('mud', { color: 0x7a6a4a }));
+    lane.position.set(0, 0.015, WALL_Z + 39.4);
     lane.receiveShadow = true;
     this.group.add(grass, dirt, apron, road, lane);
   }
@@ -312,6 +335,7 @@ export class Dungeon {
     }
     const roof = new THREE.Group();
     p.buildInto(roof);
+    this.block = roof;
     this.group.add(roof);
     if (this.royal) this.addRoyalRoof(width, depth);
     this.solid({ x: 0, y: BLOCK_HEIGHT / 2, z: BLOCK_BACK + depth / 2, hx: width / 2, hy: BLOCK_HEIGHT / 2, hz: depth / 2 });

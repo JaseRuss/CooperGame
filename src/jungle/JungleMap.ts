@@ -1,4 +1,5 @@
 import type { WorldMap, MapView, MapDrawOptions } from '../ui/WorldMap';
+import { CHRISTMAS } from '../core/season';
 
 const CELL = 5;
 export interface MapTerrain {
@@ -99,7 +100,7 @@ export class JungleMap {
       for (let gx = lo(centreX); gx <= hi(centreX); gx++) {
         if (!this.seen[gz * this.n + gx]) continue;
         const shade = 0x2f + ((gx * 7 + gz * 13) % 5) * 3;
-        ctx.fillStyle = this.water?.[gz * this.n + gx] ? `rgb(${shade},${shade + 50},${shade + 110})` : `rgb(${Math.round(shade * 0.55)},${shade + 24},${Math.round(shade * 0.5)})`;
+        ctx.fillStyle = this.water?.[gz * this.n + gx] ? `rgb(${shade},${shade + 50},${shade + 110})` : CHRISTMAS ? `rgb(${shade + 62},${shade + 78},${shade + 90})` : `rgb(${Math.round(shade * 0.55)},${shade + 24},${Math.round(shade * 0.5)})`;
         ctx.fillRect(sx(gx * CELL - this.half), sy(gz * CELL - this.half), CELL * s + 0.6, CELL * s + 0.6);
       }
     }

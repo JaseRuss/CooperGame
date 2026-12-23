@@ -5,6 +5,10 @@ import type { Solids } from '../jungle/Props';
 import type { Clearing } from '../jungle/Forest';
 import { mulberry32 } from '../utils/rng';
 import { createFigureMesh, createPoseFigure, CARRY_CRATE_AT } from '../entities/Soldier';
+import { CHRISTMAS } from '../core/season';
+import { christmasTree, festiveMesh, lightString, presents, put, snowman, v3, type Parts } from '../look/festive';
+import { frost, groundMaterial } from '../look/ground';
+import { addShelter } from '../look/Snowfall';
 
 /*
  * The trench level's ground plan. Our trench line runs across the map (along X) on the south (+Z)
@@ -354,15 +358,15 @@ export function buildBattlefield(scene: THREE.Scene, solids: Solids, ourColor: n
   const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 
   // The ground: jungle floor at the back, churned mud between the lines.
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3c5a2c, roughness: 1 }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), groundMaterial('grass', { color: 0x3c5a2c }));
   ground.receiveShadow = true;
   scene.add(ground);
-  const mud = new THREE.Mesh(new THREE.PlaneGeometry(SCENERY_HALF * 2 + 40, 92).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: MUD, roughness: 1 }));
+  const mud = new THREE.Mesh(new THREE.PlaneGeometry(SCENERY_HALF * 2 + 40, 92).rotateX(-Math.PI / 2), groundMaterial('mud', { color: MUD }));
   mud.position.y = 0.01;
   mud.receiveShadow = true;
   scene.add(mud);
   for (const lane of [1, -1]) {
-    const strip = new THREE.Mesh(new THREE.PlaneGeometry(16, 84).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x4f4a33, roughness: 1 }));
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(16, 84).rotateX(-Math.PI / 2), groundMaterial('mud', { color: 0x4f4a33 }));
     strip.position.set(0, 0.012, lane * 84);
     strip.receiveShadow = true;
     scene.add(strip);
@@ -375,8 +379,8 @@ export function buildBattlefield(scene: THREE.Scene, solids: Solids, ourColor: n
   solids.box(0, 1.1, Z_HALF + 1, SIDE_WALL, 1.1, 0.6);
 
   // Shell holes all over no man's land (just dark patches with a lip: nothing to trip on).
-  const craterMat = new THREE.MeshStandardMaterial({ color: 0x2e2419, roughness: 1 });
-  const lipMat = new THREE.MeshStandardMaterial({ color: 0x5a4733, roughness: 1 });
+  const craterMat = groundMaterial('mud', { color: 0x2e2419 });
+  const lipMat = groundMaterial('mud', { color: 0x5a4733 });
   for (let i = 0; i < 150; i++) {
     const r = 1.2 + rng() * 2.8;
     const x = i < 60 ? (rng() * 2 - 1) * (X_HALF - 2) : Math.sign(rng() - 0.5) * (SIDE_WALL + 3 + rng() * (SCENERY_HALF - SIDE_WALL - 3));
@@ -478,7 +482,7 @@ export function buildBattlefield(scene: THREE.Scene, solids: Solids, ourColor: n
       }
     }
   };
-  const mudMat = new THREE.MeshStandardMaterial({ color: MUD, roughness: 1 });
+  const mudMat = groundMaterial('mud', { color: MUD });
   trenchLine(1, PARAPET_Z, [], OUR_GAPS.map((x): [number, number] => [x, GAP_HALF]), true);
   for (let i = 0; i < ENEMY_LINES.length; i++) {
     const g = enemyGaps(i);
@@ -686,7 +690,8 @@ export function buildBattlefield(scene: THREE.Scene, solids: Solids, ourColor: n
   p.add(box(0.1, 1.3, 0.1), woodDark, SNIPER_RACK.x - 0.5, STEP_H + 0.65, SNIPER_RACK.z + 0.25);
   p.add(box(0.1, 1.3, 0.1), woodDark, SNIPER_RACK.x + 0.5, STEP_H + 0.65, SNIPER_RACK.z + 0.25);
   p.add(box(1.2, 0.08, 0.12), wood, SNIPER_RACK.x, STEP_H + 1.2, SNIPER_RACK.z + 0.25);
-  p.buildInto(scene, false, true);
+  for (const mesh of p.buildInto(scene, false, true)) frost(mesh);
+  if (CHRISTMAS) dressTrench(scene);
 
   // Our field gun (aimed by the player), and theirs (scenery), each with its limber, shells and crew.
   const gun = fieldGun(ourColor);
@@ -705,6 +710,21 @@ export function buildBattlefield(scene: THREE.Scene, solids: Solids, ourColor: n
   mg.position.copy(MG_AT);
   scene.add(mg);
   return { gun, barrel: gun.getObjectByName('barrel') as THREE.Object3D, recoil: gun.getObjectByName('recoil') as THREE.Object3D };
+}
+
+/** The truce hasn't broken out yet, but there are trees up behind the lines, and lights along our dugouts. None of it is solid. */
+function dressTrench(scene: THREE.Scene): void {
+  const parts: Parts = [
+    ...put(christmasTree(6.5, 6), AID_POST.x + 6.5, 0, AID_POST.z + 1),
+    ...put(snowman('santa'), AID_POST.x + 3.6, 0, AID_POST.z + 3.6),
+    ...put(presents(5, 1, 0.8, 7), AMMO_DUMP.x + DUG_W / 2 + 1.6, 0, AMMO_DUMP.z - 1),
+  ];
+  for (const [c, face] of [[AMMO_DUMP, -1], ...DUGOUTS.map((d) => [d.at, 1])] as [THREE.Vector3, number][]) {
+    const z = c.z + (face * DUG_D) / 2 + face * 0.38;
+    for (let k = 0; k < 3; k++) parts.push(...lightString(v3(c.x - DUG_W / 2 + (k * DUG_W) / 3, 2.45, z), v3(c.x - DUG_W / 2 + ((k + 1) * DUG_W) / 3, 2.45, z), 0.35, 0.22, 0.06));
+    addShelter(c.x, c.z, DUG_W / 2 + 0.6, DUG_D / 2 + 0.3, 2.6);
+  }
+  scene.add(festiveMesh(parts));
 }
 
 /** The big gun's barrel pivots this high, and its muzzle is this far out in front of the pivot. */

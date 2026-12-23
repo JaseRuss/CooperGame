@@ -28,6 +28,7 @@ import {
   GOLD,
 } from './StirlingCastle';
 import { buildKeep, buildGreatHall, buildPowderStore, buildBombard, buildWizardTower, buildHayCart, STONE, STONE_DARK, WOOD } from './Medieval';
+import { groundMaterial } from '../look/ground';
 
 const WALL = 100; // wall line, local
 const WALL_HEIGHT = 7;
@@ -429,7 +430,7 @@ export class Fortress {
     const flat = (w: number, d: number, color: number, x: number, z: number, offset: number) => {
       const m = new THREE.Mesh(
         new THREE.PlaneGeometry(w, d),
-        new THREE.MeshStandardMaterial({ color, roughness: 1, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset }),
+        groundMaterial('mud', { color, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset }),
       );
       m.rotation.x = -Math.PI / 2;
       m.position.set(x, 0.05, z);

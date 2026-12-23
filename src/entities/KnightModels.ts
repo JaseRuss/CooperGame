@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { PartBuilder, loftGeometry, tubeX, tubeZ } from '../utils/modelKit';
 import { plastic, shade } from '../utils/plastic';
 import { WOOD, WOOD_DARK } from '../world/Medieval';
+import { CHRISTMAS } from '../core/season';
+import { antlers, hang, lightString, put as place, redNose, santaHat } from '../look/festive';
+import { paint } from '../look/shader';
 
 /**
  * The knights mission's enemy vehicles, moulded like the army men: an old field cannon wheeled
@@ -100,6 +103,10 @@ function gunner(p: PartBuilder, body: THREE.Material, kit: THREE.Material, step:
   // Kettle helmet: a dome with a wide brim.
   put(new THREE.SphereGeometry(0.17, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), kit, up(0, 0.8, 0));
   put(new THREE.CylinderGeometry(0.29, 0.3, 0.04, 16), kit, up(0, 0.8, 0));
+  if (CHRISTMAS) {
+    const at = up(0, 0.83, 0);
+    hang(p, body, place(santaHat(0.18, 'green', 'red'), at.x, at.y, at.z, 0, 1, lean));
+  }
   // Arms reaching forward and down to the handle.
   for (const s of [-1, 1]) {
     const shoulder = up(s * 0.25, 0.56, 0);
@@ -168,6 +175,10 @@ export function buildCannonParts(color: number): CannonParts {
       for (const z of [-1.7, -0.9, 0.2, 0.6]) p.add(tubeZ(0.3 - (z < 0 ? 0.04 : -0.04), 0.3 - (z < 0 ? 0.04 : -0.04), 0.1, 18), dark, 0, 0, z);
       p.add(tubeZ(0.3, 0.24, 0.3, 18), bronze, 0, 0, -1.9); // muzzle swell
       p.add(new THREE.CircleGeometry(0.17, 14), plastic(0x1c1a18), 0, 0, -2.06, Math.PI);
+      if (CHRISTMAS) {
+        hang(p, bronze, place(antlers(0.32), 0, 0.12, -1.35));
+        hang(p, bronze, place(redNose(0.2), 0, 0.08, -2.12));
+      }
       p.add(tubeX(0.1, 0.8, 10), dark, 0, 0, 0); // trunnions
       for (const s of [-1, 1]) p.add(new THREE.TorusGeometry(0.1, 0.035, 6, 10, Math.PI).rotateY(Math.PI / 2), dark, s * 0.12, 0.3, 0.1); // lifting dolphins
       p.add(new THREE.SphereGeometry(0.05, 6, 4), plastic(0x2e3036), 0, 0.3, 0.9); // touch hole
@@ -285,6 +296,12 @@ export function buildDragonParts(color: number): DragonParts {
         const size = 0.55 - Math.abs(z + 0.5) * 0.04;
         p.add(new THREE.ConeGeometry(size * 0.55, size * 1.4, 4), dark, 0, y + (z < -3 ? 0.3 : 0.35), z, -0.35);
       }
+      // A collar of bells and a string of lights at Christmas.
+      if (CHRISTMAS) {
+        hang(p, scales, place([paint(new THREE.TorusGeometry(0.72, 0.12, 7, 20), 'red')], 0, 1.95, -4.95, 0, 1, -0.3));
+        for (let i = -2; i <= 2; i++) hang(p, scales, place([paint(new THREE.SphereGeometry(0.15, 9, 7), 'gold', 0.3)], Math.sin(i * 0.5) * 0.78, 1.95 - Math.cos(i * 0.5) * 0.78, -4.8));
+        for (const s of [-1, 1]) hang(p, scales, lightString(v(s * 1.5, 0.9, -2), v(s * 1.25, 0.9, 2.6), 0.5, 0.35, 0.1));
+      }
       // Legs tucked up in flight, with pale claws.
       for (const s of [-1, 1]) {
         for (const [z, back] of [[-1.6, 0], [2.2, 1]] as const) {
@@ -339,6 +356,10 @@ export function buildDragonParts(color: number): DragonParts {
         ], 18, 2.6),
         scales,
       );
+      if (CHRISTMAS) {
+        hang(p, scales, place(redNose(0.3), 0, 0.2, -2.1));
+        hang(p, scales, place(antlers(0.75), 0, 0.15, 0.1));
+      }
       // Lower jaw hanging a little open, with a hot glow inside and a row of teeth.
       p.add(new THREE.BoxGeometry(0.72, 0.22, 1.6), scales, 0, -0.42, -1.05, 0.18);
       p.add(new THREE.BoxGeometry(0.5, 0.12, 1.2), plastic(0xff6a1a), 0, -0.26, -1.15, 0.1);

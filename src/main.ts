@@ -6,10 +6,13 @@ import { JungleGame } from './jungle/JungleGame';
 import { MoonGame } from './moon/MoonGame';
 import { TrenchGame } from './trench/TrenchGame';
 import { TownGame } from './town/TownGame';
+import { CHRISTMAS } from './core/season';
 import { PRISON, JAILBREAK, JUNGLE, MOON, TRENCH, TOWN } from './core/config';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 app.style.position = 'relative';
+// The tab's little tank wears a Santa hat too.
+if (CHRISTMAS) document.querySelector<HTMLLinkElement>('link[rel=icon]')!.href = `${import.meta.env.BASE_URL}favicon-christmas.svg`;
 if (PRISON) new PrisonGame(app);
 else if (JAILBREAK) new JailbreakGame(app);
 else if (JUNGLE) new JungleGame(app);

@@ -3,6 +3,9 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import type { AssetLibrary, AssetGroup } from '../world/AssetLibrary';
 import { PartBuilder, sandbagGeometry, tubeZ } from '../utils/modelKit';
 import { plastic, shade } from '../utils/plastic';
+import { CHRISTMAS } from '../core/season';
+import { christmasTree, festiveMesh, put, snowman } from '../look/festive';
+import { frost } from '../look/ground';
 
 const WOOD = 0x8b5e38;
 const WOOD_DARK = 0x5a3b24;
@@ -180,7 +183,7 @@ export class Lookout {
     // A sack-cloth flag on a pole from the roof.
     p.add(new THREE.CylinderGeometry(0.06, 0.08, 3.2, 6), dark, x + 3.6, T + 6.9, z - 3.6);
     p.add(new THREE.BoxGeometry(1.5, 0.9, 0.04), cloth, x + 4.4, T + 8.1, z - 3.6);
-    p.buildInto(scene as unknown as THREE.Object3D);
+    for (const m of p.buildInto(scene as unknown as THREE.Object3D)) frost(m);
   }
 }
 
@@ -268,7 +271,8 @@ export function buildOutpost(assets: AssetLibrary, scene: THREE.Scene, solids: S
     crateColliders.push(solids.box(x + dx, 0.8 * s, z + dz, s, 0.8 * s, s, yaw));
     cratePoints.push(new THREE.Vector3(x + dx, 0, z + dz));
   }
-  const crateMeshes = p.buildInto(scene as unknown as THREE.Object3D);
+  const crateMeshes = p.buildInto(scene as unknown as THREE.Object3D).map((m) => frost(m));
+  if (CHRISTMAS) scene.add(festiveMesh([...put(christmasTree(6, name.length), x + 3.5, 0, z - 14), ...put(snowman(army === 'tan' ? 'top' : 'santa'), x - 1.5, 0, z + 9, 2.6)]));
   const flagMaterial = flag(scene, x - 3, z - 9, color);
   const dump = new Target(`${name} ammo dump`, dumpHut.obj, new THREE.Vector3(x, 1.5, z), 4.5, 8, dumpHut.colliders, solids);
   return { name, army, x, z, r, dump, huts: outbuildings, crates: { meshes: crateMeshes, colliders: crateColliders, points: cratePoints }, beacon: beacon(scene, x, z), flagMaterial };
@@ -326,6 +330,7 @@ export function buildAirbase(scene: THREE.Scene, solids: Solids, x: number, z: n
   hp.add(new THREE.CylinderGeometry(7, 7, 18, 14, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), plastic(0x7a8070), 0, 0, 0);
   hp.add(new THREE.BoxGeometry(14, 0.3, 18), plastic(0x3a3d3a), 0, 0.05, 0);
   hp.buildInto(hangar);
+  frost(hangar);
   hangar.position.set(x + 58, 0, z);
   hangar.rotation.y = Math.PI / 2;
   scene.add(hangar);
@@ -340,7 +345,7 @@ export function buildAirbase(scene: THREE.Scene, solids: Solids, x: number, z: n
   }
   dp.add(new THREE.CylinderGeometry(0.1, 0.12, 6, 6), plastic(0xe8e4d0), x - 44, 3, z - 11);
   dp.add(new THREE.ConeGeometry(0.5, 2.4, 8).rotateZ(-Math.PI / 2), plastic(0xff7a2a), x - 42.6, 5.6, z - 11);
-  dp.buildInto(scene as unknown as THREE.Object3D);
+  for (const m of dp.buildInto(scene as unknown as THREE.Object3D)) frost(m);
   const jets: Target[] = [];
   [-30, -4, 22].forEach((dx, i) => {
     const jet = toyJet(color);
@@ -441,6 +446,6 @@ export function buildCamp(scene: THREE.Scene, solids: Solids, x: number, z: numb
     p.add(new THREE.BoxGeometry(1.8, 1.2, 0.1), iron, sh.x, 1.0, sh.z, 0, yaw);
     solids.box(gun.x, 0.6, gun.z, 0.5, 0.6, 0.9, yaw);
   }
-  p.buildInto(scene as unknown as THREE.Object3D);
+  for (const m of p.buildInto(scene as unknown as THREE.Object3D)) frost(m);
   return { x, z, r: 13, fire, guns };
 }

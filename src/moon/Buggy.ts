@@ -4,6 +4,8 @@ import { plastic, shade, ARMY_GREEN } from '../utils/plastic';
 import { createCheeringFigure } from '../entities/Soldier';
 import { damp, clamp } from '../utils/math';
 import type { MoonTerrain } from './MoonTerrain';
+import { CHRISTMAS } from '../core/season';
+import { hang, lightString, presents, put } from '../look/festive';
 
 /**
  * Moon gravity is about a sixth of Earth's (1.6 m/s²). The buggy's is a bit stronger than that so
@@ -232,6 +234,11 @@ export class Buggy {
     p.add(new THREE.CylinderGeometry(0.015, 0.02, 2.3, 4), steel, -0.86, 1.6, -2.72);
     p.add(new THREE.SphereGeometry(0.06, 6, 5), plastic(0xe0503f), -0.86, 2.76, -2.72);
     p.add(new THREE.BoxGeometry(0.02, 0.24, 0.42), orange, -0.86, 2.5, -2.94);
+    // The buggy's nose is toward +Z.
+    if (CHRISTMAS) {
+      for (const x of [-0.99, 0.99]) hang(p, body, lightString(v(x, 0.52, -0.45), v(x, 0.52, -2.8), 0.24, 0.05, 0.05));
+      hang(p, body, put(presents(4, 0.55, 0.42, 3), 0, 0.14, -2.2));
+    }
     p.buildInto(g);
 
     const driver = createCheeringFigure(ARMY_GREEN, true);

@@ -17,6 +17,8 @@ import {
   KNIGHTS,
   ZOMBIES,
 } from '../core/config';
+import { CHRISTMAS } from '../core/season';
+import { groundDetail } from '../look/shader';
 
 const noise2D = createNoise2D(mulberry32(WORLD_SEED));
 
@@ -308,14 +310,15 @@ export function buildTerrain(): TerrainBuild {
   // Light, sunny "playmat" greens so the darker army-green plastic stands out.
   // The jungle floor is deeper and muddier, but still lighter than the green plastic.
   // The knights' meadows are lush; the zombie mission's grass has gone dull and dry.
-  const pick = (day: string, jungle: string, knights: string, zombies: string) => new THREE.Color(JUNGLE ? jungle : KNIGHTS ? knights : ZOMBIES ? zombies : day);
-  const grass = pick('#8dbb55', '#6f9c3e', '#84bd4e', '#86b456');
-  const grassHigh = pick('#b2c26a', '#8aa748', '#a9c95f', '#a3b666');
-  const dirt = pick('#bda673', '#9a7a4e', '#b39a66', '#9e8c68');
-  const sand = pick('#e3d29a', '#c9b27a', '#e0cf96', '#c8bb92');
-  const lakeBed = pick('#8a8a5c', '#6b6a3e', '#86895a', '#6f6a58');
+  // At Christmas it's all under snow, with the lie of the land in the blues of the hollows.
+  const pick = (day: string, jungle: string, knights: string, zombies: string, snow: string) => new THREE.Color(CHRISTMAS ? snow : JUNGLE ? jungle : KNIGHTS ? knights : ZOMBIES ? zombies : day);
+  const grass = pick('#8dbb55', '#6f9c3e', '#84bd4e', '#86b456', '#dbe5ee');
+  const grassHigh = pick('#b2c26a', '#8aa748', '#a9c95f', '#a3b666', '#eaf0f5');
+  const dirt = pick('#bda673', '#9a7a4e', '#b39a66', '#9e8c68', '#f2f5f8');
+  const sand = pick('#e3d29a', '#c9b27a', '#e0cf96', '#c8bb92', '#c9d2d8');
+  const lakeBed = pick('#8a8a5c', '#6b6a3e', '#86895a', '#6f6a58', '#7f9098');
   // Hollows are a slightly deeper, fresher green (still well lighter than the green plastic).
-  const grassLow = grass.clone().multiplyScalar(0.9).lerp(new THREE.Color('#5fa84f'), 0.2);
+  const grassLow = CHRISTMAS ? new THREE.Color('#c3d2e2') : grass.clone().multiplyScalar(0.9).lerp(new THREE.Color('#5fa84f'), 0.2);
   // Colour stops by height: about half the ground is below 0 m, so the hollows get their own shade.
   const stops: [number, THREE.Color][] = [
     [-TERRAIN_HEIGHT * 0.65, grassLow],
@@ -361,6 +364,7 @@ export function buildTerrain(): TerrainBuild {
     metalness: 0,
   });
   addContours(material);
+  groundDetail(material, CHRISTMAS ? 'snow' : 'grass');
 
   const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
