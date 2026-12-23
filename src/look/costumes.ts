@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MOON, ZOMBIES } from '../core/config';
 import { CHRISTMAS } from '../core/season';
 import { ARMY_BLUE, ARMY_TAN } from '../utils/plastic';
+import { headOf } from '../entities/armyMen';
 import { antlers, put, redNose, santaHat, type Parts } from './festive';
 
 /**
@@ -29,7 +30,19 @@ export function costume(figure: THREE.BufferGeometry, color: number, hips: numbe
   const side = isReindeer(color) ? 'reindeer' : 'santa';
   let looks = dressed.get(figure);
   if (!looks) dressed.set(figure, (looks = {}));
-  return (looks[side] ??= mergeGeometries([figure, ...hat(side, hips, head)]) as THREE.BufferGeometry);
+  if (looks[side]) return looks[side];
+  // An army man's hat goes wherever his head is; the others stand up straight.
+  const at = head === 'helmet' ? headOf(figure) : undefined;
+  const parts = at ? helmetHat(side).map((g) => g.applyMatrix4(at)) : hat(side, hips, head);
+  const geo = mergeGeometries([figure, ...parts]) as THREE.BufferGeometry;
+  geo.userData = { ...figure.userData };
+  return (looks[side] = geo);
+}
+
+/** A hat to go over a helmet, measured from the middle of the head. */
+function helmetHat(side: 'santa' | 'reindeer'): Parts {
+  if (side === 'santa') return put(santaHat(0.206), 0, 0.078, 0.016, 0.4);
+  return [...put(antlers(0.185), 0, 0.045, 0.02), ...put(redNose(0.042), 0, -0.036, -0.145)];
 }
 
 function hat(side: 'santa' | 'reindeer', y: number, head: Head): Parts {

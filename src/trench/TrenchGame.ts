@@ -20,12 +20,15 @@ import { Forest } from '../jungle/Forest';
 import { Solids } from '../jungle/Props';
 import { Explosives, type Blast } from '../jungle/Explosives';
 import {
-  X_HALF, PARAPET_Z, STEP_H, STEP_Z, FLOOR_Z, LADDERS, BREACHES, GUN, AID_POST, RESPAWN, AMMO_DUMP, DUGOUTS, MG_AT, SNIPER_RACK, OUR_GAPS, COMMS,
-  GUN_PIVOT_Y, GUN_MUZZLE, SCENERY_HALF, SIDE_WALL, zoneOf, onStep, route, clearings, buildBattlefield, lineAt,
-} from './Layout';
-import { Troops, type Man, type Phase, type Front } from './Troops';
+  AID_POST, AMMO_DUMP, DUGOUTS, ENEMY_GUN, FRONT, GUN, NESTS, OFFICER_POSTS, PITS, RACK_STEP, RAIDERS, RESPAWN, SCENERY_HALF, SIDE_WALL, TRENCH_HEAD, X_HALF,
+  breaches, cleared, grounded, heightAt, ladderNear, ladders, onStep, onto, ourStepNear, posts, route, runs, stepTop, stroll, walkLength, zoneOf, type Ladder, type Spot,
+} from './Plan';
+import { buildBattlefield, MG_AT, MG_STAND } from './Battlefield';
+import { GUN_MUZZLE, GUN_PIVOT_Y } from './Guns';
+import { Troops, type Front, type Man, type Phase, type Place, type Role, type Target } from './Troops';
 import { Medic, officerCap, fallenFigure } from './Figures';
 import { Gas } from './Gas';
+import { Mist } from './Mist';
 
 const SHADOW_HALF = 40;
 /** The level after this one, started this many seconds after the victory screen. */
@@ -35,31 +38,35 @@ const SHOT_RANGE = 160;
 const TRACER_TIME = 0.06;
 /** What one of their rounds takes off the player (there's no healing here). */
 const ENEMY_DAMAGE = 8;
+/** The same for a round from a machine gun, and a bayonet. */
+const MG_DAMAGE = 7;
+const BAYONET_DAMAGE = 22;
 /** Hit points: their riflemen, their officers, our men in the trench (and in the assault). */
 const ENEMY_HP = 2;
+/** Raiders take one more: they come on through a hit. */
+const RAIDER_HP = ENEMY_HP + 1;
 const OFFICER_HP = 3;
 const OFFICER_VS_TROOPS = 0.12;
 const OUR_HP = 3;
-/** Their officers out in their trenches: two in the front line and one in the support line (the other two are in the dugouts). */
-const OFFICERS_IN_TRENCH = [
-  { x: -31, line: 0 },
-  { x: 35, line: 0 },
-  { x: 14, line: 1 },
-];
 /** Their riflemen in the front, support and reserve lines. */
 const ENEMY_LINES_MEN = [18, 10, 7];
-const ENEMY_MEN = ENEMY_LINES_MEN.reduce((a, b) => a + b, 0) + OFFICERS_IN_TRENCH.length + DUGOUTS.length;
+/** Out in no man's land: the crew of each machine gun, the riflemen in each shell hole, and the raiders in each party. */
+const GUN_CREW = 2;
+const PIT_MEN = 2;
+const RAIDING_PARTY = 4;
+const ENEMY_MEN =
+  ENEMY_LINES_MEN.reduce((a, b) => a + b, 0) + OFFICER_POSTS.length + DUGOUTS.length + NESTS.length * GUN_CREW + PITS.length * PIT_MEN + RAIDERS.length * RAIDING_PARTY;
 const OUR_LINE = 18;
 /**
  * Both sides have a fixed number of men: nobody is replaced and nobody gets back up, so every man
  * of theirs who falls stays down, and the battle can always be won in the end. Ours are the line,
- * plus a reserve waiting behind the trench for the whistle (fifty in all).
+ * plus a reserve waiting in the support trench for the whistle (fifty in all).
  */
 const OUR_RESERVE = 32;
 /** The big gun: shells, how far it reaches, and how big a hole a shell makes. */
 const SHELLS = 6;
-const GUN_MIN = 70;
-const GUN_MAX = 190;
+const GUN_MIN = 118;
+const GUN_MAX = 228;
 const GUN_YAW = 0.42;
 const SHELL_RADIUS = 5;
 const ENEMY_SHELL_RADIUS = 6;
@@ -80,6 +87,10 @@ const GAS_HURT = 6;
 const SCOPE_FOV = 14;
 const FOV = 70;
 const USE_REACH = 1.8;
+/** The camera keeps this far off the trench walls: the planks and sandbags stand proud of them. */
+const CAMERA_GAP = 0.55;
+/** The nearest machine gun to a player in no man's land is pointed out from this far off. */
+const NEST_WARN = 40;
 /** The covering barrage on their trench when the whistle goes: this long, this many shells. */
 const BARRAGE_TIME = 11;
 const BARRAGE_SHELLS = 8;
@@ -141,15 +152,27 @@ const PICKUP_TEXT: Record<PickupKind, string> = {
 };
 const PICKUP_COLOR: Record<PickupKind, number> = { ammo: 0xc9a24a, grenades: 0x4d5a2e, sniperAmmo: 0x8fd3ff, lewis: 0xff9a5a, mask: 0x9be27a, sniper: 0x8fd3ff };
 
+/** One player's view of the world through something: the scope, the gas mask's eyepieces, the gas, and being hit. */
+interface Overlays {
+  root: HTMLDivElement;
+  scope: HTMLDivElement;
+  mask: HTMLDivElement;
+  gas: HTMLDivElement;
+  hurt: HTMLDivElement;
+}
+
 /**
- * The new trench level (on trial: only on the level select). Our trench line in the jungle faces
- * theirs across no man's land. Start at the big gun at the back for a few shells into their
- * trench, go up to the front line and shoot from the fire step (rifle, a sniper rifle with a scope,
- * the machine gun), put a gas mask on when they gas us, stock up at the ammo dump, then blow the
- * whistle at a ladder: fifty of ours go over the top, the grenade throwers lob grenades into their
- * trench and everyone storms in through the breaches. Take out their five officers (red-banded
- * caps) to win. Harder than the other levels: no healing, and when you're hit too often you wake
- * at the aid post by the gun and have to make your way back.
+ * The trench level. Our trenches in the jungle face theirs across no man's land. Start at the big
+ * gun at the back for a few shells into their trench, go down the communication trench to the
+ * front line and shoot from the fire step (rifle, a sniper rifle with a scope, the machine gun),
+ * put a gas mask on when they gas us, stock up at the ammo dump, then blow the whistle at a
+ * ladder: fifty of ours go over the top with you, from shell hole to shell hole through the mist,
+ * past machine-gun nests, snipers and raiders with bayonets, and storm in through the breaches.
+ * Take out their five officers (red-banded caps) to win. Harder than the other levels: no healing,
+ * and when you're hit too often you wake at the aid post by the gun (or, once you've gone over the
+ * top, with the medic in the front line) and have to make your way back.
+ *
+ * Where everything is comes from Plan.ts.
  */
 export class TrenchGame {
   private readonly renderer: THREE.WebGLRenderer;
@@ -168,10 +191,7 @@ export class TrenchGame {
   private readonly fog: THREE.Fog;
   private readonly clock = new THREE.Clock();
   private readonly loadingLabel: HTMLDivElement;
-  private readonly scopeOverlay: HTMLDivElement;
-  private readonly maskOverlay: HTMLDivElement;
-  private readonly gasTint: HTMLDivElement;
-  private readonly hurtFlash: HTMLDivElement;
+  private readonly overlays: [Overlays, Overlays];
   private settings: Settings = loadSettings();
   private ready = false;
   private pausedRendered = false;
@@ -180,6 +200,10 @@ export class TrenchGame {
   private explosives!: Explosives;
   private forest!: Forest;
   private gas!: Gas;
+  private mist!: Mist;
+  /** Machine guns he's been warned of, and those that have been knocked out. */
+  private readonly warnedOf = new Set<number>();
+  private readonly silenced = new Set<number>();
   private player!: PlayerSoldier;
   private player2: PlayerSoldier | null = null;
   private cam!: ShoulderCam;
@@ -203,6 +227,8 @@ export class TrenchGame {
   private readonly shellMesh = new THREE.SphereGeometry(0.18, 8, 6);
   private readonly shellMat = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
   private aimMarker!: THREE.Mesh;
+  /** Where the sniper's rifle is racked, on the fire step. */
+  private readonly rack = onto(RACK_STEP.step, RACK_STEP.t, -0.12);
   private front!: Front;
 
   private phase: Phase = 'artillery';
@@ -217,7 +243,7 @@ export class TrenchGame {
   private scoped2 = false;
   private gunShells = SHELLS;
   private gunYaw = 0;
-  private gunRange = 136;
+  private gunRange = 165;
   private mgBelt = MG_BELT;
   private rifle = RIFLE_START;
   private sniper = 0;
@@ -241,6 +267,7 @@ export class TrenchGame {
   private nextDistantShell = 3;
   private nextBarrage = 0;
   private hurtFlashLevel = 0;
+  private hurtFlashLevel2 = 0;
   private cough = 0;
   private gasWasOn = false;
   private victoryAt: number | null = null;
@@ -257,29 +284,7 @@ export class TrenchGame {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     container.appendChild(this.renderer.domElement);
 
-    // Screen overlays (under the HUD): the sniper scope, the gas mask's eyepieces, the gas itself, being hit.
-    const overlay = (css: string) => {
-      const d = document.createElement('div');
-      d.style.cssText = `position:absolute; inset:0; pointer-events:none; display:none; ${css}`;
-      container.appendChild(d);
-      return d;
-    };
-    this.gasTint = overlay('background:rgba(176,196,64,0.3);');
-    this.hurtFlash = overlay('background:radial-gradient(ellipse at center, rgba(160,0,0,0) 45%, rgba(170,0,0,0.75) 100%);');
-    this.scopeOverlay = overlay(
-      'background:radial-gradient(circle at center, rgba(0,0,0,0) 0, rgba(0,0,0,0) 33vmin, #000 33.6vmin);',
-    );
-    this.scopeOverlay.innerHTML =
-      '<div style="position:absolute; left:50%; top:calc(50% - 33vmin); width:2px; height:66vmin; margin-left:-1px; background:rgba(0,0,0,0.85)"></div>' +
-      '<div style="position:absolute; top:50%; left:calc(50% - 33vmin); height:2px; width:66vmin; margin-top:-1px; background:rgba(0,0,0,0.85)"></div>' +
-      '<div style="position:absolute; left:50%; top:50%; width:6px; height:6px; margin:-3px 0 0 -3px; border-radius:50%; background:#d8261c"></div>';
-    this.maskOverlay = overlay('');
-    this.maskOverlay.innerHTML =
-      '<svg viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%; height:100%">' +
-      '<path fill="rgba(22,26,16,0.94)" fill-rule="evenodd" d="M0 0H100V100H0Z M18 48 a15 22 0 1 0 30 0 a15 22 0 1 0 -30 0Z M52 48 a15 22 0 1 0 30 0 a15 22 0 1 0 -30 0Z"/>' +
-      '<ellipse cx="33" cy="48" rx="15" ry="22" fill="rgba(140,160,110,0.12)" stroke="#4b4636" stroke-width="1.2"/>' +
-      '<ellipse cx="67" cy="48" rx="15" ry="22" fill="rgba(140,160,110,0.12)" stroke="#4b4636" stroke-width="1.2"/>' +
-      '</svg>';
+    this.overlays = [this.makeOverlays(container), this.makeOverlays(container)];
 
     this.camera = new THREE.PerspectiveCamera(FOV, window.innerWidth / window.innerHeight, 0.1, 700);
     this.camera2 = new THREE.PerspectiveCamera(FOV, window.innerWidth / window.innerHeight, 0.1, 700);
@@ -300,10 +305,10 @@ export class TrenchGame {
     this.loadingLabel.textContent = 'Loading the trenches…';
     container.appendChild(this.loadingLabel);
 
-    // An overcast day: grey-green light and a long, murky view across no man's land.
-    this.fog = new THREE.Fog(0xa3ad98, 50, 320);
+    // An overcast day: grey light and a long, murky view across no man's land (see Mist for what lies in it).
+    this.fog = new THREE.Fog(0xa9ada0, 50, 320);
     this.scene.fog = this.fog;
-    this.scene.background = new THREE.Color(0xa3ad98);
+    this.mist = new Mist(this.scene);
     this.hemi = new THREE.HemisphereLight(0xdfe6d6, 0x3a3524, 1.55);
     this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xf2ead8, 1.0);
@@ -321,20 +326,54 @@ export class TrenchGame {
     void this.init();
   }
 
+  /** What goes over one player's view, under the HUD. */
+  private makeOverlays(container: HTMLElement): Overlays {
+    const root = document.createElement('div');
+    root.style.cssText = 'position:absolute; pointer-events:none; overflow:hidden; container-type:size;';
+    container.appendChild(root);
+    const overlay = (css: string, html = '') => {
+      const d = document.createElement('div');
+      d.style.cssText = `position:absolute; inset:0; display:none; ${css}`;
+      d.innerHTML = html;
+      root.appendChild(d);
+      return d;
+    };
+    return {
+      root,
+      gas: overlay('background:rgba(176,196,64,0.3);'),
+      hurt: overlay('background:radial-gradient(ellipse at center, rgba(160,0,0,0) 45%, rgba(170,0,0,0.75) 100%);'),
+      scope: overlay(
+        'background:radial-gradient(circle at center, rgba(0,0,0,0) 0, rgba(0,0,0,0) 33cqmin, #000 33.6cqmin);',
+        '<div style="position:absolute; left:50%; top:calc(50% - 33cqmin); width:2px; height:66cqmin; margin-left:-1px; background:rgba(0,0,0,0.85)"></div>' +
+          '<div style="position:absolute; top:50%; left:calc(50% - 33cqmin); height:2px; width:66cqmin; margin-top:-1px; background:rgba(0,0,0,0.85)"></div>' +
+          '<div style="position:absolute; left:50%; top:50%; width:6px; height:6px; margin:-3px 0 0 -3px; border-radius:50%; background:#d8261c"></div>',
+      ),
+      mask: overlay(
+        '',
+        '<svg viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%; height:100%">' +
+          '<path fill="rgba(22,26,16,0.94)" fill-rule="evenodd" d="M0 0H100V100H0Z M18 48 a15 22 0 1 0 30 0 a15 22 0 1 0 -30 0Z M52 48 a15 22 0 1 0 30 0 a15 22 0 1 0 -30 0Z"/>' +
+          '<ellipse cx="33" cy="48" rx="15" ry="22" fill="rgba(140,160,110,0.12)" stroke="#4b4636" stroke-width="1.2"/>' +
+          '<ellipse cx="67" cy="48" rx="15" ry="22" fill="rgba(140,160,110,0.12)" stroke="#4b4636" stroke-width="1.2"/>' +
+          '</svg>',
+      ),
+    };
+  }
+
   private async init(): Promise<void> {
     await initPhysics();
     this.world = createWorld();
     this.impacts = new ImpactEffects(this.scene);
-    this.explosives = new Explosives(this.scene, this.world);
+    this.explosives = new Explosives(this.scene, this.world, heightAt);
     const assets = new AssetLibrary();
     await assets.load((n, total) => (this.loadingLabel.textContent = `Loading the trenches… ${n}/${total}`), ['jungleTree', 'undergrowth']);
     const solids = new Solids(this.world);
-    const built = buildBattlefield(this.scene, solids, ARMY_GREEN, ARMY_TAN);
+    const built = buildBattlefield(this.scene, this.world, solids, ARMY_GREEN, ARMY_TAN);
     this.gunModel = built.gun;
     this.gunBarrel = built.barrel;
     this.gunRecoil = built.recoil;
-    this.forest = new Forest(this.world, this.scene, assets, SCENERY_HALF + 10, clearings(), 19141918);
+    this.forest = new Forest(this.world, this.scene, assets, SCENERY_HALF + 10, [cleared], 19141918, heightAt);
     Trooper.route = route;
+    Trooper.ground = heightAt;
     this.gas = new Gas(this.scene);
 
     // Where the gun's aimed: a red ring on the ground with a beam standing up out of it.
@@ -349,55 +388,70 @@ export class TrenchGame {
     // The player starts by the big gun.
     this.player = new PlayerSoldier(this.world, RESPAWN.x, RESPAWN.z, RESPAWN.yaw);
     this.player.regenerates = false;
+    this.player.teleport(RESPAWN.x, RESPAWN.z, RESPAWN.yaw, heightAt(RESPAWN.x, RESPAWN.z));
     this.scene.add(this.player.root);
-    this.cam = new ShoulderCam(this.camera, this.world);
+    this.cam = new ShoulderCam(this.camera, this.world, CAMERA_GAP);
     this.player2 = this.settings.player2Controller === -2 ? null : new PlayerSoldier(this.world, RESPAWN.x + 1.8, RESPAWN.z, RESPAWN.yaw);
     if (this.player2) {
       this.player2.regenerates = false;
+      this.player2.teleport(RESPAWN.x + 1.8, RESPAWN.z, RESPAWN.yaw, heightAt(RESPAWN.x + 1.8, RESPAWN.z));
       this.scene.add(this.player2.root);
-      this.cam2 = new ShoulderCam(this.camera2, this.world);
+      this.cam2 = new ShoulderCam(this.camera2, this.world, CAMERA_GAP);
     }
 
     // Their three lines, their officers (three in the trenches, one in each dugout) and their medics.
-    // Nobody stands on the step where it's broken by a breach or a communication trench.
-    for (const [line, count] of ENEMY_LINES_MEN.entries()) {
-      const gaps = line === 0 ? BREACHES : COMMS.filter((c) => c.zone === 2 + line * 2).map((c) => c.pts[c.pts.length - 1].x);
-      for (let i = 0; i < count; i++) {
-        let x = -X_HALF + 4 + ((i + 0.5) / count) * (X_HALF * 2 - 8) + (Math.random() - 0.5) * 2;
-        for (const b of gaps) if (Math.abs(x - b) < 3) x = b + Math.sign(x - b || 1) * 3;
-        this.addMan('enemy', 'line', x, ENEMY_HP, '', undefined, undefined, line);
+    for (const [line, count] of ENEMY_LINES_MEN.entries()) for (const post of posts(false, line, count)) this.addMan('enemy', 'line', { mode: 'duck', post }, ENEMY_HP);
+    for (const o of OFFICER_POSTS) {
+      const free = posts(false, o.line, 60).filter((p) => this.troops.enemies().every((m) => Math.hypot(m.post.x - p.x, m.post.z - p.z) > 0.8));
+      this.addOfficer({ mode: 'duck', post: free.reduce((a, b) => (Math.abs(b.x - o.x) < Math.abs(a.x - o.x) ? b : a)) });
+    }
+    for (const d of DUGOUTS) this.addOfficer({ mode: 'dugout', at: grounded({ x: d.at.x + (Math.random() - 0.5), z: d.at.z + 0.6 }), line: d.line });
+    for (const x of [-26, 28]) this.addMedic(ARMY_TAN, posts(false, 0, 40).reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a)).duck, 26);
+    // Out in no man's land: a crew on each machine gun, pairs of riflemen in shell holes, and the raiders.
+    NESTS.forEach((n, nest) => {
+      for (let i = 0; i < GUN_CREW; i++) this.addMan('enemy', 'gunner', { mode: 'nest', at: grounded({ x: n.x + i * 1.1, z: n.z + 0.5 - i * 0.4 }), line: -1, nest }, ENEMY_HP);
+    });
+    for (const h of PITS) {
+      for (const dx of [-0.8, 0.8]) {
+        const post = { x: h.x + dx, z: h.z + 1.5, duck: { x: h.x + dx, z: h.z }, yaw: Math.PI, line: -1 };
+        this.addMan('enemy', 'sniper', { mode: 'duck', post }, ENEMY_HP);
       }
     }
-    for (const o of OFFICERS_IN_TRENCH) this.addOfficer(o.x, undefined, o.line);
-    for (const d of DUGOUTS) this.addOfficer(d.at.x, new THREE.Vector3(d.at.x + (Math.random() - 0.5) * 2, 0, d.at.z - 0.2));
-    for (const x of [-26, 28]) this.addMedic(ARMY_TAN, x, -FLOOR_Z, 28);
-    // Ours: the squad (by name) in the middle, the rest of the garrison along the line.
+    RAIDERS.forEach((h, raid) => {
+      for (let i = 0; i < RAIDING_PARTY; i++) this.addMan('enemy', 'raider', { mode: 'lurk', at: grounded({ x: h.x + (i - 1.5) * 1.2, z: h.z + (i % 2) * 1.1 - 0.5 }), line: -1, raid }, RAIDER_HP);
+    });
+    // Ours: the garrison along the front line, with the squad (by name) in the middle of it.
     const names = this.settings.buddyNames;
-    for (let i = 0; i < OUR_LINE; i++) {
-      const x = i < 4 ? -9 + i * 6 : -X_HALF + 6 + ((i - 4) / (OUR_LINE - 5)) * (X_HALF * 2 - 12);
-      const avoid = [MG_AT.x, SNIPER_RACK.x, ...LADDERS];
-      let px = x;
-      for (const a of avoid) if (Math.abs(px - a) < 2) px = a + 2.2;
-      this.addMan('friend', 'line', px, OUR_HP, i < 4 ? names[i] ?? `Buddy ${i + 1}` : '');
+    const line = posts(true, 0, 60)
+      .filter((p) => Math.hypot(p.x - MG_STAND.x, p.z - MG_STAND.z) > 1.6 && Math.hypot(p.x - this.rack.x, p.z - this.rack.z) > 1.4)
+      .sort((a, b) => Math.abs(a.x) - Math.abs(b.x));
+    const middle = line.slice(0, 8).filter((_, i) => i % 2 === 0);
+    middle.forEach((post, i) => this.addMan('friend', 'line', { mode: 'duck', post }, OUR_HP, names[i] ?? `Buddy ${i + 1}`));
+    const rest = line.slice(8).sort((a, b) => a.x - b.x);
+    for (let i = 0; i < OUR_LINE - middle.length; i++) this.addMan('friend', 'line', { mode: 'duck', post: rest[Math.floor(((i + 0.5) * rest.length) / (OUR_LINE - middle.length))] }, OUR_HP);
+    // The reserve, waiting along both sides of the support trench and the ways up from it.
+    const spots: Spot[] = [];
+    for (const r of runs) {
+      if (r.zone !== 0 || r.deep[0] !== r.deep[1] || Math.min(r.a.z, r.b.z) > 72) continue;
+      const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
+      const nx = -(r.b.z - r.a.z) / len;
+      const nz = (r.b.x - r.a.x) / len;
+      for (let s = 1.6; s < len - 1.2; s += 2.1) {
+        const side = spots.length % 2 ? 0.75 : -0.75;
+        spots.push({ x: r.a.x + ((r.b.x - r.a.x) * s) / len + nx * side, z: r.a.z + ((r.b.z - r.a.z) * s) / len + nz * side });
+      }
     }
-    // The reserve, kneeling in two blocks behind the parados (either side of the path in from the middle gap, and behind the left-hand gap).
-    const spots: THREE.Vector3[] = [];
-    for (let row = 0; row < 5; row++) {
-      for (const x of [-7.5, -5.5, 5.5, 7.5]) spots.push(new THREE.Vector3(x, 0, 42.6 + row * 1.6));
-      for (const x of [-43, -41, -39, -37]) spots.push(new THREE.Vector3(x, 0, 42.6 + row * 1.6));
-    }
-    for (const at of spots.slice(0, OUR_RESERVE)) this.addMan('friend', 'line', at.x, OUR_HP, '', undefined, at);
-    this.trenchMedic = this.addMedic(ARMY_GREEN, -6, FLOOR_Z, 60);
-    for (const dx of [-2.2, 2.2]) this.addMedic(ARMY_GREEN, AID_POST.x + dx, AID_POST.z - 3, 3);
+    for (let i = 0; i < OUR_RESERVE; i++) this.addMan('friend', 'line', { mode: 'reserve', at: grounded(spots[Math.floor(((i + 0.5) * spots.length) / OUR_RESERVE)]) }, OUR_HP);
+    this.trenchMedic = this.addMedic(ARMY_GREEN, TRENCH_HEAD, 60);
+    for (const dx of [-2.2, 2.2]) this.addMedic(ARMY_GREEN, { x: AID_POST.x + dx, z: AID_POST.z - 3 }, 3);
 
-    // A fallen man just inside the trench by the middle gap, with his gas mask and ammunition.
-    const gapX = OUR_GAPS[1];
-    this.scene.add(fallenFigure(ARMY_GREEN, gapX + 2.2, FLOOR_Z + 0.4, 1.2));
-    this.addPickup('mask', new THREE.Vector3(gapX + 1.6, 0, FLOOR_Z + 0.2));
-    this.addPickup('ammo', new THREE.Vector3(gapX + 3.1, 0, FLOOR_Z + 0.5));
-    this.addPickup('sniper', SNIPER_RACK.clone().setY(0));
+    // A fallen man where the way up from the support trench comes into the front line, with his gas mask and ammunition.
+    this.scene.add(fallenFigure(ARMY_GREEN, TRENCH_HEAD.x + 2, TRENCH_HEAD.z + 0.2, 1.4));
+    this.addPickup('mask', { x: TRENCH_HEAD.x + 1, z: TRENCH_HEAD.z - 0.5 });
+    this.addPickup('ammo', { x: TRENCH_HEAD.x + 2.4, z: TRENCH_HEAD.z - 0.6 });
+    this.addPickup('sniper', this.rack);
     // A spare grenade box at the gun.
-    this.addPickup('grenades', new THREE.Vector3(GUN.x - 3.5, 0, GUN.z + 3));
+    this.addPickup('grenades', { x: GUN.x - 3.5, z: GUN.z + 3 });
 
     this.front = this.makeFront();
     this.hud.setOnFoot(CONTROLS, undefined, CONTROLS_P2);
@@ -446,10 +500,12 @@ export class TrenchGame {
     if (!this.player || !this.world) return;
     const enabled = this.settings.player2Controller !== -2;
     if (enabled && !this.player2) {
-      this.player2 = new PlayerSoldier(this.world, this.player.position.x + 1.8, this.player.position.z, this.player.yaw);
+      this.player2 = new PlayerSoldier(this.world, this.player.position.x, this.player.position.z, this.player.yaw);
       this.player2.regenerates = false;
+      // Right where the first player is (there may be no room beside him in a trench): they walk through each other.
+      this.player2.teleport(this.player.position.x, this.player.position.z, this.player.yaw, this.player.position.y);
       this.scene.add(this.player2.root);
-      this.cam2 = new ShoulderCam(this.camera2, this.world);
+      this.cam2 = new ShoulderCam(this.camera2, this.world, CAMERA_GAP);
     } else if (!enabled && this.player2) {
       this.scene.remove(this.player2.root);
       this.player2.dispose();
@@ -463,18 +519,18 @@ export class TrenchGame {
     if (!this.player2) return run();
     const player = this.player, camera = this.camera, cam = this.cam;
     const manning = this.manning, scoped = this.scoped, maskOn = this.maskOn, hud = this.hud;
-    const cooldown = this.cooldown;
+    const cooldown = this.cooldown, hurtFlash = this.hurtFlashLevel;
     const phaseBefore = this.phase;
     this.player = this.player2; this.camera = this.camera2; this.cam = this.cam2;
     this.manning = this.manning2; this.scoped = this.scoped2; this.maskOn = this.maskOn2; this.hud = this.hud2;
-    this.cooldown = this.cooldown2;
+    this.cooldown = this.cooldown2; this.hurtFlashLevel = this.hurtFlashLevel2;
     try { return run(); }
     finally {
       this.manning2 = this.manning; this.scoped2 = this.scoped; this.maskOn2 = this.maskOn;
-      this.cooldown2 = this.cooldown;
+      this.cooldown2 = this.cooldown; this.hurtFlashLevel2 = this.hurtFlashLevel;
       this.player = player; this.camera = camera; this.cam = cam;
       this.manning = manning; this.scoped = scoped; this.maskOn = maskOn; this.hud = hud;
-      this.cooldown = cooldown;
+      this.cooldown = cooldown; this.hurtFlashLevel = hurtFlash;
       if (phaseBefore !== 'assault' && this.phase === 'assault') {
         this.manning = this.manning2 = null;
         this.scoped = this.scoped2 = false;
@@ -491,32 +547,41 @@ export class TrenchGame {
 
   // ---------- people ----------
 
-  private addMan(side: 'friend' | 'enemy', role: 'line' | 'officer', x: number, hp: number, name = '', dugout?: THREE.Vector3, reserve?: THREE.Vector3, line = 0): Man {
-    const z = (side === 'friend' ? 1 : -1) * (lineAt(line).step + 1.15);
-    const at = reserve ?? dugout;
-    const t = new Trooper(this.world, at ? at.x : x, at ? at.z : z, side, side === 'friend' ? ARMY_GREEN : ARMY_TAN, hp, name);
+  private addMan(side: 'friend' | 'enemy', role: Role, place: Place, hp: number, name = ''): Man {
+    const at = place.at ?? (place.post as Spot);
+    const t = new Trooper(this.world, at.x, at.z, side, side === 'friend' ? ARMY_GREEN : ARMY_TAN, hp, name);
     this.scene.add(t.root);
-    const m = this.troops.add(t, role, x, dugout, !!reserve, line);
+    const m = this.troops.add(t, role, place);
     this.byHandle.set(t.collider.handle, m);
-    if (dugout) t.yaw = 0;
     return m;
   }
 
-  private addOfficer(x: number, dugout?: THREE.Vector3, line = 0): void {
-    const m = this.addMan('enemy', 'officer', x, OFFICER_HP, '', dugout, undefined, line);
+  private addOfficer(place: Place): void {
+    const m = this.addMan('enemy', 'officer', place, OFFICER_HP);
     m.t.extras.add(officerCap(ARMY_TAN));
+    m.t.setPoses('officer', 'officerKneel', 'officer');
   }
 
-  private addMedic(color: number, x: number, z: number, span: number): Medic {
-    const m = new Medic(color, x, z, new THREE.Vector3(x, 0, z), span);
+  private addMedic(color: number, at: Spot, span: number): Medic {
+    const m = new Medic(color, at.x, at.z, grounded(at), span);
     this.scene.add(m.root);
     this.medics.push(m);
     return m;
   }
 
+  /** Whoever's playing (one of them, or two). */
+  private get everyone(): PlayerSoldier[] {
+    return this.player2 && this.player2 !== this.player ? [this.player, this.player2] : [this.player];
+  }
+
+  /** Runs something as whichever player it is: `this.player`, the camera and the HUD are his while it does. */
+  private as<T>(player: PlayerSoldier, run: () => T): T {
+    return player === this.player2 && player !== this.player ? this.withPlayer2(run) : run();
+  }
+
   private makeFront(): Front {
     const game = this;
-    const chest = new THREE.Vector3();
+    const target = (soldier: PlayerSoldier): Target => ({ pos: soldier.position, chest: soldier.position.clone().setY(soldier.position.y + 1.15), down: soldier.isDown });
     return {
       get phase() {
         return game.phase;
@@ -524,27 +589,28 @@ export class TrenchGame {
       get barrage() {
         return game.phase === 'assault' && game.phaseTime < BARRAGE_TIME;
       },
-      sees: (a, b) => this.sees(a, b),
-      player: {
-        get pos() {
-          return game.player.position;
-        },
-        get chest() {
-          return chest.copy(game.player.position).setY(game.player.position.y + 1.15);
-        },
-        get down() {
-          return game.player.isDown;
-        },
+      get sight() {
+        return game.mist.sight;
       },
       get players() {
-        return game.player2 ? [game.player, game.player2].map((soldier) => ({
-          pos: soldier.position,
-          chest: soldier.position.clone().setY(soldier.position.y + 1.15),
-          down: soldier.isDown,
-        })) : undefined;
+        return game.everyone.map(target);
       },
-      fireAt: (shooter, aim, spread) => this.troopFire(shooter, aim, spread),
+      sees: (a, b) => this.sees(a, b),
+      fireAt: (shooter, aim, spread, heavy) => this.troopFire(shooter, aim, spread, heavy),
       throwGrenade: (from, at) => this.lob(from, at),
+      stab: (_by, victim) => {
+        const at = typeof victim === 'number' ? this.everyone[victim]?.position : victim.t.pos;
+        if (!at) return;
+        this.sound.play('clang', { at, volume: 0.35, rate: 1.9, minGap: 0.1 });
+        if (typeof victim !== 'number') this.hurtMan(victim, 2);
+        else this.as(this.everyone[victim], () => this.hitPlayer(BAYONET_DAMAGE));
+      },
+      raid: (from) => {
+        this.whistle(2300, 2500, 0.9, 0.28, true);
+        for (const p of this.everyone) {
+          if (zoneOf(p.position.x, p.position.z) === 2 && p.position.distanceTo(from) < 60) this.as(p, () => this.hud.showCallout("BAYONETS! THEY'RE COMING OUT OF THE MIST", '#ff8a7a'));
+        }
+      },
     };
   }
 
@@ -554,6 +620,11 @@ export class TrenchGame {
     if (m.t.side === 'enemy') {
       this.enemiesDown++;
       if (m.role === 'officer') this.onOfficerDown();
+      if (m.nest >= 0 && !this.silenced.has(m.nest) && !this.troops.manned(m.nest)) {
+        this.silenced.add(m.nest);
+        const left = NESTS.length - this.silenced.size;
+        this.announceCallout(left ? `MACHINE GUN KNOCKED OUT! ${left} TO GO` : 'THE LAST OF THEIR MACHINE GUNS IS OUT!', '#9be27a');
+      }
     }
     this.dropFrom(m.t.pos);
   }
@@ -593,7 +664,7 @@ export class TrenchGame {
   }
 
   /** One round from `from` along `dir`: what it hits, tracer and all. */
-  private resolveRound(from: THREE.Vector3, dir: THREE.Vector3, side: 'friend' | 'enemy', damage: number, byPlayer = false): void {
+  private resolveRound(from: THREE.Vector3, dir: THREE.Vector3, side: 'friend' | 'enemy', damage: number, byPlayer = false, toPlayer = ENEMY_DAMAGE): void {
     const hit = this.world.castRay(new RAPIER.Ray(from, dir), SHOT_RANGE, true, undefined, side === 'friend' ? FRIEND_SHOTS : ENEMY_SHOTS);
     const end = from.clone().addScaledVector(dir, hit ? hit.timeOfImpact : 80);
     this.addTracer(from, end, side === 'friend' ? this.friendTracer : this.enemyTracer);
@@ -602,8 +673,7 @@ export class TrenchGame {
     const handle = hit.collider.handle;
     if (side === 'enemy' && (handle === this.player.collider.handle || handle === this.player2?.collider.handle)) {
       const target = handle === this.player.collider.handle ? this.player : this.player2!;
-      if (target === this.player) this.hitPlayer(ENEMY_DAMAGE);
-      else this.withPlayer2(() => this.hitPlayer(ENEMY_DAMAGE));
+      this.as(target, () => this.hitPlayer(toPlayer));
       return;
     }
     const m = this.byHandle.get(handle);
@@ -648,7 +718,8 @@ export class TrenchGame {
   }
 
   /** A soldier fires at `aim`, with scatter. */
-  private troopFire(shooter: Trooper, aim: THREE.Vector3, spread: number): void {
+  private troopFire(shooter: Trooper, aim: THREE.Vector3, spread: number, heavy = false): void {
+    shooter.fired();
     const fwd = new THREE.Vector3(-Math.sin(shooter.yaw), 0, -Math.cos(shooter.yaw));
     const from = shooter.pos.clone().setY(shooter.pos.y + 1.45).addScaledVector(fwd, 0.7);
     const dir = aim.clone().sub(from).normalize();
@@ -657,8 +728,8 @@ export class TrenchGame {
     dir.z += (Math.random() - 0.5) * spread * 2;
     dir.normalize();
     this.impacts.muzzleFlash(from, dir, 0.25);
-    this.sound.play('crack', { at: from, volume: 0.2, rate: shooter.side === 'friend' ? 2.1 : 1.8, minGap: 0.04 });
-    this.resolveRound(from, dir, shooter.side, 1);
+    this.sound.play('crack', heavy ? { at: from, volume: 0.32, rate: 2.7, minGap: 0.03 } : { at: from, volume: 0.2, rate: shooter.side === 'friend' ? 2.1 : 1.8, minGap: 0.04 });
+    this.resolveRound(from, dir, shooter.side, 1, false, heavy ? MG_DAMAGE : ENEMY_DAMAGE);
   }
 
   /** The player's weapon (whichever he's on) when the trigger's held. */
@@ -677,7 +748,7 @@ export class TrenchGame {
       this.mgBelt--;
       this.cooldown = MG_EVERY;
       spread = 0.012;
-      from = MG_AT.clone().add(new THREE.Vector3(0, 1.08, -1.15));
+      from = MG_AT.clone().add(new THREE.Vector3(0, 0.66, -1.15));
       this.sound.play('crack', { volume: 0.3, rate: 2.6, minGap: 0.03 });
       this.cam.addShake(0.05);
     } else if (this.scoped) {
@@ -747,6 +818,7 @@ export class TrenchGame {
     const dir = this.aimPoint().sub(from).normalize();
     dir.y += 0.35;
     this.explosives.launch(from, dir.normalize(), 17);
+    this.player.threw();
     this.sound.play('thud', { volume: 0.3, rate: 1.8, minGap: 0.2 });
   }
 
@@ -776,15 +848,18 @@ export class TrenchGame {
       const d = Math.hypot(m.t.pos.x - b.at.x, m.t.pos.z - b.at.z);
       if (d < b.radius && this.blastReaches(b.at, 1, m.t.chest())) this.hurtMan(m, d < b.radius * 0.45 ? 3 : 1);
     }
-    const p = this.player.position;
-    const dp = Math.hypot(p.x - b.at.x, p.z - b.at.z);
-    if (dp < b.radius && this.blastReaches(b.at, 1, this.front.player.chest)) this.hitPlayer(45 * (1 - dp / b.radius));
-    this.cam.addShake(0.35 * Math.min(1, 10 / Math.max(1, dp)));
-    if (this.player2) {
-      const p2 = this.player2.position;
-      const d2 = Math.hypot(p2.x - b.at.x, p2.z - b.at.z);
-      const chest2 = p2.clone().setY(p2.y + 1.15);
-      if (d2 < b.radius && this.blastReaches(b.at, 1, chest2)) this.withPlayer2(() => this.hitPlayer(45 * (1 - d2 / b.radius)));
+    this.blastPlayers(b.at, 1, b.radius, 45, (d) => 0.35 * Math.min(1, 10 / Math.max(1, d)));
+  }
+
+  /** What a bang at `at` does to whoever's playing: shakes them, and hurts them if they're in the open to it. */
+  private blastPlayers(at: THREE.Vector3, rise: number, radius: number, damage: number, shake: (d: number) => number): void {
+    for (const player of this.everyone) {
+      const p = player.position;
+      const d = Math.hypot(p.x - at.x, p.z - at.z);
+      this.as(player, () => {
+        this.cam.addShake(shake(d));
+        if (damage && d < radius && this.blastReaches(at, rise, p.clone().setY(p.y + 1.15))) this.hitPlayer(damage * (1 - d / radius));
+      });
     }
   }
 
@@ -805,7 +880,7 @@ export class TrenchGame {
       // Theirs: you hear it coming.
       if (!s.whistled && s.dur - s.t < 1.3) {
         s.whistled = true;
-        const d = s.to.distanceTo(this.player.position);
+        const d = Math.min(...this.everyone.map((p) => s.to.distanceTo(p.position)));
         this.whistle(1400, 420, 1.25, Math.max(0.08, 0.5 - d / 120));
       }
       if (k < 1) continue;
@@ -818,11 +893,10 @@ export class TrenchGame {
   /** A shell bursts. It doesn't touch the trees: it's the trenches they're aimed at. */
   private shellLands(s: Shell): void {
     const at = s.to;
-    this.impacts.explode(at.clone().setY(0.6), 3.4);
-    this.impacts.addSmokeSource(at.clone().setY(0.4), 1.2, 6);
+    this.impacts.explode(at.clone().setY(at.y + 0.6), 3.4);
+    this.impacts.addSmokeSource(at.clone().setY(at.y + 0.4), 1.2, 6);
     this.sound.play('boom', { at, volume: 1, rate: 0.85 });
-    const dp = Math.hypot(this.player.position.x - at.x, this.player.position.z - at.z);
-    this.cam.addShake(Math.min(0.9, 14 / Math.max(2, dp)));
+    this.blastPlayers(at, 2.5, ENEMY_SHELL_RADIUS, s.ours ? 0 : 55, (d) => Math.min(0.9, 14 / Math.max(2, d)));
     if (s.ours) {
       // Their officers are sheltering deep in the dugouts while the shells come over.
       for (const m of this.troops.enemies()) {
@@ -831,13 +905,6 @@ export class TrenchGame {
         if (d < SHELL_RADIUS && this.blastReaches(at, 2.5, m.t.chest())) this.hurtMan(m, 99);
       }
       return;
-    }
-    if (dp < ENEMY_SHELL_RADIUS && this.blastReaches(at, 2.5, this.front.player.chest)) this.hitPlayer(55 * (1 - dp / ENEMY_SHELL_RADIUS));
-    if (this.player2) {
-      const p2 = this.player2.position;
-      const d2 = Math.hypot(p2.x - at.x, p2.z - at.z);
-      const chest2 = p2.clone().setY(p2.y + 1.15);
-      if (d2 < ENEMY_SHELL_RADIUS && this.blastReaches(at, 2.5, chest2)) this.withPlayer2(() => this.hitPlayer(55 * (1 - d2 / ENEMY_SHELL_RADIUS)));
     }
     for (const m of this.troops.friends()) {
       if (m.t.down) continue;
@@ -878,16 +945,17 @@ export class TrenchGame {
   // ---------- the big gun ----------
 
   private gunTarget(): THREE.Vector3 {
-    return new THREE.Vector3(GUN.x - Math.sin(this.gunYaw) * this.gunRange, 0, GUN.z - Math.cos(this.gunYaw) * this.gunRange);
+    return grounded({ x: GUN.x - Math.sin(this.gunYaw) * this.gunRange, z: GUN.z - Math.cos(this.gunYaw) * this.gunRange });
   }
 
   private fireGun(): void {
     if (this.gunShells <= 0) return;
     this.gunShells--;
     this.cooldown = 1.6;
-    const muzzle = new THREE.Vector3(0, 0, -GUN_MUZZLE).applyEuler(new THREE.Euler(this.gunBarrel.rotation.x, this.gunYaw, 0, 'YXZ')).add(GUN).setY(GUN_PIVOT_Y + GUN_MUZZLE * Math.sin(this.gunBarrel.rotation.x));
+    const muzzle = new THREE.Vector3(0, 0, -GUN_MUZZLE).applyEuler(new THREE.Euler(this.gunBarrel.rotation.x, this.gunYaw, 0, 'YXZ')).add(GUN).setY(GUN.y + GUN_PIVOT_Y + GUN_MUZZLE * Math.sin(this.gunBarrel.rotation.x));
     this.gunKick = 1;
-    const to = this.gunTarget().add(new THREE.Vector3((Math.random() - 0.5) * 5, 0, (Math.random() - 0.5) * 5));
+    const aim = this.gunTarget();
+    const to = grounded({ x: aim.x + (Math.random() - 0.5) * 4, z: aim.z + (Math.random() - 0.5) * 4 });
     this.fireShell(muzzle, to, true, 1.4 + this.gunRange / 80);
     this.impacts.muzzleFlash(muzzle, new THREE.Vector3(-Math.sin(this.gunYaw), 0.3, -Math.cos(this.gunYaw)), 2);
     this.impacts.addSmokeSource(muzzle, 0.6, 2);
@@ -896,7 +964,7 @@ export class TrenchGame {
     if (this.gunShells === 0) {
       this.releaseMountedWeapon();
       this.manning = null;
-      this.announceBanner('OUT OF SHELLS', 'Head down the lane to the front line');
+      this.announceBanner('OUT OF SHELLS', 'Go down into the communication trench (by the sign) and along to the front line');
     } else this.hud.showCallout(`${this.gunShells} SHELL${this.gunShells === 1 ? '' : 'S'} LEFT`, '#ffd24a');
   }
 
@@ -906,12 +974,14 @@ export class TrenchGame {
     this.gunYaw = THREE.MathUtils.clamp(this.gunYaw - input.moveX * 0.012, -GUN_YAW, GUN_YAW);
     this.gunModel.rotation.y = this.gunYaw;
     this.gunBarrel.rotation.x = 0.12 + ((this.gunRange - GUN_MIN) / (GUN_MAX - GUN_MIN)) * 0.5;
-    this.aimMarker.position.copy(this.gunTarget()).setY(0.15);
+    const at = this.gunTarget();
+    this.aimMarker.position.set(at.x, at.y + 0.3, at.z);
   }
 
   // ---------- pickups ----------
 
-  private addPickup(kind: PickupKind, pos: THREE.Vector3): void {
+  private addPickup(kind: PickupKind, at: Spot): void {
+    const pos = grounded(at);
     const g = new THREE.Group();
     if (kind === 'sniper') {
       // A long rifle with a scope, racked.
@@ -923,16 +993,16 @@ export class TrenchGame {
       scope.position.set(0, 0.08, 0.15);
       g.add(stock, barrel, scope);
       g.rotation.y = Math.PI / 2;
-      g.position.set(pos.x, STEP_H + 1.28, pos.z + 0.18);
+      g.position.set(pos.x, stepTop(RACK_STEP.step) + 1.02, pos.z);
     } else {
       const box = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.3, 0.36), plastic(kind === 'mask' ? 0x5a6b3a : 0x7a5530));
       const lid = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.06, 0.38), new THREE.MeshBasicMaterial({ color: PICKUP_COLOR[kind] }));
       lid.position.y = 0.17;
       g.add(box, lid);
-      g.position.set(pos.x, 0.2 + pos.y, pos.z);
+      g.position.set(pos.x, pos.y + 0.2, pos.z);
     }
     this.scene.add(g);
-    this.pickups.push({ kind, pos: pos.clone(), mesh: g });
+    this.pickups.push({ kind, pos, mesh: g });
   }
 
   /** A fallen soldier may leave something worth taking. */
@@ -946,20 +1016,20 @@ export class TrenchGame {
     else if (r < 0.66) kind = this.hasSniper ? 'sniperAmmo' : 'sniper';
     else if (r < 0.74) kind = 'lewis';
     if (!kind) return;
-    // On the ground beside him (even if he fell off a fire step).
-    this.addPickup(kind === 'sniper' ? 'sniperAmmo' : kind, new THREE.Vector3(at.x + (Math.random() - 0.5) * 1.2, 0, at.z + (Math.random() - 0.5) * 0.6));
+    // On the ground beside him; if he was up on a fire step, down in front of it.
+    const step = Math.abs(at.y - heightAt(at.x, at.z)) > 0.5 ? 1.1 * Math.sign(at.z) : 0;
+    this.addPickup(kind === 'sniper' ? 'sniperAmmo' : kind, { x: at.x + (Math.random() - 0.5) * 1.2, z: at.z + step + (Math.random() - 0.5) * 0.6 });
   }
 
   private updatePickups(dt: number): void {
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const it = this.pickups[i];
       if (it.kind !== 'sniper') it.mesh.rotation.y += dt * 1.5;
-      const reach = it.kind === 'sniper' ? 1.4 : 1.3;
+      const reach = it.kind === 'sniper' ? 1.9 : 1.3;
       const collector = [this.player, this.player2].find((player) => {
         if (!player || player.isDown) return false;
         const p = player.position;
-        return Math.hypot(p.x - it.pos.x, p.z - it.pos.z) <= reach
-          && (it.kind !== 'sniper' || onStep(p.x, p.z, p.y) || Math.abs(p.z - STEP_Z) <= 1.6);
+        return Math.hypot(p.x - it.pos.x, p.z - it.pos.z) <= reach && Math.abs(p.y - it.pos.y) < 1.6;
       });
       if (!collector) continue;
       switch (it.kind) {
@@ -991,7 +1061,7 @@ export class TrenchGame {
       this.sound.play('uiConfirm', { volume: 0.6 });
     }
     // The ammo dump: walk in for a full load.
-    if (!this.resupplied && [this.player, this.player2].some((player) => !!player && !player.isDown && Math.hypot(player.position.x - AMMO_DUMP.x, player.position.z - AMMO_DUMP.z) < 3.6)) {
+    if (!this.resupplied && [this.player, this.player2].some((player) => !!player && !player.isDown && Math.hypot(player.position.x - AMMO_DUMP.x, player.position.z - AMMO_DUMP.z) < 3.4 && player.position.y < AMMO_DUMP.y + 1.2)) {
       this.resupplied = true;
       this.rifle = Math.max(this.rifle, 120);
       this.grenades = GRENADE_MAX;
@@ -1006,32 +1076,44 @@ export class TrenchGame {
   // ---------- the frame ----------
 
   /** Moves him without healing him (teleporting puts a soldier back at full health). */
-  private hop(x: number, z: number, yaw: number, y = 0): void {
+  private hop(x: number, z: number, yaw: number, y = heightAt(x, z)): void {
     const health = this.player.health;
     this.player.teleport(x, z, yaw, y);
     this.player.health = health;
   }
 
-  /** Woken up at the aid post, patched up by the medics. */
+  /** Woken up at the aid post (or, in the assault, back in our front line), patched up by the medics. */
   private wakeAtAidPost(): void {
     this.wakeUps++;
-    this.player.teleport(RESPAWN.x, RESPAWN.z, RESPAWN.yaw);
+    // Once we've gone over the top, only as far as the medic in the front line: it's a long way across as it is.
+    const forward = this.phase === 'assault';
+    const at = forward ? TRENCH_HEAD : RESPAWN;
+    // On his feet facing the way he has to go.
+    this.player.teleport(at.x, at.z, RESPAWN.yaw, heightAt(at.x, at.z));
+    if (forward) {
+      const ladder = this.nearestLadder();
+      const next = route(at.x, at.z, ladder.x, ladder.z + 0.6);
+      this.player.yaw = Math.atan2(at.x - next.x, at.z - next.z);
+    }
     this.maskOn = false;
     this.scoped = false;
     this.releaseMountedWeapon();
     this.manning = null;
-    for (const [i, m] of this.medics.filter((x) => x !== this.trenchMedic && x.home.z > 90).entries()) {
-      m.pos.set(RESPAWN.x + (i ? 1.1 : -1.1), 0, RESPAWN.z + 0.8);
+    const medics = this.medics.filter((m) => (forward ? m === this.trenchMedic : m !== this.trenchMedic && m.home.z > 90));
+    for (const [i, m] of medics.entries()) {
+      m.pos.copy(grounded({ x: at.x + (i ? 1.1 : -1.1), z: at.z + (forward ? 0 : 0.8) }));
       m.goal = null;
       m.kneeling = 3;
     }
-    this.hud.showBanner('PATCHED UP AT THE AID POST', this.phase === 'assault' ? 'Back to the front line, and over the top from a ladder (A / G)' : 'The medics have you on your feet again. Get back to the front line');
+    if (forward) this.hud.showBanner('PATCHED UP IN THE FRONT LINE', 'The trench medic has you on your feet again. Over the top from a ladder (A / G)');
+    else this.hud.showBanner('PATCHED UP AT THE AID POST', 'The medics have you on your feet again. Get back to the front line');
   }
 
   /** The A button: the gun, the machine gun, a ladder, or up onto (or down off) the fire step. */
   private use(): void {
     if (this.player.isDown || this.phase === 'won') return;
     const p = this.player.position;
+    const yaw = this.player.yaw;
     if (this.manning) {
       this.releaseMountedWeapon();
       this.manning = null;
@@ -1051,12 +1133,12 @@ export class TrenchGame {
       this.manning = 'gun';
       this.gunOwner = this.player;
       this.scoped = false;
-    this.hud.showCallout('AIM WITH THE STICK, MOUSE OR NUMPAD · FIRE WITH RT, CLICK OR NUMPAD 0 · A / G / NUMPAD DECIMAL TO LEAVE', '#ffd24a');
+      this.hud.showCallout('AIM WITH THE STICK, MOUSE OR NUMPAD · FIRE WITH RT, CLICK OR NUMPAD 0 · A / G / NUMPAD DECIMAL TO LEAVE', '#ffd24a');
       return;
     }
     const zone = zoneOf(p.x, p.z);
     const step = onStep(p.x, p.z, p.y);
-    if (step && Math.hypot(p.x - MG_AT.x, p.z - MG_AT.z) < USE_REACH) {
+    if (step && Math.hypot(p.x - MG_STAND.x, p.z - MG_STAND.z) < USE_REACH) {
       if (this.mgOwner && this.mgOwner !== this.player) {
         this.hud.showCallout('THE MACHINE GUN IS IN USE BY THE OTHER PLAYER', '#ffd24a');
         return;
@@ -1068,35 +1150,32 @@ export class TrenchGame {
       this.manning = 'mg';
       this.mgOwner = this.player;
       this.scoped = false;
-      this.hop(MG_AT.x, STEP_Z + 0.25, 0, STEP_H);
+      this.hop(MG_STAND.x, MG_STAND.z, 0, p.y);
       return;
     }
-    if (zone === 1) {
-      const ladder = LADDERS.find((x) => Math.abs(x - p.x) < 1.4);
-      if (ladder !== undefined && p.z < 37.5) {
-        if (this.phase === 'assault') {
-          this.hop(ladder, PARAPET_Z - 4, 0); // far enough out that the camera's not stuck behind the parapet
-          this.hud.showCallout('OVER THE TOP!', '#ffd24a');
-          return;
-        }
-        if (!this.resupplied) {
-          this.hud.showCallout('STOCK UP AT THE AMMO DUMP FIRST (THE DUGOUT BEHIND THE RIGHT-HAND GAP)', '#ffd24a');
-          return;
-        }
-        this.startAssault(ladder);
-        return;
-      }
-      if (step) {
-        this.scoped = false;
-        this.hop(p.x, STEP_Z + 1.4, this.player.yaw, 0);
-        return;
-      }
-      if (p.z < STEP_Z + 2) {
-        this.hop(p.x, STEP_Z, this.player.yaw, STEP_H);
-        return;
-      }
-      this.hud.showCallout('GO RIGHT UP TO THE PARAPET TO CLIMB ONTO THE FIRE STEP', '#c9d3dc');
+    if (zone !== 1) return;
+    const ladder = step ? undefined : ladderNear(p.x, p.z);
+    if (ladder) {
+      if (this.phase === 'assault') {
+        this.climbOut(ladder);
+        this.hud.showCallout('OVER THE TOP!', '#ffd24a');
+      } else if (!this.resupplied) this.hud.showCallout('STOCK UP AT THE AMMO DUMP FIRST: IT IS OFF THE SUPPORT TRENCH, BACK AND TO THE RIGHT', '#ffd24a');
+      else this.startAssault(ladder);
+      return;
     }
+    const near = ourStepNear(p.x, p.z);
+    if (near) {
+      this.scoped = false;
+      const to = onto(near.step, near.t, step ? 1.35 : 0);
+      this.hop(to.x, to.z, yaw, step ? undefined : stepTop(near.step));
+      return;
+    }
+    this.hud.showCallout('GO RIGHT UP TO THE FRONT WALL OF THE TRENCH TO CLIMB ONTO THE FIRE STEP', '#c9d3dc');
+  }
+
+  /** Up a ladder and out over the sandbags. */
+  private climbOut(ladder: Ladder): void {
+    this.hop(ladder.top.x, ladder.top.z, 0);
   }
 
   private toggleScope(): void {
@@ -1106,7 +1185,7 @@ export class TrenchGame {
       return;
     }
     const p = this.player.position;
-    if (!this.hasSniper) this.hud.showCallout('NO SNIPER RIFLE YET: THERE IS ONE ON A RACK ALONG THE FIRE STEP, LEFT OF THE MIDDLE', '#ffd24a');
+    if (!this.hasSniper) this.hud.showCallout('NO SNIPER RIFLE YET: THERE IS ONE ON A RACK ALONG THE FIRE STEP, IN THE BAY LEFT OF THE MIDDLE', '#ffd24a');
     else if (!onStep(p.x, p.z, p.y)) this.hud.showCallout('GET UP ON THE FIRE STEP FIRST (A / G / NUMPAD DECIMAL) TO USE THE SCOPE', '#ffd24a');
     else if (this.sniper <= 0) this.hud.showCallout('OUT OF SNIPER ROUNDS', '#ff8a7a');
     else this.scoped = true;
@@ -1123,7 +1202,7 @@ export class TrenchGame {
   }
 
   /** The whistle: everyone of ours goes over the top, and so does the player, from `ladder`. */
-  private startAssault(ladder: number): void {
+  private startAssault(ladder: Ladder): void {
     this.phase = 'assault';
     this.phaseTime = 0;
     this.scoped = false;
@@ -1135,10 +1214,10 @@ export class TrenchGame {
     this.manning2 = null;
     this.barrageLeft = BARRAGE_SHELLS;
     this.troops.overTheTop();
-    this.hop(ladder, PARAPET_Z - 4, 0); // far enough out that the camera's not stuck behind the parapet
+    this.climbOut(ladder);
     this.whistle(2900, 2700, 1.6, 0.35, true);
     this.sound.music.stinger();
-    this.announceBanner('OVER THE TOP!', 'Grenade throwers lob them into their trench while the riflemen cover them. In through the breaches, then up the communication trenches to their support and reserve lines: find their five officers!');
+    this.announceBanner('OVER THE TOP!', 'Keep low and go from shell hole to shell hole: there are machine guns out there in the mist. Get in through a breach in their trench, and find their five officers!');
   }
 
   private updateMedics(dt: number): void {
@@ -1148,14 +1227,12 @@ export class TrenchGame {
     if (m.kneeling <= 0) {
       const hurt = this.troops.friends().find((f) => f.t.down && zoneOf(f.t.pos.x, f.t.pos.z) === 1 && f.t.stateTime > 2 && !this.tended.has(f));
       if (hurt) {
-        m.goal = new THREE.Vector3(hurt.t.pos.x + 0.6, 0, FLOOR_Z);
+        m.goal = grounded(hurt.t.lift > 0 ? hurt.duck : hurt.t.pos);
         if (m.update(dt, 4)) {
           m.kneeling = 4;
           this.tended.add(hurt);
         }
-      } else {
-        if (!m.goal || m.update(dt, 2)) m.goal = new THREE.Vector3(m.home.x + (Math.random() - 0.5) * 2 * m.span, 0, FLOOR_Z + (Math.random() - 0.5) * 0.8);
-      }
+      } else if (!m.goal || m.update(dt, 2)) m.goal = grounded(stroll(1, m.home.x, m.home.z, m.span));
     } else m.update(dt);
     for (const o of this.medics) {
       if (o === m) continue;
@@ -1164,7 +1241,7 @@ export class TrenchGame {
         continue;
       }
       if (!o.goal || o.update(dt, 1.6)) {
-        o.goal = new THREE.Vector3(o.home.x + (Math.random() - 0.5) * 2 * o.span, 0, o.home.z + (Math.random() - 0.5) * (o.home.z < 0 ? 0.8 : 3));
+        o.goal = grounded(o.home.z < 0 ? stroll(3, o.home.x, o.home.z, o.span) : { x: o.home.x + (Math.random() - 0.5) * 2 * o.span, z: o.home.z + (Math.random() - 0.5) * 3 });
         if (Math.random() < 0.3) o.kneeling = 2 + Math.random() * 3;
       }
     }
@@ -1222,10 +1299,9 @@ export class TrenchGame {
     this.nextDistantShell = 1.5 + Math.random() * 3.5;
     const side = Math.random() < 0.5 ? -1 : 1;
     const x = side * (SIDE_WALL + 12 + Math.random() * (SCENERY_HALF - SIDE_WALL - 20));
-    const z = (Math.random() * 2 - 1) * 40;
-    const at = new THREE.Vector3(x, 0.6, z);
+    const at = grounded({ x, z: (Math.random() * 2 - 1) * (FRONT + 6) }, 0.6);
     this.impacts.explode(at, 2.6 + Math.random() * 1.6);
-    if (Math.random() < 0.4) this.impacts.addSmokeSource(at.clone().setY(0.4), 1.2, 8);
+    if (Math.random() < 0.4) this.impacts.addSmokeSource(at.clone(), 1.2, 8);
     this.sound.play('boom', { at, volume: 0.7, rate: 0.7 + Math.random() * 0.3, minGap: 0.3 });
   }
 
@@ -1237,19 +1313,34 @@ export class TrenchGame {
     this.nextBarrage = (BARRAGE_TIME - 3) / BARRAGE_SHELLS;
     this.barrageLeft--;
     const x = -X_HALF + 6 + Math.random() * (X_HALF * 2 - 12);
-    this.fireShell(new THREE.Vector3(x * 0.3, 40, 150), new THREE.Vector3(x, 0, -FLOOR_Z + (Math.random() - 0.5) * 2), true, 2.4);
+    this.fireShell(new THREE.Vector3(x * 0.3, 40, 170), grounded({ x, z: -FRONT - 1 + (Math.random() - 0.5) * 7 }), true, 2.4);
   }
 
   private updateEnemyGuns(dt: number): void {
     if (this.phase !== 'front' && this.phase !== 'assault') return;
     this.nextEnemyShell -= dt;
     if (this.nextEnemyShell > 0) return;
-    this.nextEnemyShell = 13 + Math.random() * 9;
-    const p = this.player.position;
+    // At one or other of the players: our trench, or (more often) the men crossing no man's land.
+    const p = this.everyone[Math.floor(Math.random() * this.everyone.length)].position;
+    const crossing = this.phase === 'assault' && zoneOf(p.x, p.z) === 2;
+    this.nextEnemyShell = crossing ? 5 + Math.random() * 4 : 13 + Math.random() * 9;
     const x = THREE.MathUtils.clamp(p.x + (Math.random() - 0.5) * 26, -X_HALF + 2, X_HALF - 2);
-    // At our trench, or at the men crossing no man's land.
-    const z = this.phase === 'assault' && zoneOf(p.x, p.z) === 2 ? p.z + (Math.random() - 0.5) * 16 : PARAPET_Z + 1 + Math.random() * 5;
-    this.fireShell(new THREE.Vector3(0, 30, -140), new THREE.Vector3(x, 0, z), false, 3.2);
+    const z = crossing ? THREE.MathUtils.clamp(p.z + (Math.random() - 0.5) * 24 - 3, -FRONT + 12, FRONT - 6) : FRONT - 1 + Math.random() * 6;
+    this.fireShell(ENEMY_GUN.clone().setY(30), grounded({ x, z }), false, 3.2);
+  }
+
+  /** Points out a machine gun as someone comes up to it. */
+  private updateNests(): void {
+    if (this.phase !== 'assault') return;
+    for (const player of this.everyone) {
+      const p = player.position;
+      if (player.isDown || zoneOf(p.x, p.z) !== 2) continue;
+      NESTS.forEach((n, i) => {
+        if (this.warnedOf.has(i) || !this.troops.manned(i) || p.z < n.z || Math.hypot(n.x - p.x, n.z - p.z) > NEST_WARN) return;
+        this.warnedOf.add(i);
+        this.as(player, () => this.hud.showCallout('MACHINE GUN! GET DOWN IN A SHELL HOLE, WORK ROUND IT AND USE A GRENADE', '#ff8a7a'));
+      });
+    }
   }
 
   private step(input: InputState, dt: number, input2: InputState | null = null): void {
@@ -1280,7 +1371,7 @@ export class TrenchGame {
         this.phaseTime = 0;
       }
       this.nextGas = this.phaseTime + GAS_FIRST;
-      this.hud.showBanner('THE FRONT LINE', 'Go right up to the parapet and press A / G / numpad decimal to climb the fire step. Take a few shots, then get down before they get you. Look out for their officers: red-banded caps');
+      this.hud.showBanner('THE FRONT LINE', 'Go right up to the front wall and press A / G / numpad decimal to climb the fire step. Take a few shots, then get down before they get you. Look out for their officers: red-banded caps');
     }
 
     // The player: aiming the gun, behind the machine gun, scoped, or on his feet.
@@ -1324,13 +1415,6 @@ export class TrenchGame {
     this.updatePickups(dt);
 
     this.troops.update(dt, this.front);
-    // Ours still in our trench once the whistle's gone: up the nearest ladder and over.
-    if (this.phase === 'assault') {
-      for (const m of this.troops.friends()) {
-        if (!m.t.active || zoneOf(m.t.pos.x, m.t.pos.z) !== 1) continue;
-        if (LADDERS.some((x) => Math.abs(m.t.pos.x - x) < 1.2) && m.t.pos.z < 36.6) m.t.warp(m.t.pos.x, PARAPET_Z - 1.4);
-      }
-    }
     for (let i = this.troops.men.length - 1; i >= 0; i--) {
       const m = this.troops.men[i];
       if (!m.t.gone) continue;
@@ -1338,6 +1422,8 @@ export class TrenchGame {
       m.t.dispose();
       this.troops.men.splice(i, 1);
     }
+    this.mist.update(dt, this.phase === 'assault' ? 1 : 0);
+    this.updateNests();
     this.updateMedics(dt);
     this.updateGas(dt);
     this.updateEnemyGuns(dt);
@@ -1363,7 +1449,7 @@ export class TrenchGame {
     if (this.manning === 'gun') {
       // A spotter's view from high up behind the gun, looking out to where the shell will land.
       const back = new THREE.Vector3(Math.sin(this.gunYaw), 0, Math.cos(this.gunYaw));
-      this.camera.position.copy(GUN).addScaledVector(back, 14).setY(26);
+      this.camera.position.copy(GUN).addScaledVector(back, 14).setY(GUN.y + 28);
       this.camera.lookAt(this.gunTarget().addScaledVector(back, 25));
     }
     if (this.player2) this.withPlayer2(() => {
@@ -1375,17 +1461,22 @@ export class TrenchGame {
       }
       if (this.manning === 'gun') {
         const back = new THREE.Vector3(Math.sin(this.gunYaw), 0, Math.cos(this.gunYaw));
-        this.camera.position.copy(GUN).addScaledVector(back, 14).setY(26);
+        this.camera.position.copy(GUN).addScaledVector(back, 14).setY(GUN.y + 28);
         this.camera.lookAt(this.gunTarget().addScaledVector(back, 25));
       }
     });
     this.impacts.update(dt);
     this.updateTracers(dt);
     const at = this.player.position;
-    this.sun.position.set(at.x - 30, 70, at.z + 25);
-    this.sun.target.position.set(at.x, 0, at.z);
+    // Between the players if they're close enough together for the shadows to reach both.
+    const other = this.player2?.position ?? at;
+    const both = Math.hypot(other.x - at.x, other.z - at.z) < SHADOW_HALF * 1.3 ? 0.5 : 0;
+    const [mx, mz] = [at.x + (other.x - at.x) * both, at.z + (other.z - at.z) * both];
+    this.sun.position.set(mx - 30, 70, mz + 25);
+    this.sun.target.position.set(mx, 0, mz);
     this.sun.target.updateMatrixWorld();
     this.hurtFlashLevel = Math.max(0, this.hurtFlashLevel - dt * 1.6);
+    this.hurtFlashLevel2 = Math.max(0, this.hurtFlashLevel2 - dt * 1.6);
     if (import.meta.env.DEV && this.debugCam) {
       this.camera.position.set(...this.debugCam.pos);
       this.camera.lookAt(...this.debugCam.look);
@@ -1418,9 +1509,17 @@ export class TrenchGame {
     return { x: ((x + 1) / 2) * localWidth, y: ((1 - y) / 2) * localHeight, onScreen, angle: Math.atan2(-y, x), label };
   }
 
-  private nearestLadder(): number {
+  private nearestLadder(): Ladder {
     const p = this.player.position;
-    return LADDERS.reduce((a, b) => (Math.abs(b - p.x) < Math.abs(a - p.x) ? b : a));
+    return ladders.reduce((a, b) => (walkLength(p.x, p.z, b.x, b.z + 0.6) < walkLength(p.x, p.z, a.x, a.z + 0.6) ? b : a));
+  }
+
+  /** Points the way to somewhere: at it, or at the next corner on the way there. */
+  private guide(to: Spot, label: string, up = 2): HUDState['waypoint'] {
+    const p = this.player.position;
+    const next = route(p.x, p.z, to.x, to.z);
+    const far = walkLength(p.x, p.z, to.x, to.z);
+    return this.waypointTo(grounded(next, Math.hypot(next.x - to.x, next.z - to.z) < 0.1 ? up : 1.7), Number.isFinite(far) ? `${label} ${Math.round(far)} m` : label);
   }
 
   /** Where to go next. */
@@ -1428,38 +1527,30 @@ export class TrenchGame {
     if (this.hud.paused || this.phase === 'won' || this.manning || this.scoped || this.player.isDown) return null;
     const p = this.player.position;
     const zone = zoneOf(p.x, p.z);
-    const dist = (x: number, z: number) => `${Math.round(Math.hypot(x - p.x, z - p.z))} m`;
-    if (this.phase === 'artillery' && this.gunShells === SHELLS) return this.waypointTo(GUN.clone().setY(3), 'THE BIG GUN');
+    if (this.phase === 'artillery' && this.gunShells === SHELLS) return this.waypointTo(GUN.clone().setY(GUN.y + 3), 'THE BIG GUN');
     if (this.phase === 'assault') {
       if (zone <= 1) {
-        if (zone === 0) return this.waypointTo(new THREE.Vector3(0, 1.5, FLOOR_Z), `FRONT LINE ${dist(0, FLOOR_Z)}`);
         const l = this.nearestLadder();
-        return this.waypointTo(new THREE.Vector3(l, 2, PARAPET_Z + 1.5), 'LADDER: A TO GO OVER');
+        return this.guide({ x: l.x, z: l.z + 0.6 }, 'LADDER: A TO GO OVER');
       }
       const left = this.troops.officers().filter((m) => !m.t.down);
       if (!left.length) return null;
-      const o = left.reduce((a, b) => (Math.hypot(a.t.pos.x - p.x, a.t.pos.z - p.z) < Math.hypot(b.t.pos.x - p.x, b.t.pos.z - p.z) ? a : b));
+      const o = left.reduce((a, b) => (walkLength(p.x, p.z, b.t.pos.x, b.t.pos.z) < walkLength(p.x, p.z, a.t.pos.x, a.t.pos.z) ? b : a));
       if (zone === 2) {
-        const b = BREACHES.reduce((a, c) => (Math.abs(c - o.t.pos.x) + Math.abs(c - p.x) < Math.abs(a - o.t.pos.x) + Math.abs(a - p.x) ? c : a));
-        return this.waypointTo(new THREE.Vector3(b, 2, -PARAPET_Z), `BREACH ${dist(b, -PARAPET_Z)}`);
+        const b = breaches.reduce((a, c) => (Math.abs(c.x - o.t.pos.x) + Math.abs(c.x - p.x) < Math.abs(a.x - o.t.pos.x) + Math.abs(a.x - p.x) ? c : a));
+        // In the mist you can't see the breach, or the gap in the wire: straight at it till he's nearly there.
+        return p.z > -FRONT + 16 ? this.waypointTo(grounded({ x: b.x, z: b.z }, 3), `BREACH ${Math.round(Math.hypot(b.x - p.x, b.z - p.z))} m`) : this.guide({ x: b.x, z: b.z - 1.8 }, 'BREACH');
       }
-      // Through their trenches: the next turn on the way to him, if he's not straight ahead.
-      const next = route(p.x, p.z, o.t.pos.x, o.t.pos.z);
-      if (Math.hypot(next.x - o.t.pos.x, next.z - o.t.pos.z) > 0.1) {
-        const officerZone = zoneOf(o.t.pos.x, o.t.pos.z);
-        const label = officerZone === zone ? (o.mode === 'dugout' ? 'DUGOUT' : 'THIS WAY') : zone === 8 ? 'THIS WAY' : 'COMMUNICATION TRENCH';
-        return this.waypointTo(new THREE.Vector3(next.x, 2, next.z), `${label} ${dist(next.x, next.z)}`);
-      }
-      return this.waypointTo(o.t.pos.clone().setY(2.6), `OFFICER ${dist(o.t.pos.x, o.t.pos.z)}`);
+      // Through their trenches, corner by corner.
+      return this.guide(o.t.pos, o.mode === 'dugout' ? 'OFFICER IN A DUGOUT' : 'OFFICER', 2.6);
     }
-    if (zone === 0 && !(Math.hypot(p.x - AMMO_DUMP.x, p.z - AMMO_DUMP.z) < 12 && !this.resupplied)) {
-      if (!this.reachedFront || this.resupplied || this.phaseTime < 50) return this.waypointTo(new THREE.Vector3(0, 1.5, FLOOR_Z), `FRONT LINE ${dist(0, FLOOR_Z)}`);
-    }
-    if (this.reachedFront && !this.resupplied && (this.phaseTime > 50 || this.rifle < 8)) return this.waypointTo(AMMO_DUMP.clone().setY(2.5), `AMMO DUMP ${dist(AMMO_DUMP.x, AMMO_DUMP.z)}`);
     if (this.resupplied) {
       const l = this.nearestLadder();
-      return this.waypointTo(new THREE.Vector3(l, 2, PARAPET_Z + 1.5), 'LADDER: A TO BLOW THE WHISTLE');
+      return this.guide({ x: l.x, z: l.z + 0.6 }, 'LADDER: A TO BLOW THE WHISTLE');
     }
+    const stock = this.reachedFront && (this.phaseTime > 50 || this.rifle < 8);
+    if (stock || (zone === 0 && this.reachedFront && Math.hypot(p.x - AMMO_DUMP.x, p.z - AMMO_DUMP.z) < 14)) return this.guide(AMMO_DUMP, 'AMMO DUMP');
+    if (zone === 0) return this.guide(TRENCH_HEAD, 'FRONT LINE');
     return null;
   }
 
@@ -1470,6 +1561,7 @@ export class TrenchGame {
       { label: 'Get to the front line and shoot from the fire step', done: this.reachedFront },
       { label: 'Stock up at the ammo dump', done: this.resupplied },
       { label: 'Blow the whistle at a ladder and go over the top', done: assault },
+      ...(assault ? [{ label: `Silence the machine guns in no man's land (${this.silenced.size} / ${NESTS.length})`, done: this.silenced.size === NESTS.length }] : []),
       { label: `Take out their five officers (${this.officersDown} / 5)`, done: this.officersDown >= 5 },
     ];
   }
@@ -1481,7 +1573,7 @@ export class TrenchGame {
     const fire = input.keyboardEnabled ? keyboardPlayer2 ? 'Numpad 0' : 'click' : 'RT';
     const scope = input.keyboardEnabled ? keyboardPlayer2 ? 'Numpad Divide' : 'V' : 'B';
     if (this.phase === 'won') return null;
-    if (this.player.downFor > 0) return `Hit! Waking up at the aid post in ${Math.ceil(this.player.downFor)}…`;
+    if (this.player.downFor > 0) return `Hit! The medics will have you up again in ${Math.ceil(this.player.downFor)}…`;
     if (this.manning === 'gun') return `Aim the gun (the red ring is where it lands) · ${fire} to fire · ${a} to leave · ${this.gunShells} shells`;
     if (this.manning === 'mg') return `Machine gun: ${this.mgBelt} rounds · ${a} to leave`;
     if (this.scoped) return `Scope: aim and fire · ${scope} to put it down · ${this.sniper} rounds`;
@@ -1491,14 +1583,13 @@ export class TrenchGame {
     if (this.gunShells > 0 && Math.hypot(p.x - breech.x, p.z - breech.z) < 3) return `Press ${a} to fire the big gun`;
     if (zone !== 1) return null;
     const step = onStep(p.x, p.z, p.y);
-    if (step && Math.hypot(p.x - MG_AT.x, p.z - MG_AT.z) < USE_REACH && this.mgBelt > 0) return `Press ${a} to take the machine gun`;
-    const ladder = LADDERS.find((x) => Math.abs(x - p.x) < 1.4);
-    if (ladder !== undefined && p.z < 37.5 && !step) {
+    if (step && Math.hypot(p.x - MG_STAND.x, p.z - MG_STAND.z) < USE_REACH && this.mgBelt > 0) return `Press ${a} to take the machine gun`;
+    if (!step && ladderNear(p.x, p.z)) {
       if (this.phase === 'assault') return `Press ${a} to go over the top`;
       return this.resupplied ? `Press ${a} to blow the whistle: everyone goes over the top!` : 'A ladder: stock up at the ammo dump before you go over';
     }
     if (step) return this.hasSniper ? `On the fire step: ${scope} for the sniper scope, ${a} to get down` : `On the fire step: ${a} to get down`;
-    if (p.z < STEP_Z + 2) return `Press ${a} to climb onto the fire step`;
+    if (ourStepNear(p.x, p.z)) return `Press ${a} to climb onto the fire step`;
     return null;
   }
 
@@ -1518,9 +1609,9 @@ export class TrenchGame {
       `Rifle ${this.rifle} · Sniper ${this.hasSniper ? this.sniper : '—'} · Lewis gun ${this.lewis || '—'}`,
       `Gas mask: ${this.hasMask ? (this.maskOn ? 'ON' : `off (${input.keyboardEnabled && input.keyboardPlayer === 2 ? 'Numpad 7' : 'X'})`) : 'none'}`,
       `Ours left ${friends} / ${OUR_LINE + OUR_RESERVE} · Theirs left ${foes} / ${ENEMY_MEN}`,
-      'No healing here: hit too often and you wake at the aid post',
+      'No healing here: hit too often and the medics carry you back',
     ];
-    if (this.wakeUps) status.push(`Woken at the aid post ${this.wakeUps} time${this.wakeUps === 1 ? '' : 's'}`);
+    if (this.wakeUps) status.push(`Patched up by the medics ${this.wakeUps} time${this.wakeUps === 1 ? '' : 's'}`);
     return {
       title: TITLE,
       objectives: this.objectives(),
@@ -1599,15 +1690,33 @@ export class TrenchGame {
   }
 
   private updateOverlays(): void {
+    this.drawOverlays(this.overlays[0]);
+    if (this.player2) this.withPlayer2(() => this.drawOverlays(this.overlays[1]));
+    this.overlays[1].root.style.display = this.player2 ? 'block' : 'none';
+  }
+
+  /** What's over the view of whoever `this.player` is at the moment. */
+  private drawOverlays(o: Overlays): void {
     const show = (d: HTMLDivElement, on: boolean) => (d.style.display = on ? 'block' : 'none');
     const paused = this.hud.paused;
-    show(this.scopeOverlay, this.scoped && !paused);
-    show(this.maskOverlay, this.maskOn && !this.scoped && !paused && !this.player.isDown);
+    show(o.scope, this.scoped && !paused);
+    show(o.mask, this.maskOn && !this.scoped && !paused && !this.player.isDown);
     const thick = this.gas.at(this.camera.position.z);
-    show(this.gasTint, thick > 0.05);
-    this.gasTint.style.opacity = String(Math.min(1, thick * (this.maskOn ? 0.35 : 1)));
-    show(this.hurtFlash, this.hurtFlashLevel > 0.01 || this.player.isDown);
-    this.hurtFlash.style.opacity = String(this.player.isDown ? 1 : this.hurtFlashLevel);
+    show(o.gas, thick > 0.05);
+    o.gas.style.opacity = String(Math.min(1, thick * (this.maskOn ? 0.35 : 1)));
+    show(o.hurt, this.hurtFlashLevel > 0.01 || this.player.isDown);
+    o.hurt.style.opacity = String(this.player.isDown ? 1 : this.hurtFlashLevel);
+  }
+
+  /** Where each player's view is on the screen, for what's laid over it. */
+  private placeOverlays(...views: { left: number; top: number; width: number; height: number }[]): void {
+    views.forEach((v, i) => {
+      const style = this.overlays[i].root.style;
+      style.left = `${v.left}px`;
+      style.top = `${v.top}px`;
+      style.width = `${v.width}px`;
+      style.height = `${v.height}px`;
+    });
   }
 
   private render(): void {
@@ -1618,6 +1727,7 @@ export class TrenchGame {
     this.renderer.setScissorTest(split);
     if (!split) {
       this.hud.setViewport({ left: 0, top: 0, width: w, height: h });
+      this.placeOverlays({ left: 0, top: 0, width: w, height: h });
       this.camera.aspect = w / h;
       this.camera.fov = this.scoped ? SCOPE_FOV : FOV;
       this.camera.updateProjectionMatrix();
@@ -1630,6 +1740,7 @@ export class TrenchGame {
     const v1 = vertical ? { left: 0, top: 0, width: half, height: h } : { left: 0, top: 0, width: w, height: h - half };
     const v2 = vertical ? { left: half, top: 0, width: w - half, height: h } : { left: 0, top: h - half, width: w, height: half };
     this.hud.setViewport(v1); this.hud2.setViewport(v2);
+    this.placeOverlays(v1, v2);
     for (const [camera, v] of [[this.camera, v1], [this.camera2, v2]] as const) {
       camera.aspect = v.width / v.height;
       camera.fov = (camera === this.camera ? this.scoped : this.scoped2) ? SCOPE_FOV : FOV;
@@ -1695,6 +1806,7 @@ export class TrenchGame {
 
   /** Dev only: the pieces a test needs to reach in and look at. */
   get debug() {
+    const game = this;
     return {
       player: this.player,
       world: this.world,
@@ -1705,8 +1817,13 @@ export class TrenchGame {
       use: () => this.use(),
       scope: () => this.toggleScope(),
       mask: () => this.toggleMask(),
-      hop: (x: number, z: number, y = 0) => this.hop(x, z, this.player.yaw, y),
-      assault: () => this.startAssault(0),
+      hop: (x: number, z: number, y?: number) => this.hop(x, z, this.player.yaw, y),
+      assault: () => this.startAssault(ladders[3]),
+      get player2() {
+        return game.player2;
+      },
+      second: <T>(run: () => T) => this.withPlayer2(run),
+      mist: this.mist,
       state: () => ({
         phase: this.phase,
         manning: this.manning,

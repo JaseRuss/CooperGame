@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { createFigureMesh, JAM_MATERIAL } from '../entities/Soldier';
+import { createFigureMesh, figureGeometry, showDetail, JAM_MATERIAL, type Pose } from '../entities/Soldier';
+import { headOf, wear } from '../entities/armyMen';
 import { plastic } from '../utils/plastic';
 import { createJammedTag } from '../combat/JamCannon';
 import { FRIEND_GROUPS, ENEMY_GROUPS, WALK_ONLY } from '../prison/groups';
@@ -10,6 +11,10 @@ const HALF_HEIGHT = 0.9 - RADIUS;
 const JAM_TIME = 3.6;
 /** Seconds a fallen soldier lies there before he sinks away. */
 const LINGER = 11;
+
+/** He holds his rifle up to aim this long after a shot, and the grenade-throwing pose this long. */
+const AIM_HOLD = 0.8;
+const THROW_HOLD = 0.5;
 
 export type TrooperState = 'active' | 'jammed' | 'down';
 
@@ -35,7 +40,7 @@ export class Trooper {
   gone = false;
   /** How far above the ground he stands (up on a trench's fire step), in metres. */
   lift = 0;
-  /** Bits worn on top of the figure (an officer's cap, a medic's armband): they ride with it when he crouches. */
+  /** Things worn on his head (an officer's cap), measured from the middle of it: they go with it from pose to pose. */
   readonly extras = new THREE.Group();
   private readonly body: RAPIER.RigidBody;
   private readonly controller: RAPIER.KinematicCharacterController;
@@ -43,7 +48,11 @@ export class Trooper {
   private readonly baseMaterial: THREE.Material;
   private readonly tag: THREE.Sprite;
   private readonly startledTag: THREE.Sprite;
-  private readonly poses: [THREE.BufferGeometry, THREE.BufferGeometry];
+  /** The figures he changes between: on his feet, down on one knee, and running. */
+  private poses: [stand: Pose, kneel: Pose, run: Pose] = ['stand', 'kneel', 'charge'];
+  private pose: Pose = 'stand';
+  private sinceShot = AIM_HOLD;
+  private throwing = 0;
   private crouching = false;
   /** Ducked down in cover: nothing can hit him (the trench level), until he stands up again. */
   private covered = false;
@@ -61,13 +70,14 @@ export class Trooper {
     x: number,
     z: number,
     readonly side: 'friend' | 'enemy',
-    color: number,
+    private readonly color: number,
     readonly maxHp: number,
     readonly name = '',
   ) {
     this.hp = maxHp;
-    this.figure = createFigureMesh(Math.random() < 0.25 ? 1 : 0, color);
-    this.poses = [createFigureMesh(0, color).geometry, createFigureMesh(1, color).geometry];
+    this.figure = createFigureMesh(0, color);
+    if (Math.random() < 0.25) this.poses[0] = 'kneel'; // some just like to take a knee
+    this.strike(this.poses[0]);
     this.figure.add(this.extras);
     this.baseMaterial = plastic(color);
     this.tag = createJammedTag(1.8, 'STUCK!');
@@ -85,6 +95,28 @@ export class Trooper {
     this.root.position.copy(this.pos);
   }
 
+  /** Gives him another set of figures (an officer's). */
+  setPoses(stand: Pose, kneel: Pose, run: Pose): void {
+    this.poses = [stand, kneel, run];
+    this.strike(this.crouching ? kneel : stand);
+  }
+
+  private strike(pose: Pose): void {
+    if (pose === this.pose) return;
+    this.pose = pose;
+    this.figure.geometry = figureGeometry(this.color, pose);
+    wear(this.extras, headOf(this.figure.geometry));
+  }
+
+  /** He's fired, or thrown a grenade: he stops looking like he's running for a moment. */
+  fired(): void {
+    this.sinceShot = 0;
+  }
+
+  threw(): void {
+    this.throwing = THROW_HOLD;
+  }
+
   get active(): boolean {
     return this.state === 'active';
   }
@@ -95,11 +127,11 @@ export class Trooper {
 
   /** Where to aim at him. */
   chest(out = new THREE.Vector3()): THREE.Vector3 {
-    return out.copy(this.pos).setY(this.pos.y + 1.15);
+    return out.copy(this.pos).setY(this.pos.y + (this.crouching ? 0.8 : 1.15));
   }
 
   eye(out = new THREE.Vector3()): THREE.Vector3 {
-    return out.copy(this.pos).setY(this.pos.y + 1.45);
+    return out.copy(this.pos).setY(this.pos.y + (this.crouching ? 1.1 : 1.45));
   }
 
   /** Walks `speed` m/s toward (x, z), sliding along trunks, turning to face the way he goes. */
@@ -182,8 +214,7 @@ export class Trooper {
   crouch(on: boolean, cover = false): void {
     if (on !== this.crouching) {
       this.crouching = on;
-      this.figure.geometry = this.poses[on ? 1 : 0];
-      this.extras.position.y = on ? -0.35 : 0;
+      this.strike(this.poses[on ? 1 : 0]);
     }
     this.covered = on && cover;
     if (this.state !== 'down') this.collider.setEnabled(!this.covered);
@@ -243,6 +274,13 @@ export class Trooper {
       this.sink += dt * 0.4;
       if (this.stateTime > LINGER + 3) this.gone = true;
     }
+    this.sinceShot += dt;
+    this.throwing = Math.max(0, this.throwing - dt);
+    if (this.state === 'active') {
+      const [stand, kneel, run] = this.poses;
+      this.strike(this.crouching ? kneel : this.throwing > 0 ? 'throw' : this.moving && this.sinceShot > AIM_HOLD ? run : stand);
+    }
+    showDetail(this.figure, this.pos);
     this.tip = this.state === 'down' ? Math.min(1, this.tip + dt * 5) : 0;
     this.hop += dt * (this.moving ? 9 : 0);
     this.root.position.set(this.pos.x, this.pos.y - this.sink, this.pos.z);

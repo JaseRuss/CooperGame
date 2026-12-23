@@ -3,6 +3,7 @@ import type { GraphicsQuality } from '../core/Settings';
 import { CHRISTMAS } from '../core/season';
 import { SantaFlight } from './SantaFlight';
 import { Snowfall } from './Snowfall';
+import { drawnFrom } from './viewers';
 import { lookTime } from './shader';
 
 export interface SkyLook {
@@ -129,7 +130,10 @@ export class Atmosphere {
       this.sky.name = 'sky';
       this.sky.frustumCulled = false;
       this.sky.renderOrder = 1000; // last of the solid things, so it only fills the gaps; the stars are see-through and come after
-      this.sky.onBeforeRender = () => this.follow();
+      this.sky.onBeforeRender = (_renderer, _scene, camera) => {
+        drawnFrom(camera);
+        this.follow();
+      };
       scene.add(this.sky);
       if (CHRISTMAS) {
         this.snowfall = new Snowfall(scene);

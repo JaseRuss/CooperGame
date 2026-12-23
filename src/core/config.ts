@@ -34,7 +34,7 @@ export type Mission = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 
 /** Every mission in play order, as the level select lists them (the first one is level 1, and where the game starts). */
 export const MISSIONS: { mission: Mission; title: string; blurb: string; bonus?: true }[] = [
-  { mission: 8, title: 'Trench Jungle', blurb: "A trench line in the jungle, across no man's land from the enemy's. Shell them with the big gun, snipe from the fire step, stock up at the ammo dump, then blow the whistle and go over the top with fifty men to take out their five officers. Tougher than the others: no healing, and gas!" },
+  { mission: 8, title: 'Trench Jungle', blurb: "A trench line in the jungle, across no man's land from the enemy's. Shell them with the big gun, snipe from the fire step, stock up at the ammo dump, then blow the whistle and go over the top with fifty men, through the mist and past their machine guns, to take out their five officers. Tougher than the others: no healing, and gas!" },
   { mission: 1, title: 'Day to Night', blurb: 'Starts in sunny fields and towns, but the sun sets as each of the five enemy bases falls. Then storm the Fortress in a night raid.' },
   { mission: 2, title: 'Jungle Strike', blurb: 'On foot with your squad in dense, storm-lashed jungle. Climb lookouts, knock trees down with the jam gun and plant bombs on three enemy bases.' },
   { mission: 3, title: 'Castle Siege', blurb: 'Knights, cannons and dragons! Knock down five enemy castles, then the Great Castle.' },

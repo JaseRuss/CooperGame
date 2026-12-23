@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { createFigureMesh, createCheeringFigure } from '../entities/Soldier';
+import { chestOf, headOf, helmetCover, wear } from '../entities/armyMen';
+import { CHRISTMAS } from '../core/season';
 import { nameTag, renameTag } from '../entities/AllyTank';
 import { createJammedTag } from '../combat/JamCannon';
 import { PartBuilder } from '../utils/modelKit';
@@ -146,27 +148,34 @@ type Job =
   | { kind: 'heal'; patient: Patient; path: THREE.Vector2[]; target: THREE.Vector2; treating: number };
 
 // The medic's white helmet band and red cross on his pack: built once, shared.
-let medicGeos: Map<THREE.Material, THREE.BufferGeometry> | null = null;
+let medicGeos: Map<THREE.Material, THREE.BufferGeometry>[] | null = null;
 
-function medicKit(drop: number): THREE.Group {
+function medicKit(figure: THREE.Mesh): void {
+  const white = plastic(MEDIC_COLOR);
+  const red = plastic(MEDIC_RED);
   if (!medicGeos) {
-    const b = new PartBuilder();
-    const white = plastic(MEDIC_COLOR);
-    const red = plastic(MEDIC_RED);
-    const band = new THREE.CylinderGeometry(0.212, 0.212, 0.1, 18, 1, true);
-    b.add(band, white, 0, 1.72, 0);
-    b.add(new THREE.BoxGeometry(0.26, 0.26, 0.02), white, 0, 1.33, 0.295);
-    b.add(new THREE.BoxGeometry(0.17, 0.055, 0.02), red, 0, 1.33, 0.307);
-    b.add(new THREE.BoxGeometry(0.055, 0.17, 0.02), red, 0, 1.33, 0.307);
-    // A little cross on the front of the helmet band too.
-    b.add(new THREE.BoxGeometry(0.08, 0.025, 0.02), red, 0, 1.72, -0.214);
-    b.add(new THREE.BoxGeometry(0.025, 0.08, 0.02), red, 0, 1.72, -0.214);
-    medicGeos = b.buildGeometries();
+    // A white cover on his helmet with a cross on the front of it, measured from the middle of his head...
+    const hat = new PartBuilder();
+    const out = CHRISTMAS ? 0.262 : 0.218; // at Christmas, on the front of his Santa hat's fur
+    hat.add(helmetCover(), white);
+    for (const z of [-out, out]) {
+      hat.add(new THREE.BoxGeometry(0.09, 0.028, 0.02), red, 0, 0.07, z);
+      hat.add(new THREE.BoxGeometry(0.028, 0.09, 0.02), red, 0, 0.07, z);
+    }
+    // ...and a big one on his pack, measured from the middle of his chest.
+    const pack = new PartBuilder();
+    pack.add(new THREE.BoxGeometry(0.26, 0.26, 0.02), white, 0, 0, 0.35);
+    pack.add(new THREE.BoxGeometry(0.17, 0.055, 0.02), red, 0, 0, 0.362);
+    pack.add(new THREE.BoxGeometry(0.055, 0.17, 0.02), red, 0, 0, 0.362);
+    medicGeos = [hat.buildGeometries(), pack.buildGeometries()];
   }
-  const g = new THREE.Group();
-  for (const [mat, geo] of medicGeos) g.add(new THREE.Mesh(geo, mat));
-  g.position.y = -drop;
-  return g;
+  const kit = medicGeos;
+  for (const [i, at] of [headOf(figure.geometry), chestOf(figure.geometry)].entries()) {
+    const g = new THREE.Group();
+    for (const [mat, geo] of kit[i]) g.add(new THREE.Mesh(geo, mat));
+    wear(g, at);
+    figure.add(g);
+  }
 }
 
 class Prisoner {
@@ -223,9 +232,9 @@ class Prisoner {
     this.cheering = createCheeringFigure(color);
     this.root.add(this.stand, this.kneel, this.cheering);
     if (spot.medic) {
-      this.stand.add(medicKit(0));
-      this.cheering.add(medicKit(0));
-      this.kneel.add(medicKit(0.35));
+      medicKit(this.stand);
+      medicKit(this.cheering);
+      medicKit(this.kneel);
     }
     this.treatTag = spot.medic ? createJammedTag(1.8, '+ PATCHING UP') : null;
     if (this.treatTag) {

@@ -1000,6 +1000,7 @@ export class TownGame {
 
   /** A soldier fires at `aim`, with a scatter that grows with the range. */
   private troopFire(shooter: Trooper, aim: THREE.Vector3): void {
+    shooter.fired();
     const fwd = new THREE.Vector3(-Math.sin(shooter.yaw), 0, -Math.cos(shooter.yaw));
     const from = shooter.eye().addScaledVector(fwd, 0.7);
     const dir = aim.clone().sub(from);
