@@ -3,23 +3,28 @@ import { bulbs, festiveMesh, put, reindeer, sleigh, v3, type Parts } from './fes
 import { paint } from './shader';
 
 const SPEED = 38;
+/** How high above the player he flies. */
+const HEIGHT = 62;
 /** How far each side of the player a pass starts and ends. */
 const REACH = 420;
-/** Seconds between one pass and the next. */
+/** Seconds before he first appears, and between one pass and the next. */
+const FIRST = 7;
 const REST = 24;
 
 /**
- * Father Christmas, crossing the sky over the level now and then behind nine reindeer. He's only
- * scenery: too high up to hit, and nothing in the game knows he's there.
+ * Father Christmas, crossing the sky now and then behind nine reindeer, while `skies` has anyone
+ * for him to fly over (he takes them in turn, for a split screen). If it's emptied half way across,
+ * he finishes the pass. He's only scenery: too high up to hit, and nothing in the game knows he's there.
  */
 export class SantaFlight {
   private readonly group = new THREE.Group();
   private readonly from = new THREE.Vector3();
   private readonly along = new THREE.Vector3(1, 0, 0);
-  private t = -7;
+  private t = -FIRST;
+  private passes = 0;
   private last = 0;
 
-  constructor(scene: THREE.Scene, private readonly around: () => THREE.Vector3, private readonly height: number) {
+  constructor(scene: THREE.Scene, private readonly skies: () => THREE.Vector3[]) {
     const parts: Parts = sleigh();
     const line = (a: THREE.Vector3, b: THREE.Vector3) => {
       const g = new THREE.CylinderGeometry(0.03, 0.03, a.distanceTo(b), 4);
@@ -46,6 +51,11 @@ export class SantaFlight {
   update(time: number): void {
     const dt = Math.min(0.1, Math.max(0, time - this.last));
     this.last = time;
+    const skies = this.skies();
+    if (!skies.length && !this.group.visible) {
+      this.t = -FIRST;
+      return;
+    }
     this.t += dt;
     if (this.t < 0) return;
     if (!this.group.visible) {
@@ -53,7 +63,7 @@ export class SantaFlight {
       const yaw = Math.random() * Math.PI * 2;
       this.along.set(Math.cos(yaw), 0, Math.sin(yaw));
       const off = (Math.random() < 0.5 ? -1 : 1) * (70 + Math.random() * 50);
-      this.from.copy(this.around()).addScaledVector(this.along, -REACH).add(v3(-this.along.z * off, this.height, this.along.x * off));
+      this.from.copy(skies[this.passes++ % skies.length]).addScaledVector(this.along, -REACH).add(v3(-this.along.z * off, HEIGHT, this.along.x * off));
       this.group.visible = true;
     }
     const d = this.t * SPEED;
