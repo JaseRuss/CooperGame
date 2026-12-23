@@ -567,8 +567,10 @@ map at all. Find the lot for a fanfare. The music changes to a bongo-and-marimba
 ## Level 1: Trench Jungle
 
 The first level, designed by Cooper: it's where the game starts, first in the level select as
-**1 · Trench Jungle**, and `?mission=8` opens it too. Win it and Level 2 (Day to Night) starts. Single
-player, on foot, and **tougher than the others**.
+**1 · Trench Jungle**, and `?mission=8` opens it too. Win it and Level 2 (Day to Night) starts. On
+foot, for one or two players, and **tougher than the others**. In two-player games each of you has
+your own view, scope, gas mask and medic, either can fire the guns or blow the whistle, and the
+objectives are shared.
 
 **It looks like a huge front.** Both trench lines, their wire and no man's land carry on far beyond
 the part you fight in, with our men kneeling in the trench out there and shells bursting along the
@@ -581,39 +583,55 @@ trail and spade, an armoured shield, the barrel on its cradle with the recoil bu
 recuperator, a breech block, a dial sight and handwheels. The barrel slams back when it fires. It
 has an ammunition limber and a stack of shells, and two of its crew (theirs is the same, in tan).
 
-Our trench line runs across a strip of jungle, facing theirs across a muddy no man's land of shell
-holes, stumps and barbed wire. Each trench has a sandbagged parapet too tall to see over, a fire
-step to stand on to shoot over it, duckboards and a parados at the back. Theirs is a whole trench
-system: a front line, a support line behind it and a reserve line behind that, joined by doglegged
-communication trenches. The jungle between their lines is shut in, so the only way back through
-them is along the communication trenches. Medics (white helmets with
-red crosses) are never shot at, by either side.
+**The ground is dug, not flat.** The trenches are cut nearly two metres down into rolling ground,
+laid out as real ones were: a front line that zigzags round **traverses** (so nobody can shoot along
+it, and a shell only clears one bay), a support trench behind it and winding communication trenches
+joining them. The walls are planked, iron-sheeted or sandbagged, with duckboards along the bottom, a
+**fire step** in each bay to stand on to shoot over the top, and ladders up the front. Theirs is
+a whole system the same way: front, support and reserve lines, and dugouts off the back. You can't
+climb out except by a ladder, so the way back through their lines is along the communication trenches.
 
-**A fixed number of soldiers on each side.** Nobody is replaced and nobody gets back up: they have
-35 riflemen (18 in the front line, 10 in support, 7 in reserve) and 5 officers, and we have 50 (18 on the fire step, 32 in reserve kneeling behind the
+**No man's land** is over ninety metres across: shell craters you can get right down into, some with
+water in the bottom, shattered stumps, belts of barbed wire with gaps in them and a wrecked tank.
+**Mist** lies over it, thick in the hollows and thin higher up. From the fire step you can shoot
+across the top of it. At the whistle our guns add smoke and it closes in until you can only make out
+a man about forty metres off (and so can they).
+
+**A fixed number of soldiers on each side.** Nobody is replaced and nobody gets back up. They have
+60: 35 riflemen in their trenches (18 in the front line, 10 in support, 7 in reserve), 20 men out in
+no man's land and 5 officers. We have 50 (18 on the fire step, 32 in reserve kneeling in the support
 trench until the whistle). Every man of theirs who falls stays down, so even if you're not a great
-shot the battle can always be won in the end. The panel shows how many each side has left.
+shot the battle can always be won in the end. The panel shows how many each side has left. Medics
+(white helmets with red crosses) are never shot at, by either side.
 
 1. **The big gun.** You start at our field gun at the back. Walk up to it and press **A** (**G**)
    to aim it from a spotter's view: the red ring is where the shell lands. Six shells; they hit the
    soldiers in their trench (not the trees: the lane in front of the gun is already clear) while
    their officers shelter in the dugouts.
-2. **The front line.** Go down the lane into our trench and press **A** (**G**) at the parapet to
-   climb onto the fire step (again to get down). Their men pop up to shoot and duck back down, and
-   so do ours. There's a **sniper rifle** on a rack along the step left of the middle: on the fire
+2. **The front line.** Go down into the communication trench by the sign and along it to the
+   front, then press **A** (**G**) at the front wall of a bay to climb onto the fire step (again to
+   get down). Their men pop up to shoot and duck back down, and so do ours. There's a **sniper rifle** on a rack on the step in the bay left of the middle: on the fire
    step, **B** (**V**) is the scope. The **machine gun** on the step to the right takes **A** (**G**).
    Their officers wear **peaked caps with a red band** and only look over now and then.
 3. **Gas!** A while after you reach the front line they let off gas, and again every so often. Press
    **X** for your gas mask (and again to take it off). You don't start with one: the fallen
-   soldier by the middle gap into our trench has one, with some ammunition.
+   soldier where the way up comes into the front line has one, with some ammunition.
 4. **Pick things up from the fallen**, on both sides: rifle rounds, grenades, sniper rounds, a Lewis
    gun or a gas mask. Walk over it to take it.
-5. **The ammo dump**, in the dugout behind the right-hand gap at the back of our trench: a full
+5. **The ammo dump**, off the support trench, back and to the right: a full
    load of rifle rounds, a Lewis gun and grenades (**LB** / **F** / right click to throw).
 6. **Over the top.** Once you've stocked up, press **A** (**G**) at a ladder to blow the whistle.
-   Our guns put down a barrage on their trench while fifty of our men go over: more of them
-   grenade throwers, who get close and lob grenades into their trench, and the rest riflemen, who
-   stop and cover them. Then everyone storms in through the breaches in their parapet.
+   Our guns put down a barrage on their trench while fifty of our men climb out and cross in rushes
+   from one shell hole to the next, shooting and throwing grenades from each. You don't get across
+   for nothing:
+   - **Three machine guns** in sandbagged nests pin down everyone in front of them. Get down in a
+     crater, work round to the side and use a grenade. Our men leave them to you for half a minute or
+     so before they deal with them themselves.
+   - **Riflemen** in shell holes pop up to shoot.
+   - **Raiders** lying up by their wire charge out of the mist with bayonets when anyone gets near.
+   - Their guns shell whoever's crossing: listen for the whistle and move.
+
+   Then everyone storms in through the breaches in their front line.
 7. **Up the communication trenches.** Once their front line is taken most of our men hold it, and
    a bombing party of about a dozen goes on with you: wherever you go in their trench system,
    they push one step ahead of you (up the next communication trench, into the next line), lobbing
@@ -628,10 +646,12 @@ shot the battle can always be won in the end. The panel shows how many each side
 
 **No healing.** Health doesn't come back on this level. Get hit too often and the stretcher
 bearers carry you back: you wake at the aid post by the big gun and have to make your way to the
-front again (after the whistle, over the top from a ladder).
+front again. After the whistle they only take you as far as the medic in our front line, by the
+ladders.
 
-- Code is in `src/trench/` (`TrenchGame` is the level, `Layout` the trenches, communication
-  trenches and the routes between them, `Troops` both sides' soldiers, `Gas` the gas cloud, `Figures` the officers and medics).
+- Code is in `src/trench/`: `TrenchGame` is the level, `Plan` where everything is (the trenches, the
+  height of the ground and the routes through it), `Battlefield` builds it, `Guns` the guns, `Mist` the
+  mist, `Troops` both sides' soldiers, `Gas` the gas cloud and `Figures` the officers and medics.
   The design came from the "new level" meeting notes in Notion.
 
 ## Bonus: Under Siege

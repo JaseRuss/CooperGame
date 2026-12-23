@@ -1,15 +1,15 @@
 import * as THREE from 'three';
-import { X_HALF } from './Layout';
+import { FRONT, X_HALF, heightAt } from './Plan';
 
-const PUFFS = 150;
+const PUFFS = 170;
 /** How fast the cloud rolls toward us, how far it gets, and how long it hangs about before thinning out. */
-const SPEED = 4.2;
-const START_Z = -30;
-const REACH_Z = 58;
+const SPEED = 5.6;
+const START_Z = -FRONT + 4;
+const REACH_Z = 78;
 const LINGER = 14;
 const FADE = 7;
 /** The cloud is this deep from its front edge back. */
-const DEPTH = 46;
+const DEPTH = 52;
 
 let puffTexture: THREE.Texture | null = null;
 function texture(): THREE.Texture {
@@ -29,7 +29,7 @@ function texture(): THREE.Texture {
 
 /**
  * A gas attack: a low yellow-green cloud let off along their trench that rolls across no man's
- * land, over our parapet and into our trench, hangs there, then thins away. Anyone inside it
+ * land and down into our trenches (it's heavier than air), hangs there, then thins away. Anyone inside it
  * without a gas mask on is hurt.
  */
 export class Gas {
@@ -39,7 +39,7 @@ export class Gas {
   private state: 'idle' | 'rolling' | 'lingering' | 'fading' = 'idle';
   private t = 0;
   private readonly group = new THREE.Group();
-  private readonly puffs: { s: THREE.Sprite; x: number; dz: number; y: number; phase: number }[] = [];
+  private readonly puffs: { s: THREE.Sprite; x: number; dz: number; y: number; at: number | null; phase: number }[] = [];
   private readonly material: THREE.SpriteMaterial;
 
   constructor(scene: THREE.Scene) {
@@ -49,7 +49,7 @@ export class Gas {
       const size = 7 + Math.random() * 7;
       s.scale.set(size, size * 0.55, 1);
       this.group.add(s);
-      this.puffs.push({ s, x: (Math.random() * 2 - 1) * (X_HALF + 4), dz: Math.random() * DEPTH, y: 0.8 + Math.random() * 1.8, phase: Math.random() * 6 });
+      this.puffs.push({ s, x: (Math.random() * 2 - 1) * (X_HALF + 4), dz: Math.random() * DEPTH, y: 0.7 + Math.random() * 1.5, at: null, phase: Math.random() * 6 });
     }
     this.group.visible = false;
     scene.add(this.group);
@@ -99,7 +99,11 @@ export class Gas {
       p.phase += dt * 0.4;
       const z = this.front - p.dz + Math.sin(p.phase) * 1.5;
       p.s.visible = z > START_Z - 4;
-      p.s.position.set(p.x + Math.cos(p.phase * 0.7) * 2, p.y + Math.sin(p.phase * 1.3) * 0.3, z);
+      const x = p.x + Math.cos(p.phase * 0.7) * 2;
+      // It sinks into whatever it comes to, but slowly.
+      const sunk = heightAt(x, z) + p.y;
+      p.at = p.at === null ? sunk : p.at + (sunk - p.at) * Math.min(1, dt * 2.5);
+      p.s.position.set(x, p.at + Math.sin(p.phase * 1.3) * 0.3, z);
     }
   }
 }

@@ -4,7 +4,6 @@ import { PrisonGame } from './prison/PrisonGame';
 import { JailbreakGame } from './siege/JailbreakGame';
 import { JungleGame } from './jungle/JungleGame';
 import { MoonGame } from './moon/MoonGame';
-import { TrenchGame } from './trench/TrenchGame';
 import { TownGame } from './town/TownGame';
 import { CHRISTMAS } from './core/season';
 import { PRISON, JAILBREAK, JUNGLE, MOON, TRENCH, TOWN } from './core/config';
@@ -17,6 +16,7 @@ if (PRISON) new PrisonGame(app);
 else if (JAILBREAK) new JailbreakGame(app);
 else if (JUNGLE) new JungleGame(app);
 else if (MOON) new MoonGame(app);
-else if (TRENCH) new TrenchGame(app);
+// Loaded only when it's played: it works out its whole battlefield as it loads.
+else if (TRENCH) void import('./trench/TrenchGame').then(({ TrenchGame }) => new TrenchGame(app));
 else if (TOWN) new TownGame(app);
 else new Game(app);

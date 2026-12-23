@@ -39,6 +39,27 @@ shipped once so it doesn't ship again.
 - Don't lay the edge of a large ground plane exactly in a camera's plane: the dungeon's ground did,
   and was drawn over the soldiers up to the chest.
 
+## The soldiers: `src/entities/armyMen.ts`
+
+- The figures are sculpted after moulded plastic army men: helmet, webbing, pack, rifle and an
+  oval stand, in one colour. Each has a plain twin about a third of the size, and
+  `showDetail(mesh, at)` swaps them by distance from the nearest camera (`src/look/viewers.ts`), so
+  call it each frame for a soldier you move yourself.
+- Don't place a hat, cap or vest by eye. Use `wear(item, headOf(geometry))` or `chestOf(geometry)`,
+  which follow the pose.
+
+## The trench level: `src/trench/`
+
+- `Plan.ts` is the one place that says where things are. The ground's height, the walls, fire steps,
+  posts, wire, shell holes and routes all come from its trenches (`runs`, `rooms`), and
+  `Battlefield.ts` only builds what it says. Move something there and the AI, the colliders and the
+  picture follow.
+- Nothing is at y 0: put things on the ground with `grounded(spot)` or `heightAt(x, z)`.
+- After changing the plan, check that you can still walk from each ladder to each breach and dugout
+  with `route`, and that nobody dithers on the way.
+- `Mist.ts` adds to three's own fog chunks, so it must be made before anything is drawn, and is only
+  for this level. A new material needs `fog` left on to be in the mist.
+
 ## The Christmas version
 
 - `CHRISTMAS` in `src/core/season.ts` is true until 1 January 2027 by the player's clock, and is

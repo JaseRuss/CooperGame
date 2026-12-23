@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { createFigureMesh } from '../entities/Soldier';
+import { createFigureMesh, figureGeometry, showDetail, MUZZLE_AT, type Pose } from '../entities/Soldier';
+import { chestOf, headOf, wear } from '../entities/armyMen';
 import { ARMY_GREEN, ARMY_TAN, plastic, shade } from '../utils/plastic';
 import { clamp } from '../utils/math';
 import type { InputState } from '../input/InputManager';
@@ -28,19 +29,23 @@ const PITCH_MAX = 0.65;
 export const MAX_HEALTH = 100;
 /** How long he lies there when knocked down, before getting up at the last checkpoint. */
 const DOWN_TIME = 4;
-/** The rifle's muzzle, in the figure's own space (it faces -Z). */
-const MUZZLE = new THREE.Vector3(0.12, 1.49, -0.95);
 const FIRE_INTERVAL = 0.16;
 /** Health comes back by itself this long after the last hit, this fast (per second). */
 const REGEN_DELAY = 4;
 const REGEN_RATE = 10;
+/** Running faster than this he charges, bayonet out in front; he holds his rifle up to aim this long after a shot, and the grenade-throwing pose this long. */
+const CHARGE_SPEED = 3.4;
+const AIM_HOLD = 0.7;
+const THROW_HOLD = 0.42;
 /** Health after a medic patches him up. */
 const PATCHED_UP = 60;
 
 /**
  * The player on foot in the prison: a green army man in a Rapier character controller. He runs
  * where the left stick points relative to the camera, always faces where he's aiming, and hops
- * like every other toy soldier (they can't walk).
+ * like every other toy soldier (they can't walk). He's moulded in one piece, so he changes pose
+ * the way a toy would: he's one figure while he aims, another while he charges, and another for
+ * the moment he throws something.
  */
 export class PlayerSoldier {
   readonly root = new THREE.Group();
@@ -59,6 +64,11 @@ export class PlayerSoldier {
   /** In a jailer's tabard and hat (the siege level's disguise). */
   private wearing = false;
   private hat: THREE.Group | null = null;
+  private vest: THREE.Group | null = null;
+  private pose: Pose = 'stand';
+  /** Seconds since his last shot, and left of a throw. */
+  private sinceShot = AIM_HOLD;
+  private throwing = 0;
   private readonly velocity = new THREE.Vector3();
   private fallSpeed = 0;
   private settling = false;
@@ -99,9 +109,32 @@ export class PlayerSoldier {
     return out.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
   }
 
-  /** Where the rifle's muzzle is right now. */
+  /** Where the rifle's muzzle is as he fires (which brings the rifle up to his shoulder, if he was running). */
   muzzle(out = new THREE.Vector3()): THREE.Vector3 {
-    return out.copy(MUZZLE).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw).add(this.pos);
+    this.sinceShot = 0;
+    this.throwing = 0;
+    this.strike('stand');
+    return out.copy(MUZZLE_AT).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw).add(this.pos);
+  }
+
+  /** He's thrown something: he's the grenade man for a moment. */
+  threw(): void {
+    this.throwing = THROW_HOLD;
+    this.strike('throw');
+  }
+
+  /** Changes him for the figure in another pose, and moves what he's wearing to suit. */
+  private strike(pose: Pose): void {
+    if (pose === this.pose) return;
+    this.pose = pose;
+    this.recast();
+  }
+
+  private recast(): void {
+    const geo = figureGeometry(this.wearing ? ARMY_TAN : ARMY_GREEN, this.pose); // at Christmas the armies' hats differ
+    this.figure.geometry = geo;
+    if (this.hat) wear(this.hat, headOf(geo));
+    if (this.vest) wear(this.vest, chestOf(geo));
   }
 
   get disguised(): boolean {
@@ -113,19 +146,19 @@ export class PlayerSoldier {
     if (on === this.wearing) return;
     this.wearing = on;
     this.figure.material = plastic(on ? ARMY_TAN : ARMY_GREEN);
-    this.figure.geometry = createFigureMesh(0, on ? ARMY_TAN : ARMY_GREEN).geometry; // the same man, but at Christmas the armies' hats differ
     if (on && !this.hat) {
       const hat = new THREE.Group();
       const dark = plastic(shade(ARMY_TAN, 0.55));
       const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.3, 12), dark);
-      crown.position.y = 1.98;
+      crown.position.y = 0.33;
       const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.05, 14), dark);
-      brim.position.y = 1.83;
+      brim.position.y = 0.19;
       hat.add(crown, brim);
       this.hat = hat;
       this.figure.add(hat);
     }
     if (this.hat) this.hat.visible = on;
+    this.recast();
   }
 
   setVisible(visible: boolean): void {
@@ -183,6 +216,7 @@ export class PlayerSoldier {
   step(input: InputState, dt: number): boolean {
     if (this.isDown) {
       this.sneaking = false;
+      this.strike('stand');
       this.downFor = Math.max(0, this.downFor - dt);
       this.velocity.set(0, 0, 0);
       this.applyTransform(0);
@@ -204,6 +238,8 @@ export class PlayerSoldier {
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
     this.sneaking = input.sneak;
+    this.sinceShot = input.firing ? 0 : this.sinceShot + dt;
+    this.throwing = Math.max(0, this.throwing - dt);
     const top = this.sneaking ? SNEAK_SPEED : RUN_SPEED;
     const wantX = (-sin * my + cos * mx) * top;
     const wantZ = (-cos * my - sin * mx) * top;
@@ -236,6 +272,7 @@ export class PlayerSoldier {
     } else {
       this.hopPhase = 0;
     }
+    this.strike(this.throwing > 0 ? 'throw' : speed > CHARGE_SPEED && this.sinceShot > AIM_HOLD ? 'charge' : 'stand');
     this.applyTransform(hop);
 
     this.fireCooldown = Math.max(0, this.fireCooldown - dt);
@@ -287,6 +324,7 @@ export class PlayerSoldier {
 
   private applyTransform(hop: number): void {
     this.root.position.copy(this.pos);
+    showDetail(this.figure, this.pos);
     this.figure.position.set(0, hop, 0);
     this.figure.rotation.set(0, this.yaw, 0);
     // Knocked down: flat on his back until he gets up.
@@ -295,20 +333,20 @@ export class PlayerSoldier {
 
   /** Puts a flak vest on him (once): olive, with pouches across the front. */
   wearArmour(): void {
-    if (this.figure.getObjectByName('armour')) return;
-    const vest = new THREE.Group();
-    vest.name = 'armour';
+    if (this.vest) return;
+    const vest = (this.vest = new THREE.Group()); // measured from the middle of his chest
     const olive = new THREE.MeshStandardMaterial({ color: 0x3f4a26, roughness: 0.7 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.52, 0.46), olive);
-    body.position.set(0, 1.3, 0);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.36), olive);
+    body.position.set(0, -0.01, 0);
     vest.add(body);
     for (const x of [-0.14, 0, 0.14]) {
       const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.13, 0.06), olive);
-      pouch.position.set(x, 1.16, -0.25);
+      pouch.position.set(x, -0.14, -0.2);
       vest.add(pouch);
     }
     vest.traverse((o) => (o.castShadow = true));
     this.figure.add(vest);
+    this.recast();
   }
 
   dispose(): void {

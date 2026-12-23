@@ -18,10 +18,10 @@ const JITTER = 0.42;
 const TREE_HEIGHT: [number, number] = [7.5, 12.5];
 const BUSH_COUNT = 1100;
 
-export type Clearing = { x: number; z: number; r: number } | { x0: number; x1: number; z0: number; z1: number };
+export type Clearing = { x: number; z: number; r: number } | { x0: number; x1: number; z0: number; z1: number } | ((x: number, z: number, margin: number) => boolean);
 
 const inside = (c: Clearing, x: number, z: number, margin: number): boolean =>
-  'r' in c ? Math.hypot(x - c.x, z - c.z) < c.r + margin : x > c.x0 - margin && x < c.x1 + margin && z > c.z0 - margin && z < c.z1 + margin;
+  typeof c === 'function' ? c(x, z, margin) : 'r' in c ? Math.hypot(x - c.x, z - c.z) < c.r + margin : x > c.x0 - margin && x < c.x1 + margin && z > c.z0 - margin && z < c.z1 + margin;
 
 /**
  * The jungle: thousands of trees close together (every one a trunk you can bump into, and every
@@ -35,7 +35,7 @@ export class Forest {
   private readonly grid = new Map<number, Tree[]>();
   fallen = 0;
 
-  constructor(world: RAPIER.World, scene: THREE.Scene, assets: AssetLibrary, half: number, clearings: Clearing[], seed: number) {
+  constructor(world: RAPIER.World, scene: THREE.Scene, assets: AssetLibrary, half: number, clearings: Clearing[], seed: number, groundAt: (x: number, z: number) => number = () => 0) {
     const rng = mulberry32(seed);
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     const names = assets.names('jungleTree');
@@ -53,7 +53,7 @@ export class Forest {
         const height = TREE_HEIGHT[0] + rng() * (TREE_HEIGHT[1] - TREE_HEIGHT[0]);
         let list = byModel.get(name);
         if (!list) byModel.set(name, (list = []));
-        list.push({ x, y: 0, z, yaw: rng() * Math.PI * 2, scale: height / (baseHeight.get(name) as number) });
+        list.push({ x, y: groundAt(x, z), z, yaw: rng() * Math.PI * 2, scale: height / (baseHeight.get(name) as number) });
       }
     }
     for (const [name, placements] of byModel) {
@@ -83,7 +83,7 @@ export class Forest {
       const name = bushNames[Math.floor(rng() * bushNames.length)];
       let list = per.get(name);
       if (!list) per.set(name, (list = []));
-      list.push(placement(x, 0, z, rng() * Math.PI * 2, 2.6 + rng() * 1.8));
+      list.push(placement(x, groundAt(x, z), z, rng() * Math.PI * 2, 2.6 + rng() * 1.8));
     }
     for (const [name, list] of per) {
       const g = instanceTemplate(assets.template('undergrowth', name), list);
