@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { plastic, ARMY_GREEN } from '../utils/plastic';
 import { PartBuilder, tubeZ } from '../utils/modelKit';
+import { CHRISTMAS } from '../core/season';
 
 const LAUNCH_SPEED = 22;
 const MAX_SPEED = 95;
@@ -29,6 +30,7 @@ export function buildRocketModel(): THREE.Group {
     p.add(tubeZ(0.24, 0.24, 1.9, 16), body, 0, 0, 0);
     p.add(new THREE.ConeGeometry(0.24, 0.75, 16).rotateX(Math.PI / 2), red, 0, 0, 1.32);
     p.add(tubeZ(0.26, 0.26, 0.16, 16), red, 0, 0, 0.84); // warhead band
+    if (CHRISTMAS) for (const z of [0.55, 0.3, -0.2, -0.72]) p.add(tubeZ(0.248, 0.248, 0.13, 16), red, 0, 0, z); // a stick of rock
     p.add(tubeZ(0.255, 0.255, 0.12, 16), green, 0, 0, 0.1);
     p.add(tubeZ(0.255, 0.255, 0.12, 16), green, 0, 0, -0.5);
     p.add(tubeZ(0.2, 0.15, 0.3, 12), dark, 0, 0, -1.08); // nozzle

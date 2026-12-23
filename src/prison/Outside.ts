@@ -14,6 +14,7 @@ import { toppleInstances } from '../world/WorldGenerator';
 import { TreeManager } from '../world/TreeManager';
 import { TREE_SIZE, type Tree } from '../world/Tree';
 import { HitRegistry } from '../combat/HitRegistry';
+import { frost, groundMaterial } from '../look/ground';
 
 /**
  * The far shore: the beach the raft lands on, and a few hundred metres of fields, hedges, woods
@@ -113,6 +114,7 @@ export class Outside {
     this.buildRoadblock(b);
     this.buildBeach(b);
     b.buildInto(this.group);
+    frost(this.group);
     this.box.dispose();
     this.trees = new TreeManager(this.plantTrees(world, treeModels, road, home, ground));
     // The gate faces the road coming up from the beach (+Z: x = cos, z = sin).
@@ -159,9 +161,9 @@ export class Outside {
     const g = SHORE.ground;
     const gw = g.maxX - g.minX;
     const beachEnd = SHORE.waterZ - 44;
-    const grass = new THREE.Mesh(new THREE.PlaneGeometry(gw, beachEnd - g.minZ).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x55703a, roughness: 1 }));
+    const grass = new THREE.Mesh(new THREE.PlaneGeometry(gw, beachEnd - g.minZ).rotateX(-Math.PI / 2), groundMaterial('grass', { color: 0x55703a }));
     grass.position.set(0, -0.03, (beachEnd + g.minZ) / 2);
-    const sandMaterial = new THREE.MeshStandardMaterial({ color: 0xc2b080, roughness: 1 });
+    const sandMaterial = groundMaterial('mud', { color: 0xc2b080 });
     const sand = new THREE.Mesh(new THREE.PlaneGeometry(gw, g.maxZ - beachEnd).rotateX(-Math.PI / 2), sandMaterial);
     sand.position.set(0, -0.03, (beachEnd + g.maxZ) / 2);
     const shelf = new THREE.Mesh(new THREE.PlaneGeometry(gw, 16).rotateX(-Math.PI / 2 + 0.07), sandMaterial);

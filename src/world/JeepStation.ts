@@ -3,6 +3,9 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { heightAt } from './Terrain';
 import { plastic, shade, ARMY_GREEN } from '../utils/plastic';
 import { PartBuilder, tubeX } from '../utils/modelKit';
+import { CHRISTMAS } from '../core/season';
+import { candyCane, festiveMesh, lightString, presents, put, v3, wreath, type Parts } from '../look/festive';
+import { frost } from '../look/ground';
 
 /** Drive-through bay: posts either side and a frame at each end, open along local Z. */
 const HALF_W = 5.9;
@@ -205,6 +208,7 @@ export class JeepStation {
     markings.rotation.x = -Math.PI / 2;
     markings.position.y = PAD_TOP + 0.01;
     markings.receiveShadow = true;
+    markings.userData.noSnow = true;
     this.root.add(markings);
 
     // "JEEP STATION" on both faces of both signs.
@@ -231,5 +235,16 @@ export class JeepStation {
     cog.buildInto(this.cog);
     this.cog.position.set(0, HEIGHT + 2.4, 0);
     this.root.add(this.cog);
+    this.cog.userData.noSnow = true; // it turns
+    if (CHRISTMAS) {
+      const lights: Parts = [];
+      for (const s of [-1, 1]) {
+        lights.push(...lightString(v3(-HALF_W, HEIGHT - 0.1, s * (HALF_L + 0.42)), v3(HALF_W, HEIGHT - 0.1, s * (HALF_L + 0.42)), 0.6, 0.45, 0.12));
+        lights.push(...put(wreath(0.75), 0, HEIGHT - 0.4, s * (HALF_L + 0.5), s > 0 ? Math.PI : 0));
+        lights.push(...put(candyCane(4), s * (HALF_W + 1.4), 0, HALF_L - 0.5, s > 0 ? 0 : Math.PI), ...put(presents(4, 0.8, 0.8, 5 + s), s * (HALF_W + 1.8), 0, -HALF_L + 1.5));
+      }
+      this.root.add(festiveMesh(lights));
+    }
+    frost(this.root);
   }
 }

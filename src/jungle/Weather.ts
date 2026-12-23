@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CHRISTMAS } from '../core/season';
 
 /** Calm weather's fog, and the storm's: how far you can see, in metres. */
 const CALM_FOG = { near: 28, far: 235 };
@@ -6,8 +7,11 @@ const STORM_FOG = { near: 1, far: 44 };
 const RAIN_DROPS = 1700;
 /** Box the rain falls in round the camera. */
 const BOX = { x: 34, y: 26, z: 34 };
-const FALL_SPEED = 30;
-const WIND = 4;
+/** At Christmas the storms are blizzards: the same storm, but with snow blowing past instead of rain falling. */
+const FALL_SPEED = CHRISTMAS ? 9 : 30;
+const WIND = CHRISTMAS ? 17 : 4;
+/** How long a streak is, in seconds of falling. */
+const STREAK = CHRISTMAS ? 0.024 : 0.045;
 
 type Phase = 'calm' | 'rolling' | 'storm' | 'clearing';
 const PHASE_TIME: Record<Phase, [number, number]> = { calm: [55, 85], rolling: [18, 18], storm: [50, 75], clearing: [20, 20] };
@@ -30,7 +34,7 @@ export class Weather {
   private readonly rain: THREE.LineSegments;
   private readonly offsets = new Float32Array(RAIN_DROPS * 3);
   private readonly calmSky = new THREE.Color(0x9fbfa4);
-  private readonly stormSky = new THREE.Color(0x46524f);
+  private readonly stormSky = new THREE.Color(CHRISTMAS ? 0x7d8890 : 0x46524f);
   private readonly sky = new THREE.Color();
   private readonly baseHemi: number;
   private readonly baseSun: number;
@@ -52,7 +56,7 @@ export class Weather {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(RAIN_DROPS * 6), 3).setUsage(THREE.DynamicDrawUsage));
-    this.rain = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xc4d4dc, transparent: true, opacity: 0, fog: false, depthWrite: false }));
+    this.rain = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: CHRISTMAS ? 0xffffff : 0xc4d4dc, transparent: true, opacity: 0, fog: false, depthWrite: false }));
     this.rain.frustumCulled = false;
     this.rain.renderOrder = 20;
     this.rain.visible = false;
@@ -125,7 +129,7 @@ export class Weather {
     this.fog.color.copy(this.sky);
     this.hemi.intensity = this.baseHemi * (1 - 0.5 * s) + this.flash * 2.4;
     this.sun.intensity = this.baseSun * (1 - 0.75 * s) + this.flash * 1.2;
-    (this.rain.material as THREE.LineBasicMaterial).opacity = 0.55 * Math.min(1, s * 1.6);
+    (this.rain.material as THREE.LineBasicMaterial).opacity = (CHRISTMAS ? 0.9 : 0.55) * Math.min(1, s * 1.6);
     this.rain.visible = s > 0.05;
   }
 
@@ -146,14 +150,19 @@ export class Weather {
         o[i * 3 + 2] = (Math.random() * 2 - 1) * BOX.z;
       }
       o[i * 3 + 1] = y;
+      if (CHRISTMAS) {
+        // Snow is carried along by the wind, not just slanted by it.
+        o[i * 3] -= WIND * dt;
+        if (o[i * 3] < -BOX.x) o[i * 3] += BOX.x * 2;
+      }
       const x = cam.x + o[i * 3];
       const z = cam.z + o[i * 3 + 2];
       const wy = cam.y + y;
       pos[i * 6] = x;
       pos[i * 6 + 1] = wy;
       pos[i * 6 + 2] = z;
-      pos[i * 6 + 3] = x + WIND * 0.045;
-      pos[i * 6 + 4] = wy + FALL_SPEED * 0.045;
+      pos[i * 6 + 3] = x + WIND * STREAK;
+      pos[i * 6 + 4] = wy + FALL_SPEED * STREAK;
       pos[i * 6 + 5] = z;
     }
     (this.rain.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;

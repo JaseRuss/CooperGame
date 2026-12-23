@@ -1,18 +1,22 @@
 import type { Mission } from '../core/config';
 import { mulberry32 } from '../utils/rng';
+import { CHRISTMAS } from '../core/season';
+import { CAROLS, NIGHT_CAROL, weirdCarol } from './carols';
 
 /**
  * Each level's music, played live by a little step sequencer: drums, a bass line, chords and a
  * tune, all synthesised (no recordings). A song is a loop of bars; each bar is 16 steps
  * (sixteenth notes) over one chord. The tune is made up once from the song's seed, so it's the
- * same every time you play.
+ * same every time you play. (The Christmas carols, in carols.ts, are written out.)
  */
 
-type Drum = 'kick' | 'snare' | 'hat' | 'bongoHi' | 'bongoLo' | 'tom';
-type Lead = 'bugle' | 'flute' | 'marimba' | 'lute';
+type Drum = 'kick' | 'snare' | 'hat' | 'bongoHi' | 'bongoLo' | 'tom' | 'sleigh';
+type Lead = 'bugle' | 'flute' | 'marimba' | 'lute' | 'bells';
 
-interface Song {
+export interface Song {
   bpm: number;
+  /** Steps in a bar: 16 unless it's in three time (12). The drum and bass patterns are as long as a bar. */
+  bar?: number;
   /** One chord per bar: its root as a MIDI note, and major or minor. */
   chords: [number, 'maj' | 'min'][];
   /** 16 steps per bar: 'x' a hit, 'o' a soft hit, '.' nothing. A list is used bar by bar, cycling. */
@@ -32,6 +36,10 @@ interface Song {
   /** Soft sustained chords underneath. */
   pad: boolean;
   seed: number;
+  /** A tune that's written out (as long as the chords), instead of one that's made up. */
+  melody?: TuneNote[];
+  /** What plays the tune the second time round, if it's something else. */
+  second?: Lead;
 }
 
 // C3 = 48, D3 = 50, A2 = 45 ...
@@ -199,7 +207,10 @@ const WEIRD_SONG: Song = {
   seed: 4242,
 };
 
-const SONGS: Record<Mission, Song> = { ...BASE_SONGS, 6: BASE_SONGS[3], 7: MOON_SONG, 8: BASE_SONGS[2], 9: { ...BASE_SONGS[1], bpm: 104, seed: 43 } };
+const SONGS: Record<Mission, Song> = CHRISTMAS ? CAROLS : { ...BASE_SONGS, 6: BASE_SONGS[3], 7: MOON_SONG, 8: BASE_SONGS[2], 9: { ...BASE_SONGS[1], bpm: 104, seed: 43 } };
+
+const NIGHT = CHRISTMAS ? NIGHT_CAROL : NIGHT_SONG;
+const WEIRD = CHRISTMAS ? weirdCarol(WEIRD_SONG) : WEIRD_SONG;
 
 const LOOKAHEAD = 0.15; // seconds of notes scheduled ahead
 /** The band's overall level, leaving headroom for the sound effects on top. */
@@ -208,7 +219,7 @@ const TICK_MS = 40;
 
 const midiHz = (m: number) => 440 * 2 ** ((m - 69) / 12);
 
-interface TuneNote {
+export interface TuneNote {
   step: number; // from the start of the loop
   midi: number;
   steps: number; // length
@@ -227,7 +238,7 @@ export class Music {
   constructor(private readonly ctx: AudioContext, destination: AudioNode, private readonly mission: Mission) {
     this.song = SONGS[mission];
     // The tune runs twice round the chords: the second time starts like the first and then goes its own way.
-    this.loopSteps = this.song.chords.length * 16 * 2;
+    this.loopSteps = this.song.chords.length * this.barSteps * 2;
     this.tune = this.makeTune();
     this.out = ctx.createGain();
     this.out.gain.value = BAND_LEVEL;
@@ -237,24 +248,28 @@ export class Music {
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
   }
 
+  private get barSteps(): number {
+    return this.song.bar ?? 16;
+  }
+
   private get stepTime(): number {
     return 60 / this.song.bpm / 4;
   }
 
   /** Swaps to the night song (or back to the mission's own) from the top of its loop. */
   setNight(night: boolean): void {
-    this.use(night ? NIGHT_SONG : SONGS[this.mission]);
+    this.use(night ? NIGHT : SONGS[this.mission]);
   }
 
   /** Swaps to the Weird Side's tune on the Moon (or back to the mission's own). */
   setWeird(weird: boolean): void {
-    this.use(weird ? WEIRD_SONG : SONGS[this.mission]);
+    this.use(weird ? WEIRD : SONGS[this.mission]);
   }
 
   private use(song: Song): void {
     if (song === this.song) return;
     this.song = song;
-    this.loopSteps = song.chords.length * 16 * 2;
+    this.loopSteps = song.chords.length * this.barSteps * 2;
     this.tune = this.makeTune();
     this.step = 0;
   }
@@ -317,8 +332,8 @@ export class Music {
 
   private playStep(step: number, t: number): void {
     const s = this.song;
-    const bar = Math.floor(step / 16);
-    const inBar = step % 16;
+    const bar = Math.floor(step / this.barSteps);
+    const inBar = step % this.barSteps;
     const [root, quality] = s.chords[bar % s.chords.length];
     const third = quality === 'maj' ? 4 : 3;
 
@@ -332,14 +347,19 @@ export class Music {
     const offset = { r: 0, f: 7, o: 12, t: third }[b as 'r' | 'f' | 'o' | 't'];
     if (offset !== undefined) this.bass(t, root - 12 + offset, this.stepTime * 3.2);
 
-    if (s.pad && inBar === 0) this.pad(t, [root, root + third, root + 7], this.stepTime * 16);
+    if (s.pad && inBar === 0) this.pad(t, [root, root + third, root + 7], this.stepTime * this.barSteps);
 
-    for (const n of this.tune) if (n.step === step) this.lead(s.lead, t, n.midi, this.stepTime * n.steps, 0.11);
+    for (const n of this.tune) if (n.step === step) this.lead(step >= this.loopSteps / 2 ? s.second ?? s.lead : s.lead, t, n.midi, this.stepTime * n.steps, 0.11);
   }
 
   /** Makes up the tune: chord tones or scale notes, moving mostly by small steps. */
   private makeTune(): TuneNote[] {
     const s = this.song;
+    if (s.melody) {
+      // Written out: twice through.
+      const again = this.loopSteps / 2;
+      return [...s.melody, ...s.melody.map((n) => ({ ...n, step: n.step + again }))];
+    }
     const rng = mulberry32(s.seed);
     const bars = this.loopSteps / 16;
     const notes: TuneNote[] = [];
@@ -419,6 +439,12 @@ export class Music {
       case 'hat':
         this.noiseBurst(t, 0.06, 'highpass', 7500, this.env(t, 0.09 * vel, 0.002, 0.005, 0.035));
         break;
+      case 'sleigh': {
+        // A shake of little bells: a bright hiss with a few high, clashing notes in it.
+        this.noiseBurst(t, 0.12, 'highpass', 8800, this.env(t, 0.05 * vel, 0.004, 0.01, 0.09));
+        for (const f of [5270, 6130, 7340]) this.osc('sine', f * (0.985 + Math.random() * 0.03), t, t + 0.2, this.env(t, 0.014 * vel, 0.002, 0.01, 0.15));
+        break;
+      }
       case 'tom':
       case 'bongoHi':
       case 'bongoLo': {
@@ -451,6 +477,14 @@ export class Music {
       f.connect(this.env(t, peak * 1.1, 0.003, 0.02, Math.min(0.6, len + 0.2)));
       this.osc('sawtooth', hz, t, t + len + 0.3, f);
       this.osc('triangle', hz * 2, t, t + 0.2, this.env(t, peak * 0.3, 0.002, 0.01, 0.15));
+      return;
+    }
+    if (kind === 'bells') {
+      // Little struck bells, an octave up: a pure note that rings on, and the clang of its overtones.
+      const ring = Math.min(1.6, len + 0.7);
+      this.osc('sine', hz * 2, t, t + ring + 0.1, this.env(t, peak * 0.85, 0.002, 0.01, ring));
+      this.osc('sine', hz * 5.52, t, t + 0.5, this.env(t, peak * 0.18, 0.002, 0.005, 0.35));
+      this.osc('sine', hz * 8.1, t, t + 0.2, this.env(t, peak * 0.08, 0.001, 0.005, 0.12));
       return;
     }
     if (kind === 'marimba') {

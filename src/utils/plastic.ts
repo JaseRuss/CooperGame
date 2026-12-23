@@ -1,11 +1,23 @@
 import * as THREE from 'three';
 import { SIEGE } from '../core/config';
+import { CHRISTMAS } from '../core/season';
+import { paintable, snowy } from '../look/shader';
 
 const cache = new Map<number, THREE.MeshPhysicalMaterial>();
+const snowCache = new Map<number, THREE.MeshPhysicalMaterial>();
 
 /** Glossy moulded-plastic material, shared per colour, for the toy-soldier look. */
 export function plastic(color: number): THREE.MeshPhysicalMaterial {
-  let mat = cache.get(color);
+  return moulded(cache, color, false);
+}
+
+/** The same plastic left out in the snow: for scenery that stays put (at Christmas; see `frost`). */
+export function snowPlastic(color: number): THREE.MeshPhysicalMaterial {
+  return moulded(snowCache, color, true);
+}
+
+function moulded(from: Map<number, THREE.MeshPhysicalMaterial>, color: number, snow: boolean): THREE.MeshPhysicalMaterial {
+  let mat = from.get(color);
   if (!mat) {
     mat = new THREE.MeshPhysicalMaterial({
       color,
@@ -16,7 +28,10 @@ export function plastic(color: number): THREE.MeshPhysicalMaterial {
       sheen: 0.3,
       sheenColor: new THREE.Color(color).multiplyScalar(1.3),
     });
-    cache.set(color, mat);
+    mat.userData.plastic = color;
+    if (CHRISTMAS) paintable(mat);
+    if (snow) snowy(mat);
+    from.set(color, mat);
   }
   return mat;
 }

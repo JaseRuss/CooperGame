@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Clearing } from './Forest';
+import { groundMaterial } from '../look/ground';
 
 const WIDTH = 5.2;
 const ROAD_Y = 0.025;
@@ -10,7 +11,7 @@ export class Roads {
   readonly paths: THREE.Vector2[][] = [];
   /** Bare ground the forest keeps off. */
   readonly clearings: Clearing[] = [];
-  private readonly material = new THREE.MeshStandardMaterial({ color: 0x7a6a48, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  private readonly material = groundMaterial('mud', { color: 0x7a6a48, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
 
   constructor(private readonly scene: THREE.Scene, roads: [number, number][][]) {
     for (const way of roads) this.add(way);

@@ -31,6 +31,7 @@ import {
   WOOD,
   WOOD_DARK,
 } from './Medieval';
+import { groundMaterial } from '../look/ground';
 
 export interface Objective {
   label: string;
@@ -382,7 +383,7 @@ export class EnemyBase {
     const flat = (w: number, d: number, color: number, x: number, z: number, offset: number) => {
       const m = new THREE.Mesh(
         new THREE.PlaneGeometry(w, d),
-        new THREE.MeshStandardMaterial({ color, roughness: 1, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset }),
+        groundMaterial('mud', { color, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset }),
       );
       m.rotation.x = -Math.PI / 2;
       m.position.set(x, 0.05, z);

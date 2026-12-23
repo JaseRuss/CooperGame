@@ -8,6 +8,8 @@ import { dome, tube, bannerTexture, flagTexture, WHITE, STEEL } from '../world/M
 import { makeCrate } from './Buggy';
 import type { MoonTerrain } from './MoonTerrain';
 import { FACTIONS, BAY_RADIUS, type Faction } from './Layout';
+import { CHRISTMAS } from '../core/season';
+import { christmasTree, festiveMesh, lightString, presents, put, v3, wreath } from '../look/festive';
 
 const ARMIES = [ARMY_GREEN, ARMY_RED, ARMY_TAN, ARMY_BLUE];
 
@@ -111,6 +113,18 @@ export class MainBase {
     banner.position.set(0, 12.4, -18.8);
     banner.castShadow = true;
     scene.add(banner);
+
+    // A big tree and a heap of presents either side of the stage, and lights along the banner's pole and up its posts.
+    if (CHRISTMAS) {
+      scene.add(
+        festiveMesh([
+          ...put(christmasTree(9, 7), -10.8, 0, -14.5),
+          ...put(presents(6, 1.5, 1.1, 9), 8.6, 0, -13.4),
+          ...lightString(v3(-15, 15.6, -18.7), v3(15, 15.6, -18.7), 1.3, 1.4, 0.2),
+          ...[-15, 15].flatMap((x) => put(wreath(1.1), x, 6, -18.05, Math.PI)),
+        ]),
+      );
+    }
 
     const rocket = buildRocket();
     rocket.position.set(-46, 0.3, -6);

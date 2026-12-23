@@ -20,6 +20,7 @@ import { plastic, shade, ARMY_TAN } from '../utils/plastic';
 import { mulberry32 } from '../utils/rng';
 import { PartBuilder } from '../utils/modelKit';
 import { WORLD_SEED } from '../core/config';
+import { frost } from '../look/ground';
 
 const ASPHALT = 0x45484d;
 const LINE_WHITE = 0xf2f0e6;
@@ -47,6 +48,7 @@ function box(w: number, h: number, d: number, mat: THREE.Material, parent: THREE
   m.position.set(x, y, z);
   m.castShadow = true;
   m.receiveShadow = true;
+  m.userData.noSnow = true; // ploughed
   parent.add(m);
   return m;
 }
@@ -127,6 +129,7 @@ export class LandmarkSet {
   /** Car-park lamp posts, which topple like trees. */
   readonly lampPosts: Tree[] = [];
   private lampBody!: RAPIER.RigidBody;
+  private readonly groups: THREE.Group[] = [];
   private readonly ducks: { mesh: THREE.Object3D; phase: number; baseY: number; cx: number; cz: number; r: number; speed: number }[] = [];
   private readonly radars: THREE.Object3D[] = [];
   private time = 0;
@@ -145,6 +148,7 @@ export class LandmarkSet {
       else if (site.kind === 'airport') this.buildAirport(site, rng);
       // Enemy bases are built by EnemyBase.
     }
+    for (const g of this.groups) frost(g);
   }
 
   // ---------- shared ----------
@@ -154,6 +158,7 @@ export class LandmarkSet {
     g.position.set(site.cx, heightAt(site.cx, site.cz), site.cz);
     g.rotation.y = siteYaw(site);
     this.scene.add(g);
+    this.groups.push(g);
     return g;
   }
 

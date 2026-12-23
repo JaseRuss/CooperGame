@@ -8,6 +8,7 @@ import { Sound } from '../audio/Sound';
 import { ImpactEffects } from '../combat/ImpactEffects';
 import { JamCannon } from '../combat/JamCannon';
 import { loadSettings, saveSettings, AIM_SPEED_SCALE, GRAPHICS_QUALITY, type Settings } from '../core/Settings';
+import { Atmosphere } from '../look/Atmosphere';
 import { MISSION, startMission } from '../core/config';
 import { PlayerSoldier, MAX_HEALTH } from '../prison/PlayerSoldier';
 import { ShoulderCam } from '../prison/ShoulderCam';
@@ -110,6 +111,8 @@ export class JailbreakGame {
   private dividerOrientation: 'vertical' | 'horizontal' | null = null;
   private readonly sound = new Sound(MISSION);
   private readonly sun: THREE.DirectionalLight;
+  /** The sky, reflections and tone mapping. */
+  private readonly atmosphere: Atmosphere;
   private readonly clock = new THREE.Clock();
   private readonly loadingLabel: HTMLDivElement;
   private readonly lampLights: THREE.PointLight[] = [];
@@ -197,6 +200,7 @@ export class JailbreakGame {
     sh.far = 200;
     this.sun.shadow.bias = -0.0008;
     this.scene.add(this.sun, this.sun.target);
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { clouds: 0.4 });
     for (let i = 0; i < LAMP_LIGHTS; i++) {
       const light = new THREE.PointLight(0xffc890, 0, 36, 2);
       this.scene.add(light);
@@ -263,6 +267,7 @@ export class JailbreakGame {
       this.sun.shadow.map = null;
       this.sun.shadow.mapSize.set(size, size);
     }
+    this.atmosphere.setQuality(this.settings.graphicsQuality);
     this.input.setAimScale(AIM_SPEED_SCALE[this.settings.aimSpeed]);
     this.sound.setVolumes(this.settings.sfxVolume, this.settings.musicVolume);
     const lite = this.settings.graphicsQuality === 'low';

@@ -3,6 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { PartBuilder, sandbagGeometry } from '../utils/modelKit';
 import { plastic } from '../utils/plastic';
 import type { Pt } from './TownData';
+import { frost, groundMaterial } from '../look/ground';
 
 /** The upgrades waiting at the supply depot. */
 export type Upgrade = 'rifle' | 'armour' | 'launcher';
@@ -108,7 +109,7 @@ export function buildDepot(parent: THREE.Object3D, world: RAPIER.World, ground: 
   // The yard.
   const dirt = new THREE.Mesh(
     new THREE.CircleGeometry(11, 28).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: 0x7d6a4e, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
+    groundMaterial('mud', { color: 0x7d6a4e, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
   );
   dirt.position.set(at.x, ground(at.x, at.z) + 0.06, at.z);
   dirt.receiveShadow = true;
@@ -131,7 +132,7 @@ export function buildDepot(parent: THREE.Object3D, world: RAPIER.World, ground: 
   const tq = P(0, tt);
   tent.position.set(tq.x, G(0, tt), tq.z);
   tent.rotation.y = yaw;
-  parent.add(tent);
+  parent.add(frost(tent));
   box(0, tt, 1.2, 2.7, 1.2, 2.3);
 
   // Stacks of ammo crates either side of the tent.
@@ -194,7 +195,7 @@ export function buildDepot(parent: THREE.Object3D, world: RAPIER.World, ground: 
     tables.push({ kind, at: P(s, t + 1.1), item });
   });
 
-  p.buildInto(parent);
+  for (const m of p.buildInto(parent)) frost(m);
 
   const posts = [P(-4, 3), P(4, 3), P(-8, -3), P(8, -2.5), P(0, -9.5)];
   return {
@@ -225,7 +226,7 @@ export function buildNest(parent: THREE.Object3D, world: RAPIER.World, ground: G
     for (let row = 0; row < 3; row++) p.add(bag, row % 2 ? bagDark : bagMat, q.x, g + 0.2 + row * 0.38, q.z, 0, yaw - a + (row % 2) * 0.05, 0);
     world.createCollider(RAPIER.ColliderDesc.cuboid(0.5, 0.6, 0.32).setTranslation(q.x, g + 0.6, q.z).setRotation(rot(yaw - a)));
   }
-  p.buildInto(parent);
+  for (const m of p.buildInto(parent)) frost(m);
   const gun = new THREE.Group();
   const gp = new PartBuilder();
   const steel = plastic(0x3a3d40);

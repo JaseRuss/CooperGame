@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PartBuilder, tubeX, tubeZ } from '../utils/modelKit';
 import { plastic, shade } from '../utils/plastic';
+import { frost } from '../look/ground';
 
 /**
  * The knights mission's buildings, all made in code: castle walls and towers, keeps, great halls,
@@ -45,7 +46,7 @@ export function model(key: string, build: (p: PartBuilder) => void): THREE.Group
     mesh.receiveShadow = true;
     g.add(mesh);
   }
-  return g;
+  return frost(g);
 }
 
 /** A triangular prism `w` wide and `h` tall, running `d` along Z (a gable end or a roof core). */

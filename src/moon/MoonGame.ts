@@ -5,6 +5,7 @@ import type { MapView } from '../ui/WorldMap';
 import { Sound } from '../audio/Sound';
 import { ImpactEffects } from '../combat/ImpactEffects';
 import { loadSettings, saveSettings, AIM_SPEED_SCALE, GRAPHICS_QUALITY, type Settings } from '../core/Settings';
+import { Atmosphere } from '../look/Atmosphere';
 import { MISSION, startMission } from '../core/config';
 import { damp, clamp } from '../utils/math';
 import { mulberry32 } from '../utils/rng';
@@ -101,6 +102,8 @@ export class MoonGame {
   private readonly hud2: HUD;
   private readonly sound = new Sound(MISSION);
   private readonly sun: THREE.DirectionalLight;
+  /** The sky, reflections and tone mapping. */
+  private readonly atmosphere: Atmosphere;
   private readonly clock = new THREE.Clock();
   private readonly loadingLabel: HTMLDivElement;
   private settings: Settings = loadSettings();
@@ -191,6 +194,7 @@ export class MoonGame {
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.05;
     this.scene.add(this.sun, this.sun.target);
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { airless: true, reflections: 0.3 });
     // A soft fill from the other side, so the faces turned away from the low sun aren't lost in the dark.
     const fill = new THREE.DirectionalLight(0xd6defa, 0.55);
     fill.position.set(-0.35, 0.55, 0.75);
@@ -344,6 +348,7 @@ export class MoonGame {
       this.sun.shadow.map = null;
       this.sun.shadow.mapSize.set(size, size);
     }
+    this.atmosphere.setQuality(this.settings.graphicsQuality);
     this.input.setAimScale(AIM_SPEED_SCALE[this.settings.aimSpeed]);
     this.sound.setVolumes(this.settings.sfxVolume, this.settings.musicVolume);
     this.syncPlayer2();

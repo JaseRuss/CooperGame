@@ -7,6 +7,9 @@ import type { Faction } from './Tank';
 import { createJammedTag, createMuzzleGlob } from '../combat/JamCannon';
 import { KNIGHTS, SIEGE } from '../core/config';
 import { AA_ROCKET_SPEED, AA_TROOPER_RANGE, leadPoint } from '../combat/AntiAir';
+import { CHRISTMAS } from '../core/season';
+import { costume } from '../look/costumes';
+import { put, santaHat } from '../look/festive';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const ENGAGE_RANGE = 120;
@@ -571,6 +574,8 @@ function zombieFigure(lurch: boolean): THREE.BufferGeometry {
     box(0.14, 0.05, 0.1, 0.05, hip.y + 0.6, -0.12), // hanging jaw
     box(0.12, 0.03, 0.04, 0.05, hip.y + 0.76, -0.13), // heavy brow
     ball(0.03, v(0.18, 0.71, -0.01)), // one ear left
+    // At Christmas they're elves, gone wrong.
+    ...(CHRISTMAS ? put(santaHat(0.15, 'green', 'red'), 0.05, hip.y + 0.81, -0.01, 0.5) : []),
     // Arms straight out, reaching.
     ...jointed(v(0.25, 0.53, 0), v(0.24, 0.52, -0.3), lurch ? v(0.2, 0.98, -0.42) : v(0.2, 0.5, -0.64), 0.065),
     ...jointed(v(-0.25, 0.53, 0), v(-0.24, 0.55, -0.3), v(-0.19, 0.56, -0.66), 0.065),
@@ -595,6 +600,8 @@ function zombieFigure(lurch: boolean): THREE.BufferGeometry {
 }
 
 const FIGURES = [standingFigure(), kneelingFigure()];
+/** How high their hips are. */
+const HIPS = [0.95, 0.6];
 /** The knights mission's enemy crossbowmen, standing and kneeling. */
 const KNIGHT_FIGURES = KNIGHTS ? [standingKnight(), kneelingKnight()] : FIGURES;
 const ZOMBIE_FIGURES = [zombieFigure(false), zombieFigure(true)];
@@ -613,7 +620,7 @@ const AA_SPREAD = 0.05;
 
 /** A static army-man figure (0 = standing, 1 = kneeling) in the given plastic colour, e.g. for base guards. */
 export function createFigureMesh(pose: 0 | 1, color: number): THREE.Mesh {
-  const mesh = new THREE.Mesh(FIGURES[pose], plastic(color));
+  const mesh = new THREE.Mesh(costume(FIGURES[pose], color, HIPS[pose]), plastic(color));
   mesh.castShadow = true;
   return mesh;
 }
@@ -623,14 +630,14 @@ let archerFigure: THREE.BufferGeometry | null = null;
 
 /** A knight drawing a longbow (the same figure as the fire-arrow troopers), in the given plastic colour: an archer on a tower (siege level). */
 export function createArcherMesh(color: number): THREE.Mesh {
-  const mesh = new THREE.Mesh((archerFigure ??= standingKnight(true)), plastic(color));
+  const mesh = new THREE.Mesh(costume((archerFigure ??= standingKnight(true)), color, HIPS[0], 'greatHelm'), plastic(color));
   mesh.castShadow = true;
   return mesh;
 }
 
 /** A knight with his hands up and his crossbow at his feet, in the given plastic colour: a prisoner (siege level). */
 export function createSurrenderedKnightMesh(color: number): THREE.Mesh {
-  const mesh = new THREE.Mesh((surrenderFigure ??= standingKnight(false, true)), plastic(color));
+  const mesh = new THREE.Mesh(costume((surrenderFigure ??= standingKnight(false, true)), color, HIPS[0], 'greatHelm'), plastic(color));
   mesh.castShadow = true;
   return mesh;
 }
@@ -666,7 +673,7 @@ export function createPoseFigure(color: number, pose: Pose, space = false): THRE
     else geo = standingFigure(pose === 'stand' ? 'rifle' : pose, space);
     poseGeometries.set(key, geo);
   }
-  const mesh = new THREE.Mesh(geo, plastic(color));
+  const mesh = new THREE.Mesh(costume(geo, color, HIPS[pose === 'kneel' ? 1 : 0], space ? 'bubble' : 'helmet'), plastic(color));
   if (space) mesh.add(new THREE.Mesh(visorGeometry(pose === 'kneel' ? 0.6 : 0.95), visorMaterial));
   mesh.castShadow = true;
   return mesh;
@@ -745,7 +752,8 @@ export class Soldier {
     const figures = zombie ? ZOMBIE_FIGURES : faction === 'enemy' ? KNIGHT_FIGURES : FIGURES;
     this.baseMaterial = zombie ? zombiePlastic(color) : plastic(color);
     const figure = antiAir ? (antiAirFigure ??= KNIGHTS ? standingKnight(true) : standingFigure('launcher')) : figures[this.pose];
-    this.mesh = new THREE.Mesh(figure, this.baseMaterial);
+    const head = KNIGHTS && (antiAir || faction === 'enemy') ? 'greatHelm' : 'helmet';
+    this.mesh = new THREE.Mesh(zombie ? figure : costume(figure, color, HIPS[this.pose], head), this.baseMaterial);
     this.mesh.castShadow = true;
     if (zombie) {
       this.hp = ZOMBIE_STATS[zombie].hp;

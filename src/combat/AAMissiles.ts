@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { plastic } from '../utils/plastic';
 import { PartBuilder, tubeZ } from '../utils/modelKit';
+import { CHRISTMAS } from '../core/season';
 
 /** Darts per salvo; the pod carries two salvos and rearms at a home base. */
 export const AA_SALVO = 6;
@@ -31,6 +32,8 @@ export function buildDartModel(): THREE.Group {
     p.add(tubeZ(0.09, 0.09, 0.75, 10), body, 0, 0, 0);
     p.add(new THREE.ConeGeometry(0.09, 0.3, 10).rotateX(Math.PI / 2), red, 0, 0, 0.52);
     p.add(tubeZ(0.08, 0.06, 0.1, 8), grey, 0, 0, -0.42);
+    // At Christmas they're striped like sticks of rock.
+    if (CHRISTMAS) for (let i = 0; i < 4; i++) p.add(tubeZ(0.094, 0.094, 0.08, 10), red, 0, 0, -0.26 + i * 0.17, 0.35);
     for (let i = 0; i < 4; i++) {
       const a = (i * Math.PI) / 2;
       p.add(new THREE.BoxGeometry(0.02, 0.2, 0.22), grey, Math.cos(a) * 0.14, Math.sin(a) * 0.14, -0.28, 0, 0, a - Math.PI / 2);

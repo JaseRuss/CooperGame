@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { PartBuilder } from '../utils/modelKit';
 import { plastic, shade, ARMY_GREEN, ARMY_RED } from '../utils/plastic';
 import { surfaceHeightAt, waterDepthAt } from './Terrain';
+import { CHRISTMAS } from '../core/season';
+import { hang, put, ribbon } from '../look/festive';
+import { paint, type PaintColor } from '../look/shader';
 
 /** Hull points a crate puts back. */
 export const REPAIR_AMOUNT = 25;
@@ -65,12 +68,18 @@ function crateGeometries(): NonNullable<typeof shared> {
 }
 
 /** The box, its corner posts and rims, shared by both kinds of crate. */
-function crateBody(b: PartBuilder, body: THREE.Material, trim: THREE.Material): void {
+function crateBody(b: PartBuilder, body: THREE.Material, trim: THREE.Material, band: PaintColor): void {
   const h = SIZE / 2;
   b.add(new THREE.BoxGeometry(SIZE, SIZE, SIZE), body, 0, h, 0);
   const post = new THREE.BoxGeometry(0.16, SIZE + 0.04, 0.16);
   for (const x of [-h, h]) for (const z of [-h, h]) b.add(post, trim, x, h, z);
   const rim = new THREE.BoxGeometry(SIZE + 0.1, 0.14, 0.14);
+  // At Christmas they come with a bow on (and keep the marks that say what's in them).
+  if (CHRISTMAS) {
+    const color: PaintColor = band;
+    for (const s of [-1, 1]) hang(b, body, put(ribbon(0.36, 0.05, 0.36, color).slice(2), s * h * 0.66, SIZE - 0.02, s * h * 0.66, 0.785, 3.4));
+    for (const x of [-h, h]) for (const z of [-h, h]) hang(b, body, [paint(new THREE.BoxGeometry(0.2, SIZE - 0.2, 0.2), color).translate(x, h, z)]);
+  }
   for (const y of [0.07, SIZE - 0.07]) {
     for (const s of [-h, h]) {
       b.add(rim, trim, 0, y, s);
@@ -82,7 +91,7 @@ function crateBody(b: PartBuilder, body: THREE.Material, trim: THREE.Material): 
 /** An orange ammo crate with a yellow lightning bolt on a dark panel on each side and the lid. */
 function powerCrate(): CrateLook {
   const b = new PartBuilder();
-  crateBody(b, plastic(0xff7a1a), plastic(shade(0xff7a1a, 0.6)));
+  crateBody(b, plastic(0xff7a1a), plastic(shade(0xff7a1a, 0.6)), 'gold');
   const dark = plastic(0x2b2622);
   const yellow = plastic(0xffd24a);
   const h = SIZE / 2;
@@ -119,7 +128,7 @@ function repairCrate(): CrateLook {
   const white = plastic(0xf4f1e4);
   const red = plastic(ARMY_RED);
   const h = SIZE / 2;
-  crateBody(b, green, trim);
+  crateBody(b, green, trim, 'red');
   // A white panel with a red cross on each side, facing out, and one on the lid.
   const panel = new THREE.BoxGeometry(1.0, 1.0, 0.04);
   const bar = new THREE.BoxGeometry(0.66, 0.2, 0.05);

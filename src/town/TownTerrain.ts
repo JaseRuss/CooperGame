@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { TownData, Pt } from './TownData';
+import { CHRISTMAS } from '../core/season';
+import { groundDetail } from '../look/shader';
 
 /** What each kind of ground is painted (the base is rough grass). */
 const AREA_COLOR: Record<string, string> = {
@@ -20,6 +22,24 @@ const AREA_COLOR: Record<string, string> = {
   astro: '#67b35e',
   lawn: '#6fae4c',
   yard: '#8c7c64',
+};
+/** The same at Christmas: under snow, but for the tarmac and the school's playground, which have been swept. */
+const SNOWY_COLOR: Record<string, string> = {
+  grass: '#dbe4ec',
+  garden: '#e2e9f0',
+  wood: '#c2ced6',
+  scrub: '#cdd7de',
+  water: '#a5c3d6',
+  basin: '#ccd8df',
+  pitch: '#e4ebf1',
+  parking: '#a3a7ab',
+  playground: '#c2a89c',
+  allotment: '#cfd1ce',
+  school: '#e0e8ef',
+  court: '#8c8e90',
+  astro: '#d6e2e2',
+  lawn: '#dfe7ee',
+  yard: '#b9b6af',
 };
 /**
  * A tile of grass blades for the ground's detail (see groundMaterial): mid grey on average, so it
@@ -179,7 +199,7 @@ export class TownTerrain {
           ].join('\n'),
         );
     };
-    return mat;
+    return CHRISTMAS ? groundDetail(mat, 'snow') : mat;
   }
 
   /** The map painted at `size` pixels across. */
@@ -190,13 +210,13 @@ export class TownTerrain {
     const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
     const s = size / (town.half * 2);
     const px = (p: Pt) => [(p.x + town.half) * s, (p.z + town.half) * s] as const;
-    ctx.fillStyle = '#76a24f';
+    ctx.fillStyle = CHRISTMAS ? '#d5dfe8' : '#76a24f';
     ctx.fillRect(0, 0, size, size);
     // A little mottling, so open grass isn't one flat colour.
     let seed = 7;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     for (let i = 0; i < size * 6; i++) {
-      ctx.fillStyle = rnd() < 0.5 ? 'rgba(40,70,20,0.07)' : 'rgba(200,230,140,0.06)';
+      ctx.fillStyle = CHRISTMAS ? (rnd() < 0.5 ? 'rgba(90,120,150,0.05)' : 'rgba(255,255,255,0.08)') : rnd() < 0.5 ? 'rgba(40,70,20,0.07)' : 'rgba(200,230,140,0.06)';
       const r = (2 + rnd() * 9) * s;
       ctx.beginPath();
       ctx.arc(rnd() * size, rnd() * size, r, 0, Math.PI * 2);
@@ -211,7 +231,7 @@ export class TownTerrain {
       for (const a of town.areas) {
         if (a.kind !== kind) continue;
         poly(a.pts);
-        ctx.fillStyle = AREA_COLOR[kind];
+        ctx.fillStyle = (CHRISTMAS ? SNOWY_COLOR : AREA_COLOR)[kind];
         ctx.fill();
         if (kind === 'basin') {
           // A damp, reedy bottom inside the grassy banks.
@@ -262,14 +282,14 @@ export class TownTerrain {
     for (const r of town.roads) {
       if (!FOOT.has(r.kind)) continue;
       line(r.pts);
-      ctx.strokeStyle = r.kind === 'steps' ? '#9a9890' : '#b4aa94';
+      ctx.strokeStyle = CHRISTMAS ? '#bfc0be' : r.kind === 'steps' ? '#9a9890' : '#b4aa94';
       ctx.lineWidth = r.width * s;
       ctx.stroke();
     }
     const streets = town.roads.filter((r) => !FOOT.has(r.kind));
     for (const r of streets) {
       line(r.pts);
-      ctx.strokeStyle = '#a9a9a4';
+      ctx.strokeStyle = CHRISTMAS ? '#c4c9ce' : '#a9a9a4';
       ctx.lineWidth = (r.width + (r.kind === 'service' ? 0.6 : 3.4)) * s;
       ctx.stroke();
     }
@@ -290,7 +310,7 @@ export class TownTerrain {
     }
     ctx.setLineDash([]);
     // Driveways and paths round each house are left to the gardens; a soft shadow at the foot of each building.
-    ctx.fillStyle = 'rgba(30,40,25,0.28)';
+    ctx.fillStyle = CHRISTMAS ? 'rgba(50,70,95,0.22)' : 'rgba(30,40,25,0.28)';
     for (const b of town.buildings) {
       poly(b.pts.map((p) => ({ x: p.x + 0.5, z: p.z + 0.6 })));
       ctx.fill();

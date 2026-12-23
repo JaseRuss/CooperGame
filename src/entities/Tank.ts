@@ -9,6 +9,9 @@ import { plastic, shade } from '../utils/plastic';
 import { PartBuilder, tubeX, tubeZ } from '../utils/modelKit';
 import { RepairBot } from './RepairBot';
 import { createJammedTag, createMuzzleGlob } from '../combat/JamCannon';
+import { CHRISTMAS } from '../core/season';
+import { isReindeer } from '../look/costumes';
+import { antlers, bulbs, garland, hang, lightString, presents, put, redNose, santaHat, strung, v3, wreath } from '../look/festive';
 
 export const HULL_HALF_EXTENTS = { x: 1.15, y: 0.5, z: 1.9 };
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -45,8 +48,25 @@ const REGEN_DELAY = 10;
 const SLOT = { body: new THREE.MeshBasicMaterial(), dark: new THREE.MeshBasicMaterial(), deep: new THREE.MeshBasicMaterial() };
 type TankShapes = Record<'hull' | 'turret' | 'gun', Map<THREE.Material, THREE.BufferGeometry>>;
 
+/** Christmas trimmings: fairy lights, a wreath and a sack of presents for our side; antlers and a red nose for the enemy. */
+function trimTank(hull: PartBuilder, turret: PartBuilder, gun: PartBuilder, reindeer: boolean): void {
+  if (reindeer) {
+    hang(turret, SLOT.body, put(antlers(0.62), 0, 0.28, -0.35));
+    hang(gun, SLOT.body, put(redNose(0.21), 0, 0, -2.45));
+    hang(turret, SLOT.body, put([...bulbs(strung(v3(-0.9, 0, 0), v3(0.9, 0, 0), 0.3, 0.12), 0.05, ['red', 'gold'])], 0, 0.52, 1.24));
+    return;
+  }
+  for (const s of [-1, 1]) {
+    hang(hull, SLOT.body, lightString(v3(s * 1.57, 0.27, -1.75), v3(s * 1.57, 0.27, 0), 0.25, 0.07, 0.05));
+    hang(hull, SLOT.body, lightString(v3(s * 1.57, 0.27, 0), v3(s * 1.57, 0.27, 1.75), 0.25, 0.07, 0.05));
+  }
+  hang(hull, SLOT.body, put(wreath(0.34), 0, 0.42, -1.86, 0, 1, 0.55));
+  hang(turret, SLOT.body, put(presents(3, 0.2, 0.3, 6), -0.32, 0.55, 1.05));
+  hang(turret, SLOT.body, put(garland(v3(-0.66, 0, 0), v3(0.66, 0, 0), 0.1, 0.04), 0, 0.66, 1.2));
+}
+
 export class Tank {
-  private static shapes: TankShapes | null = null;
+  private static readonly shapes = new Map<'plain' | 'santa' | 'reindeer', TankShapes>();
   readonly root = new THREE.Group();
   readonly turretPivot = new THREE.Group();
   readonly barrelPivot = new THREE.Group();
@@ -156,13 +176,16 @@ export class Tank {
 
   /** Moulds the hull, turret and gun in an army's plastic onto a hull root and its two pivots. */
   private static mould(color: number, root: THREE.Object3D, turretPivot: THREE.Object3D, barrelPivot: THREE.Object3D): void {
-    // The shapes are the same for every army, so they're built once and shared; only the
-    // plastic differs.
-    const shapes = (Tank.shapes ??= {
-      hull: Tank.buildHull(SLOT.body, SLOT.dark, SLOT.deep).buildGeometries(),
-      turret: Tank.buildTurret(SLOT.body, SLOT.dark, SLOT.deep).buildGeometries(),
-      gun: Tank.buildGun(SLOT.body, SLOT.dark, SLOT.deep).buildGeometries(),
-    });
+    // The shapes are the same for every army (bar the Christmas trimmings), so they're built once
+    // and shared; only the plastic differs.
+    const look = !CHRISTMAS ? 'plain' : isReindeer(color) ? 'reindeer' : 'santa';
+    let shapes = Tank.shapes.get(look);
+    if (!shapes) {
+      const [hull, turret, gun] = [Tank.buildHull, Tank.buildTurret, Tank.buildGun].map((build) => build(SLOT.body, SLOT.dark, SLOT.deep));
+      if (look !== 'plain') trimTank(hull, turret, gun, look === 'reindeer');
+      shapes = { hull: hull.buildGeometries(), turret: turret.buildGeometries(), gun: gun.buildGeometries() };
+      Tank.shapes.set(look, shapes);
+    }
     const paint = new Map<THREE.Material, THREE.Material>([
       [SLOT.body, plastic(color)],
       [SLOT.dark, plastic(shade(color, 0.72))],
@@ -436,6 +459,7 @@ export class Tank {
       p.add(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 12).rotateZ(Math.PI / 2), kit, s * 0.14, 1.53, 0.01); // earphones
       p.beam(v(s * 0.13, 1.5, 0.01), v(s * 0.06, 1.42, -0.06), 0.02, kit); // chin strap
     }
+    if (CHRISTMAS) hang(p, kit, put(santaHat(0.165), 0, 1.64, 0.02, 0.4));
     p.add(new THREE.BoxGeometry(0.2, 0.04, 0.12), kit, 0, 1.43, -0.02); // throat mic band
     ball(0.03, v(0.06, 1.43, -0.09), kit);
     p.add(new THREE.BoxGeometry(0.045, 0.06, 0.05), skin, 0, 1.49, -0.14); // nose, under the binoculars

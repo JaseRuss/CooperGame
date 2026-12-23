@@ -5,6 +5,7 @@ import type { MenuInput } from '../input/InputManager';
 import type { TankerHUD } from '../world/TankerRun';
 import { OPTION_ROWS, DEFAULT_BUDDY_NAMES, BUDDY_NAME_MAX, cleanBuddyName, type Settings } from '../core/Settings';
 import { WORLD_SIZE, MISSION, MISSIONS, KNIGHTS, ZOMBIES, type Mission } from '../core/config';
+import { CHRISTMAS } from '../core/season';
 
 /** The pause menu's clicks and beeps. */
 export type MenuSound = 'move' | 'change' | 'back' | 'open' | 'confirm';
@@ -185,6 +186,28 @@ const MINIMAP_SIZE = 200;
 const MINIMAP_METERS = 700; // meters shown across the minimap
 
 // ---------- look ----------
+
+/** One repeat of the snow lying along the top of a panel, dripping over its edge here and there. */
+const SNOW_CAP = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="86" height="13" viewBox="0 0 86 13"><path d="M0 4Q12 0 25 2.500T52 2T86 4V7Q81 8 77 10.500T69 8Q62 6 55 8T45 11.500T36 8Q28 6 20 9T8 9T0 7Z" fill="#f4f9ff"/><path d="M0 7Q4 7 8 9T20 9Q28 6 36 8T45 11.500T55 8Q62 6 69 8T77 10.500T86 7" fill="none" stroke="#a9c4de" stroke-width="1.200" opacity=".7"/></svg>',
+)}")`;
+
+/** Snow on the panels, a candy-cane ring round the map, and fairy lights under the banner and the PAUSED title. */
+const CHRISTMAS_STYLE = `
+.hud.christmas .card::before, .hud.christmas .bases::before, .hud.christmas .jeeptimer::before { content:''; position:absolute; left:3px; right:3px; top:-6px; height:13px;
+  background:${SNOW_CAP} left top / 86px 13px round no-repeat; background-repeat:round no-repeat; border-radius:7px 7px 0 0; filter:drop-shadow(0 1px 1px rgba(0,0,0,0.45)); pointer-events:none; }
+.hud.christmas .minimap { background:repeating-conic-gradient(from 6deg, #c8202c 0deg 12deg, #f7f4ee 12deg 24deg); }
+.hud.christmas .banner { padding-bottom:22px; }
+.hud.christmas .banner::after, .hud.christmas .overlay h1::after { content:''; position:absolute; left:14%; right:14%; bottom:5px; height:9px;
+  background:radial-gradient(circle at 9px 5px, #ff4a4a 0 3.2px, rgba(255,60,60,0.35) 4px, transparent 6px), radial-gradient(circle at 31px 5px, #ffd24a 0 3.2px, rgba(255,200,60,0.35) 4px, transparent 6px),
+    radial-gradient(circle at 53px 5px, #58d86a 0 3.2px, rgba(80,220,100,0.35) 4px, transparent 6px), radial-gradient(circle at 75px 5px, #5ab0ff 0 3.2px, rgba(80,170,255,0.35) 4px, transparent 6px);
+  background-size:88px 9px; background-repeat:round no-repeat; animation:hud-twinkle 1.6s ease-in-out infinite alternate; }
+.hud.christmas .overlay h1 { position:relative; padding:0 10px 16px; }
+.hud.christmas .overlay h1::after { left:0; right:0; }
+.hud.christmas .victory:not(.defeat)::after { content:'MERRY CHRISTMAS!'; font-family:"Black Ops One", Impact, "Arial Black", sans-serif; font-size:26px; letter-spacing:3px; color:#ff6a62; text-shadow:0 2px 0 #fff3, 0 3px 10px #000; }
+@keyframes hud-twinkle { from { opacity:0.65; } to { opacity:1; } }
+@media (prefers-reduced-motion:reduce) { .hud.christmas .banner::after, .hud.christmas .overlay h1::after { animation:none; } }
+`;
 
 const STYLE = `
 .hud { position:absolute; inset:0; pointer-events:none; font-family:"Segoe UI",system-ui,sans-serif; color:#eef3f8; user-select:none; }
@@ -501,9 +524,10 @@ export class HUD {
   constructor(container: HTMLElement, secondary = false) {
     this.secondary = secondary;
     const style = document.createElement('style');
-    style.textContent = STYLE;
+    style.textContent = CHRISTMAS ? STYLE + CHRISTMAS_STYLE : STYLE;
     document.head.appendChild(style);
     const root = el('div', secondary ? 'hud secondary' : 'hud', container);
+    root.classList.toggle('christmas', CHRISTMAS);
     this.root = root;
     this.fullscreenTarget = container;
 

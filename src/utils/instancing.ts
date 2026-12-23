@@ -19,7 +19,7 @@ export function instanceTemplate(template: THREE.Object3D, placements: THREE.Mat
     if (!(child instanceof THREE.Mesh)) return;
     const inst = new THREE.InstancedMesh(child.geometry, child.material, placements.length);
     placements.forEach((m, i) => inst.setMatrixAt(i, combined.multiplyMatrices(m, child.matrixWorld)));
-    inst.castShadow = true;
+    inst.castShadow = !child.userData.noShadow; // (the Christmas decorations are too small to be worth it)
     inst.receiveShadow = true;
     inst.computeBoundingSphere();
     group.add(inst);

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { PartBuilder } from '../utils/modelKit';
 import { plastic } from '../utils/plastic';
+import { CHRISTMAS } from '../core/season';
+import { hang, put, santaHat } from '../look/festive';
 
 const CORAL = 0xd97757;
 const CREAM = 0xf3e6d3;
@@ -25,6 +27,7 @@ function buildShapes() {
   for (const s of [-1, 1]) b.add(new THREE.BoxGeometry(0.08, 0.08, 0.02), cream, s * 0.1, 0.94, -0.24); // eyes
   b.add(new THREE.CylinderGeometry(0.025, 0.025, 0.3, 5), dark, 0, 1.28, 0); // antenna
   b.add(new THREE.BoxGeometry(0.12, 0.3, 0.12), dark, -0.36, 0.45, 0); // idle arm
+  if (CHRISTMAS) hang(b, cream, put(santaHat(0.25), 0, 1.14, 0, 0.4));
   const arm = new PartBuilder();
   arm.add(new THREE.BoxGeometry(0.12, 0.4, 0.12), dark, 0, -0.18, 0);
   arm.add(new THREE.BoxGeometry(0.06, 0.34, 0.05), cream, 0, -0.45, 0); // wrench shaft

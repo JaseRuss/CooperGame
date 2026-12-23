@@ -3,6 +3,10 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { PartBuilder } from '../utils/modelKit';
 import { plastic } from '../utils/plastic';
 import { mulberry32 } from '../utils/rng';
+import { CHRISTMAS } from '../core/season';
+import { candyCane, christmasTree, festiveMesh, lightString, put, snowman, v3, wreath, type Parts } from '../look/festive';
+import { frost, groundMaterial } from '../look/ground';
+import { addShelter } from '../look/Snowfall';
 
 const CONCRETE = 0x9c988c;
 const CONCRETE_DARK = 0x7d7a70;
@@ -213,25 +217,30 @@ export class Facility {
   readonly group = new THREE.Group();
   readonly layout: FacilityLayout;
   private readonly body: RAPIER.RigidBody;
-  private readonly parts = new PartBuilder();
+  private parts = new PartBuilder();
   private readonly box = new THREE.BoxGeometry(1, 1, 1);
   /** Footprints (x0, z0, x1, z1) of everything solid at ground level, to keep waypoints clear of. */
   private readonly footprints: [number, number, number, number][] = [];
 
   constructor(private readonly world: RAPIER.World) {
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-    this.buildGround();
-    this.buildWalls();
-    this.buildCrates();
-    this.buildCellhouse();
-    this.buildRoof();
-    this.buildBakery();
-    this.buildMotorPool();
-    this.buildYardDressing();
-    this.buildCellBlock(BLOCK_B, 'B');
-    this.buildBarracks();
-    this.buildHut();
-    this.parts.buildInto(this.group);
+    // What's out in the open, then the buildings you go inside (snow lies on the roofs of those).
+    this.finish(0, () => {
+      this.buildGround();
+      this.buildWalls();
+      this.buildCrates();
+      this.buildRoof();
+      this.buildBakery();
+      this.buildMotorPool();
+      this.buildYardDressing();
+      if (CHRISTMAS) this.dressForChristmas();
+    });
+    this.finish(CELLHOUSE.top + 0.1, () => this.buildCellhouse());
+    this.finish(2.95, () => {
+      this.buildCellBlock(BLOCK_B, 'B');
+      this.buildBarracks();
+      this.buildHut();
+    });
     this.box.dispose();
 
     const cells: CellSpot[] = [...blockCells(BLOCK_A, 'blockA'), ...blockCells(BLOCK_B, 'blockB')];
@@ -336,6 +345,33 @@ export class Facility {
   }
 
   /** A solid box from (x0, y0, z0) to (x1, y1, z1): drawn, and something to bump into. */
+  /** Builds some of the prison as one lot of meshes, with snow (at Christmas) on whatever's higher than `above`. */
+  private finish(above: number, build: () => void): void {
+    this.parts = new PartBuilder();
+    build();
+    const g = new THREE.Group();
+    this.parts.buildInto(g);
+    this.group.add(frost(g, above));
+  }
+
+  /** A tree and a snowman in the yard, wreaths and lights on the cellhouse. Nothing solid. */
+  private dressForChristmas(): void {
+    const H = CELLHOUSE;
+    const front = H.minZ - WALL - 0.35;
+    const parts: Parts = [...put(christmasTree(8, 5), 15, 0, -23.5), ...put(snowman('santa'), 11.5, 0, -24, Math.PI), ...put(snowman('top'), -16, 0, 5.2, 0.3)];
+    for (let x = H.minX; x < H.maxX - 1; x += 5.75) parts.push(...lightString(v3(x, H.top + 0.2, front), v3(x + 5.75, H.top + 0.2, front), 0.6, 0.5, 0.11));
+    for (const x of [-9, 9]) parts.push(...put(wreath(0.9), x, 5, front + 0.2));
+    for (const x of [-3, 3]) parts.push(...put(candyCane(3), x, 0, H.minZ - 2.6, x > 0 ? Math.PI : 0));
+    this.group.add(festiveMesh(parts));
+    // No snow falls indoors.
+    for (const b of [H, BLOCK_B, BARRACKS, HUT]) {
+      const box = b as { minX: number; maxX: number; minZ?: number; maxZ?: number; frontZ?: number; backZ?: number; top?: number };
+      const z0 = box.minZ ?? box.frontZ ?? 0;
+      const z1 = box.maxZ ?? box.backZ ?? 0;
+      addShelter((box.minX + box.maxX) / 2, (z0 + z1) / 2, (box.maxX - box.minX) / 2 + 0.6, Math.abs(z1 - z0) / 2 + 0.6, box.top ?? 3.6);
+    }
+  }
+
   private solid(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, color: number, collide = true): void {
     const sx = x1 - x0;
     const sy = y1 - y0;
@@ -478,7 +514,7 @@ export class Facility {
     const d = COMPOUND.maxZ - COMPOUND.minZ + 6;
     tex.repeat.set(w / 8, d / 8);
     tex.anisotropy = 4;
-    const paving = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }));
+    const paving = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), groundMaterial('mud', { map: tex, roughness: 0.95 }));
     paving.position.set((COMPOUND.minX + COMPOUND.maxX) / 2, 0, (COMPOUND.minZ + COMPOUND.maxZ) / 2);
     paving.receiveShadow = true;
     this.group.add(paving);
@@ -487,10 +523,10 @@ export class Facility {
     const g = GROUND;
     const edge = COMPOUND.minZ - WALL - 1.5;
     const gw = g.maxX - g.minX;
-    const grass = new THREE.Mesh(new THREE.PlaneGeometry(gw, g.maxZ - edge).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x4f6a36, roughness: 1 }));
+    const grass = new THREE.Mesh(new THREE.PlaneGeometry(gw, g.maxZ - edge).rotateX(-Math.PI / 2), groundMaterial('grass', { color: 0x4f6a36 }));
     grass.position.set((g.minX + g.maxX) / 2, -0.03, (edge + g.maxZ) / 2);
     grass.receiveShadow = true;
-    const sandMaterial = new THREE.MeshStandardMaterial({ color: 0xc2b080, roughness: 1 });
+    const sandMaterial = groundMaterial('mud', { color: 0xc2b080 });
     const sand = new THREE.Mesh(new THREE.PlaneGeometry(gw, edge - g.minZ).rotateX(-Math.PI / 2), sandMaterial);
     sand.position.set((g.minX + g.maxX) / 2, -0.03, (edge + g.minZ) / 2);
     sand.receiveShadow = true;

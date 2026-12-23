@@ -9,6 +9,7 @@ import { ImpactEffects } from '../combat/ImpactEffects';
 import { JamCannon } from '../combat/JamCannon';
 import { AssetLibrary } from '../world/AssetLibrary';
 import { loadSettings, saveSettings, AIM_SPEED_SCALE, GRAPHICS_QUALITY, type Settings } from '../core/Settings';
+import { Atmosphere } from '../look/Atmosphere';
 import { MISSION, levelNumber, nextMission, startMission } from '../core/config';
 import { PlayerSoldier, MAX_HEALTH } from '../prison/PlayerSoldier';
 import { ShoulderCam } from '../prison/ShoulderCam';
@@ -28,6 +29,8 @@ import { Drops } from './Drops';
 import { CookOff } from './CookOff';
 import { JungleMap } from './JungleMap';
 import { Solids, Lookout, Target, buildOutpost, buildAirbase, buildCamp, type Outpost, type Airbase, type Camp } from './Props';
+import { groundMaterial } from '../look/ground';
+import { CHRISTMAS } from '../core/season';
 
 /** The jungle is a square this many metres either side of the middle. */
 const HALF = 230;
@@ -164,6 +167,8 @@ export class JungleGame {
   private readonly hud2: HUD;
   private readonly sound = new Sound(MISSION);
   private readonly sun: THREE.DirectionalLight;
+  /** The sky, reflections and tone mapping. */
+  private readonly atmosphere: Atmosphere;
   private readonly hemi: THREE.HemisphereLight;
   private readonly fog: THREE.Fog;
   private readonly clock = new THREE.Clock();
@@ -271,6 +276,7 @@ export class JungleGame {
     sh.far = 160;
     this.sun.shadow.bias = -0.0008;
     this.scene.add(this.sun, this.sun.target);
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x6f9fb0, clouds: 0.75 });
 
     window.addEventListener('resize', () => this.onResize());
     void this.init();
@@ -304,7 +310,7 @@ export class JungleGame {
     );
 
     // The ground, and the edge of the map.
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3c5a2c, roughness: 1 }));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), groundMaterial('grass', { color: 0x3c5a2c }));
     floor.receiveShadow = true;
     this.scene.add(floor);
     this.solids.box(0, -0.5, 0, 450, 0.5, 450);
@@ -422,6 +428,7 @@ export class JungleGame {
       this.sun.shadow.map = null;
       this.sun.shadow.mapSize.set(size, size);
     }
+    this.atmosphere.setQuality(this.settings.graphicsQuality);
     this.input.setAimScale(AIM_SPEED_SCALE[this.settings.aimSpeed]);
     this.sound.setVolumes(this.settings.sfxVolume, this.settings.musicVolume);
     this.syncPlayer2();
@@ -872,7 +879,7 @@ export class JungleGame {
     this.weather.update(dt, this.camera);
     for (const e of this.weather.takeEvents()) {
       if (e === 'rolling') this.hud.showCallout('A STORM IS ROLLING IN: the visibility is dropping', '#8fd3ff');
-      else if (e === 'storm') this.hud.showBanner('RAIN STORM!', 'You can see only a few dozen metres, and so can they. Creep past, or fight in the downpour');
+      else if (e === 'storm') this.hud.showBanner(CHRISTMAS ? 'BLIZZARD!' : 'RAIN STORM!', `You can see only a few dozen metres, and so can they. Creep past, or fight in the ${CHRISTMAS ? 'snow' : 'downpour'}`);
       else if (e === 'clearing') this.hud.showCallout('THE STORM IS PASSING', '#c9d3dc');
       else if (e === 'thunder') this.sound.play('boom', { volume: 0.45, rate: 0.5, minGap: 1 });
     }

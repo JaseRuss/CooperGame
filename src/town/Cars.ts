@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loftGeometry, type LoftSection } from '../utils/modelKit';
+import { CHRISTMAS } from '../core/season';
+import { snowy } from '../look/shader';
 
 /**
  * The cars parked round the town: a hatchback, an estate and an SUV, each lofted from cross
@@ -170,6 +172,7 @@ export function parkedCars(parent: THREE.Object3D, cars: CarPlacement[]): void {
     glass: new THREE.MeshStandardMaterial({ color: 0x27333d, roughness: 0.08, metalness: 0.4 }),
     trim: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }),
   };
+  if (CHRISTMAS) for (const m of [materials.paint, materials.glass]) snowy(m, 0.95, 0.72);
   const col = new THREE.Color();
   for (const key of ['paint', 'glass', 'trim'] as const) {
     let verts = 0;

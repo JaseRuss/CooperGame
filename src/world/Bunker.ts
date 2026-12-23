@@ -10,6 +10,7 @@ import { PartBuilder, sandbagGeometry, tubeZ } from '../utils/modelKit';
 import { KNIGHTS } from '../core/config';
 import { createArcherMesh } from '../entities/Soldier';
 import { STONE, STONE_DARK, WOOD, WOOD_DARK } from './Medieval';
+import { frost } from '../look/ground';
 
 const BUNKER_COLOR = 0xa99f86;
 const BUNKER_HEALTH = 180;
@@ -273,7 +274,7 @@ function buildBunkerMesh(trim: number, medieval = false): { root: THREE.Group; g
   root.add(gunPivot);
   if (medieval) {
     buildBallista(gunPivot);
-    return { root, gunPivot };
+    return { root: frost(root), gunPivot };
   }
   const dark = plastic(shade(BUNKER_COLOR, 0.35));
   const metal = plastic(0x5b5f58);
@@ -286,7 +287,7 @@ function buildBunkerMesh(trim: number, medieval = false): { root: THREE.Group; g
   gun.add(new THREE.BoxGeometry(0.9, 0.5, 0.05), metal, 0, 0.05, -0.36);
   gun.buildInto(gunPivot);
 
-  return { root, gunPivot };
+  return { root: frost(root), gunPivot };
 }
 
 function buildArcherMesh(trim: number): { root: THREE.Group; gunPivot: THREE.Group } {
@@ -298,6 +299,7 @@ function buildArcherMesh(trim: number): { root: THREE.Group; gunPivot: THREE.Gro
     root.add(mesh);
   }
   // The archers standing round the platform, each looking outward until there's something to shoot at.
+  frost(root);
   const gunPivot = new THREE.Group();
   gunPivot.position.y = ARCHER_FLOOR;
   root.add(gunPivot);

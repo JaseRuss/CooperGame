@@ -6,6 +6,8 @@ import { buildDragonParts, DRAGON_MOUTH, DRAGON_NECK, type DragonParts } from '.
 import { heightAt } from '../world/Terrain';
 import { ARMY_TAN, plastic, shade } from '../utils/plastic';
 import { PartBuilder, loftGeometry, tubeX, tubeZ } from '../utils/modelKit';
+import { CHRISTMAS } from '../core/season';
+import { antlers, hang, lightString, put, redNose } from '../look/festive';
 
 const CRUISE_HEIGHT = 38;
 const ENGAGE_RANGE = 125;
@@ -50,6 +52,11 @@ function gunshipShapes(color: number): Shapes {
   b.add(loftGeometry(hull, 28, 3), body);
   b.add(loftGeometry(hull.slice(0, 4).map((s) => ({ ...s, w: s.w + 0.05, h: s.h + 0.05, z: Math.min(s.z, -3.4) })), 22, 3, [-0.1 * Math.PI, 1.1 * Math.PI]), glass);
   b.add(new THREE.BoxGeometry(0.08, 1.4, 0.08), deep, 0, 0.95, -4.5, -0.6); // windscreen frame
+  if (CHRISTMAS) {
+    hang(b, body, put(redNose(0.5), 0, -0.2, -5.95));
+    hang(b, body, put(antlers(0.8), 0, 1.0, -3.9, 0, 1, 0.25));
+    for (const s of [-1, 1]) hang(b, body, lightString(new THREE.Vector3(s * 1.22, 0.75, -3), new THREE.Vector3(s * 1.22, 0.75, 1), 0.45, 0.2, 0.09, ['red', 'gold']));
+  }
   // Engine housing and exhausts on the roof, rotor mast.
   b.add(loftGeometry([
     { z: -1.8, w: 0.6, h: 0.3, y: 1.45 },

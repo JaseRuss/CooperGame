@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { plastic, shade } from '../utils/plastic';
 import { PartBuilder, loftGeometry, tubeX, tubeZ } from '../utils/modelKit';
+import { CHRISTMAS } from '../core/season';
+import { isReindeer } from '../look/costumes';
+import { antlers, hang, lightString, presents, put, redNose, santaHat, wreath } from '../look/festive';
 
 const TYRE = 0x2e2f2c;
 
@@ -110,6 +113,7 @@ function jeepDriver(p: PartBuilder, color: number): void {
   p.add(new THREE.BoxGeometry(0.04, 0.05, 0.05), suit, x, 1.79, 0.15); // nose
   p.add(new THREE.SphereGeometry(0.135, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), kit, x, 1.83, 0.27);
   p.add(new THREE.CylinderGeometry(0.15, 0.15, 0.025, 16), kit, x, 1.83, 0.27);
+  if (CHRISTMAS && !isReindeer(color)) hang(p, kit, put(santaHat(0.15), x, 1.87, 0.27, 0.4));
   for (const s of [-1, 1]) p.add(tubeZ(0.035, 0.035, 0.04, 10), plastic(0x9fcde0), x + s * 0.055, 1.9, 0.15);
   p.add(new THREE.BoxGeometry(0.2, 0.02, 0.02), kit, x, 1.9, 0.15);
   // Arms reaching forward to the wheel.
@@ -257,6 +261,15 @@ export function buildJeepParts(color: number, opts: JeepOptions = {}): JeepParts
     p.add(tubeZ(0.03, 0.03, 0.6, 6), deep, 0, 1.87, 0.1);
   }
   if (driver) jeepDriver(p, color);
+  if (CHRISTMAS) {
+    // Antlers on the windscreen; a red nose for the enemy and a wreath for us on the grille.
+    for (const s of [-1, 1]) hang(p, body, put(antlers(0.3).slice(s < 0 ? 0 : 4, s < 0 ? 4 : 8), s * 0.45, 1.5, -0.55));
+    hang(p, body, isReindeer(color) ? put(redNose(0.2), 0, 0.98, -2.02) : put(wreath(0.24), 0, 1.0, -1.99));
+    if (!isReindeer(color)) {
+      for (const s of [-1, 1]) hang(p, body, lightString(new THREE.Vector3(s * 0.76, 1.2, 0.45), new THREE.Vector3(s * 0.76, 1.2, 1.48), 0.17, 0.05, 0.035));
+      hang(p, body, put(presents(3, 0.32, 0.3, 4), 0, 1.05, 1.1));
+    }
+  }
   p.buildInto(g);
 
   // Spare wheel on the tailgate.
@@ -403,6 +416,7 @@ function chopperPilot(p: PartBuilder, color: number, z: number, hip: number): vo
   p.add(new THREE.CylinderGeometry(0.05, 0.06, 0.1, 8), suit, 0, hip + 0.52, z + 0.08);
   p.add(new THREE.SphereGeometry(0.11, 14, 10), suit, 0, hip + 0.62, z + 0.06);
   p.add(new THREE.SphereGeometry(0.14, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), helmet, 0, hip + 0.64, z + 0.07);
+  if (CHRISTMAS && !isReindeer(color)) hang(p, helmet, put(santaHat(0.15), 0, hip + 0.7, z + 0.07, 0.4));
   p.add(new THREE.BoxGeometry(0.21, 0.08, 0.05), visor, 0, hip + 0.66, z - 0.06);
   p.beam(v(0.12, hip + 0.58, 0.04), v(0.05, hip + 0.55, -0.08), 0.02, kit); // microphone
   // Right hand on the stick between his knees, left on the lever at his side.
@@ -538,6 +552,12 @@ export function buildChopperParts(color: number): ChopperParts {
     { z: -0.55, w: 1.1, h: 1.2, y: 0.66 },
     { z: -0.3, w: 0.7, h: 0.5, y: 0.66 },
   ];
+  if (CHRISTMAS) {
+    hang(b, body, put(redNose(0.24), 0, -0.05, -4.42));
+    hang(b, body, put(antlers(0.45), 0, 0.42, -3.75, 0, 1, 0.35));
+    for (const s of [-1, 1]) hang(b, body, lightString(new THREE.Vector3(s * 0.75, -0.2, -3), new THREE.Vector3(s * 0.75, -0.1, 0.9), 0.32, 0.08, 0.05));
+    for (const s of [-1, 1]) hang(b, body, lightString(new THREE.Vector3(s * 0.4, 0.45, 2.1), new THREE.Vector3(s * 0.2, 0.62, 5), 0.34, 0.1, 0.045));
+  }
   b.add(loftGeometry(bubble, 24, 2.6, [0, Math.PI]), glass);
   for (const s of [bubble[1], { z: -1.8, w: 1.22, h: 1.43, y: 0.63 }, bubble[4]]) {
     b.add(new THREE.TorusGeometry(1, 0.06, 6, 24, Math.PI), deep, 0, s.y, s.z, 0, 0, 0, s.w / 2 + 0.01, s.h / 2 + 0.01, 1);

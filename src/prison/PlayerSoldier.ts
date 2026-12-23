@@ -113,6 +113,7 @@ export class PlayerSoldier {
     if (on === this.wearing) return;
     this.wearing = on;
     this.figure.material = plastic(on ? ARMY_TAN : ARMY_GREEN);
+    this.figure.geometry = createFigureMesh(0, on ? ARMY_TAN : ARMY_GREEN).geometry; // the same man, but at Christmas the armies' hats differ
     if (on && !this.hat) {
       const hat = new THREE.Group();
       const dark = plastic(shade(ARMY_TAN, 0.55));

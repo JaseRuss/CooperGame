@@ -8,6 +8,7 @@ import { Sound } from '../audio/Sound';
 import { ImpactEffects } from '../combat/ImpactEffects';
 import { AssetLibrary } from '../world/AssetLibrary';
 import { loadSettings, saveSettings, AIM_SPEED_SCALE, GRAPHICS_QUALITY, type Settings } from '../core/Settings';
+import { Atmosphere } from '../look/Atmosphere';
 import { MISSION, MISSIONS, levelNumber, nextMission, startMission } from '../core/config';
 import { PlayerSoldier, MAX_HEALTH } from '../prison/PlayerSoldier';
 import { ShoulderCam } from '../prison/ShoulderCam';
@@ -161,6 +162,8 @@ export class TrenchGame {
   private readonly hud2: HUD;
   private readonly sound = new Sound(MISSION);
   private readonly sun: THREE.DirectionalLight;
+  /** The sky, reflections and tone mapping. */
+  private readonly atmosphere: Atmosphere;
   private readonly hemi: THREE.HemisphereLight;
   private readonly fog: THREE.Fog;
   private readonly clock = new THREE.Clock();
@@ -312,6 +315,7 @@ export class TrenchGame {
     sh.far = 170;
     this.sun.shadow.bias = -0.0008;
     this.scene.add(this.sun, this.sun.target);
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x74808a, clouds: 0.95 });
 
     window.addEventListener('resize', () => this.onResize());
     void this.init();
@@ -431,6 +435,7 @@ export class TrenchGame {
       this.sun.shadow.map = null;
       this.sun.shadow.mapSize.set(size, size);
     }
+    this.atmosphere.setQuality(this.settings.graphicsQuality);
     this.input.setAimScale(AIM_SPEED_SCALE[this.settings.aimSpeed]);
     this.sound.setVolumes(this.settings.sfxVolume, this.settings.musicVolume);
     this.syncPlayer2();

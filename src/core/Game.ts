@@ -63,6 +63,7 @@ import { NightSky, MOON_DIRECTION } from '../world/NightSky';
 import { ARMY_GREEN, ARMY_RED, ARMY_TAN, ARMY_BLUE, ENEMY_ARMY_COLOR, shade } from '../utils/plastic';
 import { Sound } from '../audio/Sound';
 import { loadSettings, saveSettings, AIM_SPEED_SCALE, DEFAULT_BUDDY_NAMES, GRAPHICS_QUALITY, type Settings } from './Settings';
+import { Atmosphere } from '../look/Atmosphere';
 
 const RESPAWN_DELAY = 25;
 const BASE_HEAL_RATE = 45; // HP/sec while inside a family base
@@ -394,6 +395,8 @@ export class Game {
   private readonly lastPlayerPosition = new THREE.Vector3();
   private readonly loadingLabel: HTMLDivElement;
   private readonly sun: THREE.DirectionalLight;
+  /** The sky, reflections and tone mapping. */
+  private readonly atmosphere: Atmosphere;
   private readonly hemi: THREE.HemisphereLight;
   private readonly fog: THREE.Fog;
   /** Where the shadow-casting light sits relative to the player: the sun by day, the moon by night. */
@@ -611,6 +614,7 @@ export class Game {
     this.sun.shadow.bias = -0.0015;
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, JUNGLE ? { zenith: 0x7fa8a8, clouds: 0.7 } : { clouds: 0.5 });
 
     window.addEventListener('resize', () => this.onResize());
 
@@ -1187,6 +1191,7 @@ export class Game {
     if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
     this.renderer.shadowMap.enabled = graphics.shadowSize > 0;
     this.renderer.shadowMap.autoUpdate = false;
+    this.atmosphere.setQuality(this.settings.graphicsQuality);
     for (const scene of [this.scene, this.moonBase?.scene]) {
       scene?.traverse((object) => {
         if (!(object instanceof THREE.DirectionalLight)) return;
