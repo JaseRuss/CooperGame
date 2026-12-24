@@ -598,12 +598,17 @@ water in the bottom, shattered stumps, belts of barbed wire with gaps in them an
 across the top of it. At the whistle our guns add smoke and it closes in until you can only make out
 a man about forty metres off (and so can they).
 
-**A fixed number of soldiers on each side.** Nobody is replaced and nobody gets back up. They have
+**A fixed number of soldiers on each side.** Nobody is replaced. They have
 60: 35 riflemen in their trenches (18 in the front line, 10 in support, 7 in reserve), 20 men out in
 no man's land and 5 officers. We have 50 (18 on the fire step, 32 in reserve kneeling in the support
 trench until the whistle). Every man of theirs who falls stays down, so even if you're not a great
-shot the battle can always be won in the end. The panel shows how many each side has left. Medics
-(white helmets with red crosses) are never shot at, by either side.
+shot the battle can always be won in the end. The panel shows how many each side has left.
+
+**Our medics bring our men back.** Four of them (white helmets with red crosses) have posts along our
+front line. When one of ours falls, the nearest free medic runs out to him, over the top and across
+no man's land if need be, carries him back over his shoulders and patches him up. Then he goes back to
+his place on the fire step or, once the whistle's gone, over the top again. Nobody shoots at a medic.
+The enemy have none.
 
 1. **The big gun.** You start at our field gun at the back. Walk up to it and press **A** (**G**)
    to aim it from a spotter's view: the red ring is where the shell lands. Six shells; they hit the
@@ -622,7 +627,7 @@ shot the battle can always be won in the end. The panel shows how many each side
 5. **The ammo dump**, off the support trench, back and to the right: a full
    load of rifle rounds, a Lewis gun and grenades (**LB** / **F** / right click to throw).
 6. **Over the top.** Once you've stocked up, press **A** (**G**) at a ladder to blow the whistle.
-   Our guns put down a barrage on their trench while fifty of our men climb out and cross in rushes
+   Our guns put a few shells on their trench while fifty of our men climb out and cross in rushes
    from one shell hole to the next, shooting and throwing grenades from each. You don't get across
    for nothing:
    - **Three machine guns** in sandbagged nests pin down everyone in front of them. Get down in a
@@ -630,7 +635,7 @@ shot the battle can always be won in the end. The panel shows how many each side
      so before they deal with them themselves.
    - **Riflemen** in shell holes pop up to shoot.
    - **Raiders** lying up by their wire charge out of the mist with bayonets when anyone gets near.
-   - Their guns shell whoever's crossing: listen for the whistle and move.
+   - Now and then their guns drop a shell near whoever's crossing: listen for the whistle and move.
 
    Then everyone storms in through the breaches in their front line.
 7. **Up the communication trenches.** Once their front line is taken most of our men hold it, and
@@ -647,7 +652,7 @@ shot the battle can always be won in the end. The panel shows how many each side
 
 **No healing.** Health doesn't come back on this level. Get hit too often and the stretcher
 bearers carry you back: you wake at the aid post by the big gun and have to make your way to the
-front again. After the whistle they only take you as far as the medic in our front line, by the
+front again. After the whistle they only take you as far as a medic in our front line, by the
 ladders.
 
 - Code is in `src/trench/`: `TrenchGame` is the level, `Plan` where everything is (the trenches, the

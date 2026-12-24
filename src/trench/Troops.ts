@@ -13,8 +13,9 @@ export type Role = 'line' | 'officer' | 'grenadier' | 'rifleman' | 'gunner' | 's
  * `reserve`: one of ours waiting in the support trench for the whistle. `climb`: on his way to a
  * ladder. `over`: crossing no man's land from one shell hole to the next, `hole`: down in one.
  * `lurk`: a raider lying low, `raid`: charging. `fight`: in among the trenches, anyone's.
+ * `return`: one of ours, patched up by a medic, on his way back to his place.
  */
-type Mode = 'duck' | 'up' | 'reserve' | 'climb' | 'over' | 'hole' | 'fight' | 'dugout' | 'nest' | 'lurk' | 'raid';
+type Mode = 'duck' | 'up' | 'reserve' | 'climb' | 'over' | 'hole' | 'fight' | 'dugout' | 'nest' | 'lurk' | 'raid' | 'return';
 
 export interface Target {
   pos: THREE.Vector3;
@@ -134,6 +135,9 @@ export class Troops {
   private readonly held = NESTS.map(() => 0);
   private readonly raided = new Set<number>();
   private players: Target[] = [];
+  /** How many of ours have been sent over the top, to share out the jobs, and how many wait at each ladder. */
+  private sent = 0;
+  private readonly queue = new Map<Ladder, number>();
 
   add(t: Trooper, role: Role, place: Place): Man {
     const at = place.at ?? t.pos;
@@ -216,24 +220,41 @@ export class Troops {
    */
   overTheTop(): void {
     this.crossing = 0;
-    const queue = new Map<Ladder, number>(ladders.map((l) => [l, 0]));
-    const goals = posts(false, 0, 24).map((p) => p.duck);
-    let n = 0;
-    for (const m of this.friends()) {
-      if (m.t.down) continue;
-      this.meetThem(m);
-      m.role = n % 5 < 3 ? 'grenadier' : 'rifleman';
-      m.party = n % PARTY_EVERY === 0 || n % PARTY_EVERY === 3;
-      // Grenade throwers keep one back for bombing along their trenches.
-      m.grenades = m.role === 'grenadier' ? 4 : 1;
-      m.mode = 'climb';
-      m.since = 0;
-      // The nearest ladder, allowing for how many are waiting at it already.
-      m.ladder = ladders.reduce((a, b) => (apart(b, m.t.pos) + (queue.get(b) ?? 0) * 4 < apart(a, m.t.pos) + (queue.get(a) ?? 0) * 4 ? b : a));
-      queue.set(m.ladder, (queue.get(m.ladder) ?? 0) + 1);
-      m.goal = goals.reduce((a, b) => (Math.abs(b.x - m.t.pos.x) + Math.random() * 14 < Math.abs(a.x - m.t.pos.x) ? b : a));
-      n++;
-    }
+    for (const m of this.friends()) if (!m.t.down) this.sendOver(m);
+    // They've all gone by the time anyone who's been patched up comes along.
+    this.queue.clear();
+  }
+
+  /** Sends one of ours to a ladder, and on over the top. */
+  private sendOver(m: Man): void {
+    const n = this.sent++;
+    this.meetThem(m);
+    m.role = n % 5 < 3 ? 'grenadier' : 'rifleman';
+    m.party = n % PARTY_EVERY === 0 || n % PARTY_EVERY === 3;
+    // Grenade throwers keep one back for bombing along their trenches.
+    m.grenades = m.role === 'grenadier' ? 4 : 1;
+    m.mode = 'climb';
+    m.since = 0;
+    m.burst = 0;
+    // The nearest ladder, allowing for how many are waiting at it already.
+    const wait = (l: Ladder) => apart(l, m.t.pos) + (this.queue.get(l) ?? 0) * 4;
+    m.ladder = ladders.reduce((a, b) => (wait(b) < wait(a) ? b : a));
+    this.queue.set(m.ladder, (this.queue.get(m.ladder) ?? 0) + 1);
+    m.goal = posts(false, 0, 24).map((p) => p.duck).reduce((a, b) => (Math.abs(b.x - m.t.pos.x) + Math.random() * 14 < Math.abs(a.x - m.t.pos.x) ? b : a));
+  }
+
+  /** A medic has patched one of ours up at `at`: on his feet, and back to his place (or, in the assault, over the top again). */
+  patchedUp(m: Man, at: Spot, hp: number, phase: Phase): void {
+    m.t.setLift(0);
+    m.t.warp(at.x, at.z);
+    m.t.crouch(false);
+    m.t.revive(hp);
+    m.aim = null;
+    m.since = 0;
+    if (phase === 'assault') {
+      this.sendOver(m);
+      this.queue.clear();
+    } else m.mode = phase === 'won' ? 'fight' : 'return';
   }
 
   update(dt: number, front: Front): void {
@@ -277,6 +298,16 @@ export class Troops {
   private thinkFriend(m: Man, dt: number, front: Front): void {
     const t = m.t;
     if (m.mode === 'reserve' || front.phase === 'won') return;
+    if (m.mode === 'return') {
+      t.stepToward(m.duck.x, m.duck.z, WALK + 1, dt);
+      if (apart(t.pos, m.duck) > 0.6 && m.since < 40) return;
+      // The reserve have no place on the fire step: they just wait where they were.
+      const reserve = m.post.x === m.duck.x && m.post.z === m.duck.z;
+      this.getDown(m);
+      m.timer = 2 + Math.random() * 3;
+      if (reserve) m.mode = 'reserve';
+      return;
+    }
     if (front.phase !== 'assault') {
       this.holdTheLine(m, dt, front, front.phase === 'artillery' ? 99 : 4 + Math.random() * 3, 2.5 + Math.random() * 2);
       return;
