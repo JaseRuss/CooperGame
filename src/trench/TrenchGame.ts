@@ -58,8 +58,8 @@ const ENEMY_MEN =
   ENEMY_LINES_MEN.reduce((a, b) => a + b, 0) + OFFICER_POSTS.length + DUGOUTS.length + NESTS.length * GUN_CREW + PITS.length * PIT_MEN + RAIDERS.length * RAIDING_PARTY;
 const OUR_LINE = 18;
 /**
- * Both sides have a fixed number of men: nobody is replaced and nobody gets back up, so every man
- * of theirs who falls stays down, and the battle can always be won in the end. Ours are the line,
+ * Both sides have a fixed number of men. Every man of theirs who falls stays down, so the battle
+ * can always be won in the end; our medics bring ours in and patch them up. Ours are the line,
  * plus a reserve waiting in the support trench for the whistle (fifty in all).
  */
 const OUR_RESERVE = 32;
@@ -70,6 +70,18 @@ const GUN_MAX = 228;
 const GUN_YAW = 0.42;
 const SHELL_RADIUS = 5;
 const ENEMY_SHELL_RADIUS = 6;
+const ENEMY_SHELL_DAMAGE = 35;
+/** Seconds between their shells (least, and up to how many more): on our trench, and on whoever's crossing. */
+const SHELL_EVERY = [28, 17];
+const SHELL_EVERY_CROSSING = [13, 8];
+/** Our medics in the front line, by where along it each has his post: how fast they run out to a man, carry him in, and how long they take over him. */
+const MEDIC_POSTS = [-42, -14, 14, 42];
+const MEDIC_RUN = 5;
+const MEDIC_CARRY = 3.8;
+const LIFT_TIME = 1.2;
+const PATCH_TIME = 4;
+/** A medic who's taken this long over one leg of it is stuck on something. */
+const MEDIC_STUCK = 60;
 /** The weapons: seconds between shots and rounds to start with. */
 const RIFLE_EVERY = 0.42;
 const SNIPER_EVERY = 1.3;
@@ -93,7 +105,7 @@ const CAMERA_GAP = 0.55;
 const NEST_WARN = 40;
 /** The covering barrage on their trench when the whistle goes: this long, this many shells. */
 const BARRAGE_TIME = 11;
-const BARRAGE_SHELLS = 8;
+const BARRAGE_SHELLS = 4;
 const TITLE = 'TRENCH JUNGLE';
 
 const CONTROLS =
@@ -216,9 +228,10 @@ export class TrenchGame {
   private readonly troops = new Troops();
   private readonly byHandle = new Map<number, Man>();
   private readonly medics: Medic[] = [];
-  /** Our fallen the trench medic has already seen to. */
-  private readonly tended = new Set<Man>();
-  private trenchMedic!: Medic;
+  /** Those in the front line, who bring in our wounded (the others are at the aid post). */
+  private readonly bearers: Medic[] = [];
+  /** How many of our men they've put back on their feet. */
+  private patched = 0;
   private readonly pickups: Pickup[] = [];
   private readonly shells: Shell[] = [];
   private readonly tracers: { line: THREE.Line; age: number }[] = [];
@@ -262,7 +275,7 @@ export class TrenchGame {
   private wakeUps = 0;
   private nextGas = Infinity;
   private gasWarned = false;
-  private nextEnemyShell = 18;
+  private nextEnemyShell = 35;
   private barrageLeft = 0;
   private nextDistantShell = 3;
   private nextBarrage = 0;
@@ -399,14 +412,13 @@ export class TrenchGame {
       this.cam2 = new ShoulderCam(this.camera2, this.world, CAMERA_GAP);
     }
 
-    // Their three lines, their officers (three in the trenches, one in each dugout) and their medics.
+    // Their three lines, their officers (three in the trenches, one in each dugout).
     for (const [line, count] of ENEMY_LINES_MEN.entries()) for (const post of posts(false, line, count)) this.addMan('enemy', 'line', { mode: 'duck', post }, ENEMY_HP);
     for (const o of OFFICER_POSTS) {
       const free = posts(false, o.line, 60).filter((p) => this.troops.enemies().every((m) => Math.hypot(m.post.x - p.x, m.post.z - p.z) > 0.8));
       this.addOfficer({ mode: 'duck', post: free.reduce((a, b) => (Math.abs(b.x - o.x) < Math.abs(a.x - o.x) ? b : a)) });
     }
     for (const d of DUGOUTS) this.addOfficer({ mode: 'dugout', at: grounded({ x: d.at.x + (Math.random() - 0.5), z: d.at.z + 0.6 }), line: d.line });
-    for (const x of [-26, 28]) this.addMedic(ARMY_TAN, posts(false, 0, 40).reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a)).duck, 26);
     // Out in no man's land: a crew on each machine gun, pairs of riflemen in shell holes, and the raiders.
     NESTS.forEach((n, nest) => {
       for (let i = 0; i < GUN_CREW; i++) this.addMan('enemy', 'gunner', { mode: 'nest', at: grounded({ x: n.x + i * 1.1, z: n.z + 0.5 - i * 0.4 }), line: -1, nest }, ENEMY_HP);
@@ -442,8 +454,8 @@ export class TrenchGame {
       }
     }
     for (let i = 0; i < OUR_RESERVE; i++) this.addMan('friend', 'line', { mode: 'reserve', at: grounded(spots[Math.floor(((i + 0.5) * spots.length) / OUR_RESERVE)]) }, OUR_HP);
-    this.trenchMedic = this.addMedic(ARMY_GREEN, TRENCH_HEAD, 60);
-    for (const dx of [-2.2, 2.2]) this.addMedic(ARMY_GREEN, { x: AID_POST.x + dx, z: AID_POST.z - 3 }, 3);
+    for (const x of MEDIC_POSTS) this.bearers.push(this.addMedic(stroll(1, x, TRENCH_HEAD.z, 9), 12));
+    for (const dx of [-2.2, 2.2]) this.addMedic({ x: AID_POST.x + dx, z: AID_POST.z - 3 }, 3);
 
     // A fallen man where the way up from the support trench comes into the front line, with his gas mask and ammunition.
     this.scene.add(fallenFigure(ARMY_GREEN, TRENCH_HEAD.x + 2, TRENCH_HEAD.z + 0.2, 1.4));
@@ -562,8 +574,8 @@ export class TrenchGame {
     m.t.setPoses('officer', 'officerKneel', 'officer');
   }
 
-  private addMedic(color: number, at: Spot, span: number): Medic {
-    const m = new Medic(color, at.x, at.z, grounded(at), span);
+  private addMedic(at: Spot, span: number): Medic {
+    const m = new Medic(ARMY_GREEN, at.x, at.z, grounded(at), span);
     this.scene.add(m.root);
     this.medics.push(m);
     return m;
@@ -895,8 +907,8 @@ export class TrenchGame {
     const at = s.to;
     this.impacts.explode(at.clone().setY(at.y + 0.6), 3.4);
     this.impacts.addSmokeSource(at.clone().setY(at.y + 0.4), 1.2, 6);
-    this.sound.play('boom', { at, volume: 1, rate: 0.85 });
-    this.blastPlayers(at, 2.5, ENEMY_SHELL_RADIUS, s.ours ? 0 : 55, (d) => Math.min(0.9, 14 / Math.max(2, d)));
+    this.sound.play('boom', { at, volume: 0.75, rate: 0.85 });
+    this.blastPlayers(at, 2.5, ENEMY_SHELL_RADIUS, s.ours ? 0 : ENEMY_SHELL_DAMAGE, (d) => Math.min(0.5, 8 / Math.max(2, d)));
     if (s.ours) {
       // Their officers are sheltering deep in the dugouts while the shells come over.
       for (const m of this.troops.enemies()) {
@@ -1099,10 +1111,13 @@ export class TrenchGame {
     this.scoped = false;
     this.releaseMountedWeapon();
     this.manning = null;
-    const medics = this.medics.filter((m) => (forward ? m === this.trenchMedic : m !== this.trenchMedic && m.home.z > 90));
+    // In the front line, whichever medic can best be spared (if he's got a man with him, he puts him down for now).
+    const busy = (m: Medic) => (m.rescue ? 1000 : 0) + m.pos.distanceTo(this.player.position);
+    const medics = forward ? [this.bearers.reduce((a, b) => (busy(b) < busy(a) ? b : a))] : this.medics.filter((m) => !this.bearers.includes(m));
     for (const [i, m] of medics.entries()) {
-      m.pos.copy(grounded({ x: at.x + (i ? 1.1 : -1.1), z: at.z + (forward ? 0 : 0.8) }));
-      m.goal = null;
+      if (m.rescue?.stage === 'carry') m.layDown();
+      m.rescue = null;
+      m.place({ x: at.x + (i ? 1.1 : -1.1), z: at.z + (forward ? 0 : 0.8) });
       m.kneeling = 3;
     }
     if (forward) this.hud.showBanner('PATCHED UP IN THE FRONT LINE', 'The trench medic has you on your feet again. Over the top from a ladder (A / G)');
@@ -1221,30 +1236,78 @@ export class TrenchGame {
   }
 
   private updateMedics(dt: number): void {
-    // Ours in the trench goes to each of our men who falls there and tends him (he's out of the
-    // fight for good: nobody comes back, on either side).
-    const m = this.trenchMedic;
-    if (m.kneeling <= 0) {
-      const hurt = this.troops.friends().find((f) => f.t.down && zoneOf(f.t.pos.x, f.t.pos.z) === 1 && f.t.stateTime > 2 && !this.tended.has(f));
-      if (hurt) {
-        m.goal = grounded(hurt.t.lift > 0 ? hurt.duck : hurt.t.pos);
-        if (m.update(dt, 4)) {
-          m.kneeling = 4;
-          this.tended.add(hurt);
-        }
-      } else if (!m.goal || m.update(dt, 2)) m.goal = grounded(stroll(1, m.home.x, m.home.z, m.span));
-    } else m.update(dt);
+    for (const m of this.bearers) {
+      if (!m.rescue && m.kneeling <= 0) this.findWounded(m);
+      if (m.rescue) this.updateRescue(m, dt);
+      else if (m.kneeling > 0) m.update(dt);
+      else if (!m.goal || m.update(dt, 2)) m.goal = grounded(stroll(1, m.home.x, m.home.z, m.span));
+    }
     for (const o of this.medics) {
-      if (o === m) continue;
+      if (this.bearers.includes(o)) continue;
       if (o.kneeling > 0) {
         o.update(dt);
         continue;
       }
       if (!o.goal || o.update(dt, 1.6)) {
-        o.goal = grounded(o.home.z < 0 ? stroll(3, o.home.x, o.home.z, o.span) : { x: o.home.x + (Math.random() - 0.5) * 2 * o.span, z: o.home.z + (Math.random() - 0.5) * 3 });
+        o.goal = grounded({ x: o.home.x + (Math.random() - 0.5) * 2 * o.span, z: o.home.z + (Math.random() - 0.5) * 3 });
         if (Math.random() < 0.3) o.kneeling = 2 + Math.random() * 3;
       }
     }
+  }
+
+  /** Sends a medic to the nearest of our wounded nobody else has gone to. */
+  private findWounded(m: Medic): void {
+    let best: Man | null = null;
+    let bestD = Infinity;
+    for (const f of this.troops.men) {
+      if (f.t.side !== 'friend' || !f.t.down || f.t.stateTime < 1.5 || this.bearers.some((o) => o.rescue?.man === f)) continue;
+      const d = Math.hypot(f.t.pos.x - m.pos.x, f.t.pos.z - m.pos.z);
+      if (d < bestD) [best, bestD] = [f, d];
+    }
+    if (best) m.rescue = { man: best, stage: 'fetch', since: 0 };
+  }
+
+  /** Out to a wounded man (over the top, if that's where he is), back to the medic's post with him, and patch him up. */
+  private updateRescue(m: Medic, dt: number): void {
+    const r = m.rescue;
+    if (!r) return;
+    const { man } = r;
+    r.since += dt;
+    const next = (stage: 'carry' | 'treat') => {
+      r.stage = stage;
+      r.since = 0;
+    };
+    if (r.stage === 'treat') {
+      m.update(dt);
+      if (r.since < PATCH_TIME) return;
+      m.rescue = null;
+      this.troops.patchedUp(man, m.pos, OUR_HP, this.phase);
+      this.patched++;
+      if (man.t.name) this.announceCallout(`${man.t.name.toUpperCase()} IS PATCHED UP AND BACK IN THE FIGHT`, '#9be27a');
+      return;
+    }
+    // (A man who fell on the fire step is reached from the floor of the trench.)
+    const to = r.stage === 'carry' ? m.home : grounded(man.t.lift > 0 ? man.duck : man.t.pos);
+    let there = m.kneeling > 0 ? false : m.travel(to, dt, r.stage === 'carry' ? MEDIC_CARRY : MEDIC_RUN);
+    if (m.kneeling > 0) {
+      // Getting him up onto his shoulders.
+      m.update(dt);
+      if (m.kneeling <= 0) next('carry');
+      return;
+    }
+    if (!there && r.since > MEDIC_STUCK) {
+      m.place(to);
+      there = true;
+    }
+    if (r.stage === 'fetch') {
+      if (there) m.kneeling = LIFT_TIME;
+      return;
+    }
+    m.shoulder();
+    if (!there) return;
+    m.layDown();
+    m.kneeling = PATCH_TIME;
+    next('treat');
   }
 
   private updateGas(dt: number): void {
@@ -1296,13 +1359,13 @@ export class TrenchGame {
     if (this.phase === 'won') return;
     this.nextDistantShell -= dt;
     if (this.nextDistantShell > 0) return;
-    this.nextDistantShell = 1.5 + Math.random() * 3.5;
+    this.nextDistantShell = 5 + Math.random() * 7;
     const side = Math.random() < 0.5 ? -1 : 1;
     const x = side * (SIDE_WALL + 12 + Math.random() * (SCENERY_HALF - SIDE_WALL - 20));
     const at = grounded({ x, z: (Math.random() * 2 - 1) * (FRONT + 6) }, 0.6);
     this.impacts.explode(at, 2.6 + Math.random() * 1.6);
     if (Math.random() < 0.4) this.impacts.addSmokeSource(at.clone(), 1.2, 8);
-    this.sound.play('boom', { at, volume: 0.7, rate: 0.7 + Math.random() * 0.3, minGap: 0.3 });
+    this.sound.play('boom', { at, volume: 0.4, rate: 0.7 + Math.random() * 0.3, minGap: 0.3 });
   }
 
   /** Our guns covering the assault: shells all along their trench while our men cross. */
@@ -1323,7 +1386,8 @@ export class TrenchGame {
     // At one or other of the players: our trench, or (more often) the men crossing no man's land.
     const p = this.everyone[Math.floor(Math.random() * this.everyone.length)].position;
     const crossing = this.phase === 'assault' && zoneOf(p.x, p.z) === 2;
-    this.nextEnemyShell = crossing ? 5 + Math.random() * 4 : 13 + Math.random() * 9;
+    const [least, more] = crossing ? SHELL_EVERY_CROSSING : SHELL_EVERY;
+    this.nextEnemyShell = least + Math.random() * more;
     const x = THREE.MathUtils.clamp(p.x + (Math.random() - 0.5) * 26, -X_HALF + 2, X_HALF - 2);
     const z = crossing ? THREE.MathUtils.clamp(p.z + (Math.random() - 0.5) * 24 - 3, -FRONT + 12, FRONT - 6) : FRONT - 1 + Math.random() * 6;
     this.fireShell(ENEMY_GUN.clone().setY(30), grounded({ x, z }), false, 3.2);
@@ -1611,6 +1675,7 @@ export class TrenchGame {
       `Ours left ${friends} / ${OUR_LINE + OUR_RESERVE} · Theirs left ${foes} / ${ENEMY_MEN}`,
       'No healing here: hit too often and the medics carry you back',
     ];
+    if (this.patched) status.push(`Our medics have put ${this.patched} of our men back on their feet`);
     if (this.wakeUps) status.push(`Patched up by the medics ${this.wakeUps} time${this.wakeUps === 1 ? '' : 's'}`);
     return {
       title: TITLE,

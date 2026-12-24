@@ -266,6 +266,13 @@ export class Trooper {
     this.tip = 0;
   }
 
+  /** Lays him out (he's down) with his feet at `feet`, his head the way `yaw` faces: over a medic's shoulders, or on the ground. */
+  layAt(feet: { x: number; y: number; z: number }, yaw: number): void {
+    this.lift = 0;
+    this.pos.set(feet.x, feet.y, feet.z);
+    this.yaw = yaw;
+  }
+
   /** Per-frame upkeep: jam wobble, the fall, sinking away, drawing him. */
   update(dt: number): void {
     this.stateTime += dt;
