@@ -114,13 +114,17 @@ const KINDS: Record<Bark, (u: number, v: number) => { h: number; c: Rgb }> = {
     return { h: 0.5 + node * 0.5, c: mix(mix([96, 128, 48], [142, 158, 76], streak * 0.6 + noise(u, v, 5, 7, 3) * 0.4), [188, 182, 132], node * 0.8) };
   },
   jungle: (u, v) => {
+    // Smooth and pale, as rainforest trees are: long shallow furrows, rows of pores, and blotches of lichen and moss.
+    const wu = (noise(u, v, 5, 6, 3) - 0.5) * 0.09 + (noise(u, v, 16, 20, 5) - 0.5) * 0.03;
     const broad = noise(u, v, 5, 8, 1);
-    const fine = noise(u, v, 36, 60, 2);
-    const line = Math.abs(noise(u, v, 14, 9, 4) * 2 - 1);
-    const h = broad * 0.35 + fine * 0.25 + step(0, 0.2, line) * 0.4;
-    const lichen = step(0.6, 0.7, noise(u, v, 9, 14, 7) * 0.7 + fine * 0.3);
+    const fine = noise(u, v, 36, 60, 2) * 0.5 + noise(u, v, 110, 120, 10) * 0.5;
+    const fibre = noise(u + wu, v, 64, 10, 11);
+    const furrow = step(0.3, 0.44, noise(u + wu, v, 20, 4, 4) * 0.8 + noise(u + wu, v, 52, 12, 12) * 0.2);
+    const pore = step(0.74, 0.86, noise(u, v, 30, 110, 8)) * step(0.45, 0.6, noise(u, v, 6, 26, 13));
+    const h = broad * 0.2 + fine * 0.22 + fibre * 0.16 + furrow * 0.36 + pore * 0.12;
+    const lichen = step(0.56, 0.74, noise(u, v, 9, 14, 7) * 0.6 + noise(u, v, 34, 40, 14) * 0.25 + fine * 0.15);
     const moss = step(0.42, 0.72, noise(u, v, 4, 6, 6));
-    return { h, c: mix(mix(mix([58, 48, 38], [122, 108, 90], h), [70, 88, 42], moss * 0.6), [160, 164, 146], lichen * 0.55) };
+    return { h, c: mix(mix(mix(mix([60, 50, 40], [126, 113, 95], h), [150, 138, 118], pore * 0.5), [70, 88, 42], moss * 0.55), [156, 160, 140], lichen * 0.5) };
   },
 };
 

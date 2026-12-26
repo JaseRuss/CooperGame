@@ -106,11 +106,16 @@ function leafy(g: Grower, o: Leafy, detail: Detail): void {
     const foot = Math.max(0.02, g.r(-0.12, 0.5)) * spot.y;
     const pull = v3(-spot.x, 0, -spot.z).multiplyScalar(g.r(-0.15, 0.4));
     const hang = (t: number) => spot.clone().addScaledVector(pull, Math.sin(t * Math.PI * 0.5)).setY(spot.y + (foot - spot.y) * t);
-    g.stem([0, 0.35, 0.7, 1].map((t) => hang(t).add(v3(g.r(-0.12, 0.12), 0, g.r(-0.12, 0.12)))), () => (near ? 0.03 : 0.042), 'jungle', { sides: 3, repeat: 1.2, shade: () => 0.6 });
+    g.stem([0, 0.35, 0.7, 1].map((t) => hang(t).add(v3(g.r(-0.12, 0.12), 0, g.r(-0.12, 0.12)))), (t) => (near ? 0.028 : 0.042) * (1 - 0.8 * Math.max(0, t - 0.55) / 0.45), 'jungle', { sides: near ? 5 : 3, repeat: 1.2, shade: () => 0.6 });
     for (let k = 0; k < (near ? 5 : 2); k++) {
       const long = o.card * g.r(0.22, 0.42) * (near ? 1 : 1.4);
       const a = g.r(0, 6.3);
-      g.card(hang(g.r(0.1, 0.95)), v3(Math.cos(a), g.r(-1.2, 0.2), Math.sin(a)), v3(g.r(-1, 1), 0.4, g.r(-1, 1)), long, long, o.spray, { shade: g.r(0.5, 0.85), tint: creeper, around: crownCentre, own: 0.4, flutter: 1.4 });
+      const from = hang(g.r(0.1, 0.95));
+      const way = v3(Math.cos(a), g.r(-1.2, 0.2), Math.sin(a)).normalize();
+      const face = v3(g.r(-1, 1), 0.4, g.r(-1, 1));
+      const shade = g.r(0.5, 0.85);
+      // (Two, crossed: with nothing behind it, a single one's a row of dashes from the side.)
+      for (const facing of near ? [face, face.clone().cross(way)] : [face]) g.card(from, way, facing, long, long, o.spray, { shade, tint: creeper, around: crownCentre, own: 0.4, flutter: 1.4 });
     }
   }
   for (const [i, spot] of spots.entries()) {

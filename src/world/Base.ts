@@ -775,7 +775,12 @@ export class HomeBase {
       const z = -HALF_L + i * 4;
       // (The posts themselves are built with the side walls below, so they fade with them.)
       for (const s of [-1, 1]) this.solid(...this.bayToBase(yaw, s * HALF_W, EAVE / 2, z), 0.3, EAVE / 2, 0.3, yaw);
-      for (let k = 0; k < 10; k++) b.beam(archPoint(k / 10, z), archPoint((k + 1) / 10, z), 0.35, green);
+      // (Each runs a little past the joint, or there'd be a notch on the outside of every bend.)
+      for (let k = 0; k < 10; k++) {
+        const [from, to] = [archPoint(k / 10, z), archPoint((k + 1) / 10, z)];
+        const past = to.clone().sub(from).setLength(0.035);
+        b.beam(from.sub(past), to.add(past), 0.35, green);
+      }
     }
     // Roof purlins running the length of the bay.
     for (const t of [0.12, 0.3, 0.5, 0.7, 0.88]) {
