@@ -1652,7 +1652,7 @@ export class Buildings {
     // The flag on a pole behind the bags.
     const px = P(-1.5, -2.5), fgy = G(-1.5, -2.5);
     p.add(new THREE.CylinderGeometry(0.06, 0.06, 4.5, 8), timber(0x6b4a2e), px.x, fgy + 2.25, px.z);
-    p.buildInto(this.group);
+    for (const m of p.buildInto(this.group)) frost(m);
     // Its own copy of the army's plastic: it turns green when the roadblock is taken, and the shared
     // one is the soldiers' own colour (recolouring that turned every soldier of that army green).
     const flag = flyingFlag(1.4, 0.9, { color });

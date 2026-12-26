@@ -711,9 +711,11 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
     float ragged = (broad.x - 0.5) * 0.3 + (fine.x - 0.5) * 0.16 * toyNear;
     #ifdef TOY_SNOW_LEAFY
       // On a tree it lies along the tops of the boughs, has slid off some of them, and what's under shows through.
-      vec2 across = vec2(toyAt.x + toyAt.z * 0.31, toyAt.y * 1.6 + toyAt.z * 0.47);
-      float boughs = toyNoise(across * 1.15).x * 0.55 + toyNoise(across * 2.9 + 7.0).x * 0.45;
-      float twigs = toyNoise(across * 9.0 + 3.0).x;
+      // (Seen from two sides at once, or it'd smear into streaks on whatever lies along one of them.)
+      vec2 east = vec2(toyAt.x, toyAt.y * 1.25);
+      vec2 south = vec2(toyAt.z + 17.0, toyAt.y * 1.25);
+      float boughs = 0.5 + ((toyNoise(east * 1.15).x + toyNoise(south * 1.15).x) * 0.55 + (toyNoise(east * 2.9 + 7.0).x + toyNoise(south * 2.9 + 7.0).x) * 0.45 - 1.0) * 0.72;
+      float twigs = toyNoise(east * 9.0 + south.x * 5.0).x;
       float leafLight = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
       toySnowCover = min(1.0, TOY_SNOW * 1.6) * smoothstep(TOY_SNOW_FROM, TOY_SNOW_FROM + 0.3, toyUp.y + (boughs - 0.5) * 1.7 + (twigs - 0.5) * 0.7 * toyNear - 0.12 - (0.9 - TOY_SNOW) * 0.75);
       toySnowCover *= smoothstep(0.0, 0.05, leafLight + toySnowCover * 0.02); // (not down in the dark between the leaves)

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { TownData, Pt } from './TownData';
+import { CHRISTMAS } from '../core/season';
 import { pavedMaterial, roadMaterial } from '../look/ground';
+import { snowy } from '../look/shader';
 import { underfoot } from '../world/footing';
 
 const FOOT = new Set(['footway', 'path', 'cycleway', 'steps', 'pedestrian', 'track']);
@@ -163,7 +165,9 @@ class Strips {
 }
 
 function surface(map: THREE.Texture, offset: number): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({ map, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: offset * 2 });
+  const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: offset * 2 });
+  // (Trodden through to the slabs where people have been.)
+  return CHRISTMAS ? snowy(mat, 0.94, 0.89) : mat;
 }
 
 /**
