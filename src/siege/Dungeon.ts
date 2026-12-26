@@ -513,6 +513,7 @@ export class Dungeon {
   private buildWelshHold(): void {
     const p = new PartBuilder();
     const rubble = masonry(0x9a9482, 0.34, 0);
+    const dressed = masonry(0x8a8576, 0, 0);
     const thatched = thatch(0xcfa85a);
     const dark = plastic(GLOOM);
     const house = (x: number, z: number, yaw: number) => {
@@ -529,8 +530,29 @@ export class Dungeon {
       const cap: [number, number][] = [[1.0, 6.9], [1.42, 6.78], [1.46, 6.92], [1.0, 7.36], [0.5, 7.82], [0.001, 7.95]];
       g.add(new THREE.LatheGeometry(cap.map(([r, y]) => new THREE.Vector2(r, y)), 24), thatch(0xb08a48), 0, 0, 0);
       g.add(new THREE.CylinderGeometry(0.05, 0.05, 1.2, 6), timber(WOOD_DARK), 0, 7.8, 0);
-      g.add(new THREE.BoxGeometry(1.5, 2.2, 0.3), timber(WOOD_DARK), 0, 1.1, 4.5);
-      g.add(new THREE.BoxGeometry(0.9, 0.9, 0.2), dark, 2.4, 1.7, 3.6, 0, 0.6);
+      // The door: boards between two stones, with a third across the top, and strap hinges.
+      const oak = timber(WOOD_DARK);
+      const iron = ironwork(0x2c2c30);
+      g.add(new THREE.BoxGeometry(1.5, 2.2, 0.3), oak, 0, 1.1, 4.45);
+      for (const s of [-1, 1]) g.add(new THREE.BoxGeometry(0.34, 2.26, 0.62), dressed, s * 0.92, 1.13, 4.36);
+      g.add(new THREE.BoxGeometry(2.5, 0.36, 0.66), dressed, 0, 2.4, 4.3);
+      g.add(new THREE.BoxGeometry(1.7, 0.12, 0.5), dressed, 0, 0.06, 4.75);
+      for (const y of [0.45, 1.75]) g.add(new THREE.BoxGeometry(1.05, 0.08, 0.03), iron, -0.2, y, 4.61);
+      g.add(new THREE.TorusGeometry(0.08, 0.018, 6, 14), iron, 0.52, 1.1, 4.63);
+      // Windows with their shutters open.
+      for (const a of [-0.62, 0.62, -2.3, 2.3]) {
+        const round = new THREE.Matrix4().makeRotationY(a);
+        const put = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, ry = 0) =>
+          g.addMatrix(geo, mat, round.clone().multiply(new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z)));
+        put(new THREE.BoxGeometry(0.8, 0.8, 0.1), dark, 0, 1.7, 4.42);
+        for (const s of [-1, 1]) {
+          put(new THREE.BoxGeometry(0.12, 1, 0.3), oak, s * 0.45, 1.7, 4.42);
+          put(new THREE.BoxGeometry(1.02, 0.12, 0.3), oak, 0, 1.7 + s * 0.45, 4.42);
+          put(new THREE.BoxGeometry(0.46, 0.84, 0.05), oak, s * 0.72, 1.7, 4.62, s * 0.42);
+          put(new THREE.BoxGeometry(0.4, 0.05, 0.03), iron, s * 0.72 + s * 0.02, 1.95, 4.66, s * 0.42);
+        }
+        put(new THREE.BoxGeometry(0.06, 0.8, 0.06), oak, 0, 1.7, 4.5);
+      }
       const grp = new THREE.Group();
       g.buildInto(grp);
       grp.position.set(x, 0, z);

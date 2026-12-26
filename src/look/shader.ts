@@ -576,6 +576,8 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
         float soft = clamp(fwidth(on.y) / 0.62 * 2.0, 0.09, 0.5);
         float lapped = mix(1.0, smoothstep(0.0, soft, lap) * mix(1.0, 0.92, smoothstep(1.0 - soft, 1.0, lap)), 0.75 * 0.09 / soft);
         float coat = floor(layer) * 9.0;
+        // (The thick edge at the eaves is one coat, cut off square.)
+        if (side.y < 0.5) lapped = 1.0, coat = 0.0;
         float straw = 0.5 + (toyNoise(vec2(across * 46.0, on.y * 1.7 + coat)).x - 0.5) * 0.8 * seenAt.y + (toyNoise(vec2(across * 118.0, on.y * 3.6 + coat)).x - 0.5) * 0.7 * seenAt.z;
         float bundle = 0.5 + (toyNoise(vec2(across * 13.0, on.y * 0.8 + coat)).x - 0.5) * 0.9 * seenAt.x + (toyNoise(vec2(across * 4.0, on.y * 0.4)).x - 0.5) * 0.7;
       #else
