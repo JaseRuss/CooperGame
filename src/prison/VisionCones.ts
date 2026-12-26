@@ -3,6 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import type { Guard, Guards } from './Guards';
 import { SNEAK_REACH } from './Guards';
 import { WALLS_ONLY } from './groups';
+import { glare } from '../look/film';
 
 /** How many slices each cone is cut into (each is a ray, so the cone stops at walls and crates). */
 const SLICES = 16;
@@ -81,7 +82,10 @@ export class VisionCones {
     this.index = new THREE.BufferAttribute(new Uint16Array(this.geometryIndex), 1);
     // White with alpha: fading from the guard's feet out to nothing at the far edge.
     for (let v = 0; v < VERTS; v++) {
-      const alpha = v === 0 ? 0.7 : v <= SLICES + 1 ? 0.46 : 0;
+      // (And to nothing at either side, so it has no hard edge.)
+      const slice = (v - 1) % (SLICES + 1);
+      const side = v === 0 ? 1 : Math.min(1, Math.min(slice, SLICES - slice) / 3);
+      const alpha = (v === 0 ? 0.7 : v <= SLICES + 1 ? 0.46 : 0) * side;
       this.alphas.set([1, 1, 1, alpha], v * 4);
     }
     this.colors = new THREE.BufferAttribute(this.alphas, 4);
@@ -136,7 +140,8 @@ export class VisionCones {
       cone.marker.visible = alerted;
       if (!live) continue;
       const tint = g.alert === 'alarmed' ? COLORS.alarmed : g.alert === 'searching' ? COLORS.searching : COLORS.calm.clone().lerp(COLORS.suspicious, Math.min(1, g.suspicion * 1.6));
-      cone.material.color.copy(tint);
+      // (Faint: it's a hint laid over the ground, not a floodlight.)
+      cone.material.color.copy(tint).multiplyScalar(glare.value * (g.alert === 'calm' ? 0.13 : 0.24));
       if (alerted) {
         const hot = g.alert === 'alarmed';
         cone.markerMaterial.map = hot ? this.alarmTexture : this.questionTexture;

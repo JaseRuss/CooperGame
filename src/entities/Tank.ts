@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { heightAt, waterDepthAt } from '../world/Terrain';
+import { heightAt, surfaceHeightAt, waterDepthAt } from '../world/Terrain';
+import { footingAt } from '../world/footing';
+import { viewDistance } from '../look/viewers';
 import { inMoat } from '../world/MoatShape';
 import { isOnRoad } from '../world/RoadNetwork';
 import { clamp } from '../utils/math';
@@ -15,6 +17,17 @@ import { antlers, bulbs, garland, hang, lightString, presents, put, redNose, san
 
 export const HULL_HALF_EXTENTS = { x: 1.15, y: 0.5, z: 1.9 };
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
+const DOWN = { x: 0, y: -1, z: 0 };
+/** The gap the character controller keeps between the hull and whatever it touches. */
+const SKIN = 0.04;
+/** Half the distance between the tracks, and half the length of them that's on the ground. */
+const TRACK = { x: 0.92, z: 1.35 };
+/** Where the ground's felt for: under the middle, and front left, front right, back left and back right. */
+const CORNERS = [[0, 0], [-TRACK.x, -TRACK.z], [TRACK.x, -TRACK.z], [-TRACK.x, TRACK.z], [TRACK.x, TRACK.z]];
+const aimed = new THREE.Vector3();
+const back = new THREE.Quaternion();
+const tip = new THREE.Euler();
+const tipped = new THREE.Quaternion();
 
 export type Faction = 'player' | 'enemy';
 export type ArmorZone = 'front' | 'side' | 'rear';
@@ -105,6 +118,10 @@ export class Tank {
 
   protected barrelYaw = 0;
   protected barrelPitch = 0.04;
+  /** How the hull leans with the ground, and how far it's drawn above the level body that does the colliding (see `settle`). */
+  private readonly lean = new THREE.Quaternion();
+  protected lift = 0;
+  private readonly rode = new THREE.Vector3(0, -1e6, 0);
   protected barrelPitchMin = BARREL_PITCH_MIN;
   protected barrelPitchMax = BARREL_PITCH_MAX;
   /**
@@ -153,7 +170,7 @@ export class Tank {
     );
     this.collider = world.createCollider(colliderDesc, this.body);
 
-    this.controller = world.createCharacterController(0.04);
+    this.controller = world.createCharacterController(SKIN);
     this.controller.enableAutostep(0.35, 0.15, true);
     this.controller.enableSnapToGround(1.0);
     this.controller.setMaxSlopeClimbAngle((65 * Math.PI) / 180);
@@ -508,10 +525,13 @@ export class Tank {
     return p;
   }
 
+  /** Points the gun. It's aimed as if the hull were level, so where that leans (see `settle`) the turret and gun make up for it. */
   private applyAim(): void {
-    this.turretPivot.rotation.y = this.barrelYaw;
+    const up = Math.cos(this.barrelPitch);
+    aimed.set(-Math.sin(this.turretWorldYaw) * up, Math.sin(this.barrelPitch), -Math.cos(this.turretWorldYaw) * up).applyQuaternion(back.copy(this.root.quaternion).invert());
+    this.turretPivot.rotation.y = Math.atan2(-aimed.x, -aimed.z);
     // +X rotation tips the -Z barrel upward, so positive pitch = barrel up.
-    this.barrelPivot.rotation.x = this.barrelPitch;
+    this.barrelPivot.rotation.x = Math.asin(clamp(aimed.y, -1, 1));
   }
 
   get position(): THREE.Vector3 {
@@ -519,7 +539,7 @@ export class Tank {
   }
 
   get forward(): THREE.Vector3 {
-    return new THREE.Vector3(0, 0, -1).applyQuaternion(this.root.quaternion);
+    return new THREE.Vector3(-Math.sin(this.hullYaw), 0, -Math.cos(this.hullYaw));
   }
 
   get muzzleWorldPosition(): THREE.Vector3 {
@@ -552,8 +572,64 @@ export class Tank {
   /** Set heading for airborne tank variants that don't use ground driving. */
   protected setHullHeading(yaw: number): void {
     this.hullYaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
-    this.root.quaternion.setFromAxisAngle(Y_AXIS, this.hullYaw);
+    this.level();
     this.body.setNextKinematicRotation(this.root.quaternion);
+  }
+
+  /** Stands it dead level on its heading, as it is in the air or on somebody's back. */
+  private level(): void {
+    this.lean.identity();
+    this.lift = 0;
+    this.root.quaternion.setFromAxisAngle(Y_AXIS, this.hullYaw);
+  }
+
+  /** How far below its middle its tracks or wheels reach. */
+  protected get tread(): number {
+    return 0.56;
+  }
+
+  /** Whether it sits flat on the ground however that slopes (a motorbike has its own ideas). */
+  protected get settles(): boolean {
+    return true;
+  }
+
+  /**
+   * Sits the hull on the ground under its four corners. The body that collides with things stays
+   * level, propped on the highest of them, so without this one end hangs in the air on a slope. It's
+   * only for show, and nobody looks closely at the ones a long way off.
+   */
+  private settle(at: THREE.Vector3, dt: number): void {
+    const bottom = at.y - HULL_HALF_EXTENTS.y;
+    const sin = Math.sin(this.hullYaw);
+    const cos = Math.cos(this.hullYaw);
+    if (viewDistance(at) > 260) return this.level();
+    const spots = CORNERS.map(([x, z]) => [at.x + x * cos + z * sin, at.z - x * sin + z * cos]);
+    let under = spots.map(([x, z]) => footingAt(x, z));
+    if (bottom - Math.max(...under) > 0.22) {
+      // On something other than the ground: a ramp, a bridge or a lorry.
+      under = spots.map(([x, z], i) => {
+        const hit = this.world.castRay(new RAPIER.Ray({ x, y: at.y + 0.3, z }, DOWN), 1.7, true, RAPIER.QueryFilterFlags.ONLY_FIXED, undefined, this.collider);
+        return Math.max(under[i], hit ? at.y + 0.3 - hit.timeOfImpact : bottom - 0.9);
+      });
+      if (Math.max(...under) < bottom - 0.6) under = under.map(() => bottom);
+    }
+    const [middle, fl, fr, bl, br] = under;
+    const up = (fl + fr - bl - br) / 2 / (TRACK.z * 2); // how steeply it climbs ahead, and to the right
+    const over = (fr + br - fl - bl) / 2 / (TRACK.x * 2);
+    const k = 1 - Math.exp(-14 * dt);
+    if (this.settles) tipped.setFromEuler(tip.set(Math.atan(up), 0, Math.atan(over)));
+    else tipped.identity();
+    this.lean.slerp(tipped, k);
+    this.root.quaternion.multiply(this.lean);
+    // Over a crest or a dip it can't touch everywhere: it rests on what sticks up. It rides along the
+    // slope it's on and takes up what's left gently, as the body underneath gets about in small jerks.
+    const rest = Math.max(middle, (fl + fr + bl + br) / 4) + this.tread;
+    const [dx, dz] = [at.x - this.rode.x, at.z - this.rode.z];
+    const ride = this.rode.y + (-dx * sin - dz * cos) * up + (dx * cos - dz * sin) * over;
+    const y = Math.abs(rest - ride) > 0.9 ? rest : ride + (rest - ride) * k;
+    this.rode.set(at.x, y, at.z);
+    this.lift = y - at.y;
+    this.root.position.y = y;
   }
 
   get aimPitch(): number {
@@ -607,7 +683,7 @@ export class Tank {
   /** Point the turret at a world-space target, at an angular rate limited by radPerSec. */
   protected aimToward(targetWorld: THREE.Vector3, radPerSec: number, dt: number): void {
     const toTarget = new THREE.Vector3().subVectors(targetWorld, this.muzzleWorldPosition);
-    const localDir = toTarget.clone().applyQuaternion(this.root.quaternion.clone().invert());
+    const localDir = toTarget.clone().applyAxisAngle(Y_AXIS, -this.hullYaw);
     const desiredYaw = Math.atan2(-localDir.x, -localDir.z);
     const flatDist = Math.sqrt(localDir.x * localDir.x + localDir.z * localDir.z);
     const desiredPitch = clamp(Math.atan2(localDir.y, flatDist), this.barrelPitchMin, this.barrelPitchMax);
@@ -668,20 +744,22 @@ export class Tank {
     newPos.x = clamp(newPos.x, -EDGE_LIMIT, EDGE_LIMIT);
     newPos.z = clamp(newPos.z, -EDGE_LIMIT, EDGE_LIMIT);
 
-    // A kinematic body under the one-sided heightfield can never climb back out, so recover it.
-    const floorY = heightAt(newPos.x, newPos.z) + HULL_HALF_EXTENTS.y;
-    if (newPos.y < floorY - 1.5) newPos.y = floorY + 0.2;
+    // The ground is one-sided, so a body that's got into it can never climb back out (and they all
+    // did, on the first frame, when there's no telling yet what's solid). Lift it onto the surface.
+    newPos.y = Math.max(newPos.y, surfaceHeightAt(newPos.x, newPos.z) + HULL_HALF_EXTENTS.y + SKIN);
 
     this.body.setNextKinematicTranslation(newPos);
 
     this.body.setNextKinematicRotation(this.root.quaternion);
     this.root.position.copy(newPos);
+    this.settle(newPos, dt);
+    this.applyAim();
   }
 
   teleport(x: number, z: number, facingRadians = this.hullYaw): void {
     const y = heightAt(x, z) + HULL_HALF_EXTENTS.y + 0.2;
     this.hullYaw = facingRadians;
-    this.root.quaternion.setFromAxisAngle(Y_AXIS, facingRadians);
+    this.level();
     this.body.setTranslation({ x, y, z }, true);
     this.body.setRotation(this.root.quaternion, true);
     this.root.position.set(x, y, z);

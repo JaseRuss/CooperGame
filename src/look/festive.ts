@@ -1,7 +1,10 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { PartBuilder } from '../utils/modelKit';
 import { plastic } from '../utils/plastic';
 import { mulberry32 } from '../utils/rng';
+import { plantDepthMaterial, plantMaterial } from './flora/plantMaterial';
+import { FIR_WIDE, festiveFir } from './flora/species';
 import { paint, twinkle, type PaintColor } from './shader';
 
 /**
@@ -14,10 +17,31 @@ export type Parts = THREE.BufferGeometry[];
 const UP = new THREE.Vector3(0, 1, 0);
 export const v3 = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
 
+/** Stands in a list of parts for a fir tree, until `festiveMesh` grows it: all it says is where, and how big. */
+function firTree(h: number, turn: number): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(new Float32Array(3 * size), size));
+  g.userData.fir = new THREE.Matrix4().makeRotationY(turn).scale(v3(h, h, h));
+  return g;
+}
+
+/** The firs themselves: every needle spray, in one draw call. */
+function firs(places: THREE.Matrix4[]): THREE.InstancedMesh {
+  const uniforms = { fade: { value: new THREE.Vector4(-2, -1, 1e6, 2e6) }, stand: { value: new THREE.Vector2(1, 0.004) } };
+  const trees = new THREE.InstancedMesh(festiveFir(), plantMaterial(uniforms, 0.42), places.length);
+  places.forEach((at, i) => trees.setMatrixAt(i, at));
+  trees.customDepthMaterial = plantDepthMaterial(uniforms);
+  trees.castShadow = trees.receiveShadow = true;
+  return trees;
+}
+
 /** Moves parts into place (they're changed, not copied). */
 export function put(parts: Parts, x: number, y: number, z: number, ry = 0, scale = 1, rx = 0, rz = 0): Parts {
   const m = new THREE.Matrix4().compose(v3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), v3(scale, scale, scale));
-  for (const g of parts) g.applyMatrix4(m);
+  for (const g of parts) {
+    g.applyMatrix4(m);
+    (g.userData.fir as THREE.Matrix4 | undefined)?.premultiply(m);
+  }
   return parts;
 }
 
@@ -34,6 +58,7 @@ export const festivePlastic = (): THREE.MeshPhysicalMaterial => plastic(0xf7f7f2
 
 /** Decorations as a mesh of their own. */
 export function festiveMesh(parts: Parts, castShadow = true): THREE.Mesh {
+  const growing = parts.flatMap((g) => (g.userData.fir ? [g.userData.fir as THREE.Matrix4] : []));
   // Not every shape has an index, so none of them keep one.
   const flat = parts.map((g) => (g.index ? g.toNonIndexed() : g));
   let n = 0;
@@ -53,6 +78,7 @@ export function festiveMesh(parts: Parts, castShadow = true): THREE.Mesh {
   const mesh = new THREE.Mesh(geo, festivePlastic());
   mesh.castShadow = castShadow;
   mesh.receiveShadow = true;
+  if (growing.length) mesh.add(firs(growing));
   return mesh;
 }
 
@@ -132,9 +158,25 @@ export function bauble(r: number, at: THREE.Vector3, color: PaintColor, glow = 0
   return paint(g, color, glow).translate(at.x, at.y, at.z);
 }
 
+/** A round glass bauble with its cap on, hanging from `at`, for where you can get close to it. */
+export function glassBall(r: number, at: THREE.Vector3, color: PaintColor): THREE.BufferGeometry {
+  const globe = new THREE.IcosahedronGeometry(r, 2);
+  (globe.attributes.normal as THREE.BufferAttribute).copy(globe.attributes.position as THREE.BufferAttribute);
+  globe.normalizeNormals();
+  const cap = new THREE.CylinderGeometry(r * 0.24, r * 0.28, r * 0.3, 7).toNonIndexed().translate(0, r * 1.06, 0);
+  const out = mergeGeometries([paint(globe, color, 0.04), paint(cap, 'gold', 0.04)]) as THREE.BufferGeometry;
+  return out.translate(at.x, at.y - r * 1.2, at.z);
+}
+
 /** A bulb on every point, in turn through the colours, twinkling. */
 export function bulbs(points: THREE.Vector3[], r: number, colors: PaintColor[] = LIGHTS): Parts {
-  return points.map((p, i) => paint(new THREE.OctahedronGeometry(r, 0), colors[i % colors.length], twinkle(i * 0.38)).translate(p.x, p.y, p.z));
+  return points.map((p, i) => {
+    // Eight triangles each, shaded as if it were round, and a bit taller than it's wide.
+    const g = new THREE.OctahedronGeometry(r, 0);
+    (g.attributes.normal as THREE.BufferAttribute).copy(g.attributes.position as THREE.BufferAttribute);
+    g.normalizeNormals();
+    return paint(g.scale(0.82, 1.15, 0.82), colors[i % colors.length], twinkle(i * 0.38)).translate(p.x, p.y, p.z);
+  });
 }
 
 /** Points along a string hung between two posts, sagging by `sag`, about `gap` apart. */
@@ -302,75 +344,42 @@ export function star(r: number, glow = 0.9): Parts {
 }
 
 /**
- * A Christmas tree `h` tall standing on the origin: ragged tiers of branches with snow along
- * their tips, a spiral of fairy lights, baubles, a star on top, and presents round the foot.
+ * A Christmas tree `h` tall standing on the origin: a real fir (see `festiveMesh`), with tinsel,
+ * fairy lights, baubles, a star on top, and presents round the foot.
  */
 export function christmasTree(h: number, seed = 1, withPresents = true): Parts {
   const rng = mulberry32(seed * 131 + 17);
-  const out: Parts = [paint(new THREE.CylinderGeometry(h * 0.025, h * 0.036, h * 0.16, 10), 'brown').translate(0, h * 0.07, 0)];
-  const tiers = 6;
-  const bottom = h * 0.1;
-  const radiusAt = (t: number) => h * (0.325 * (1 - t) ** 0.9 + 0.012);
-  for (let i = 0; i < tiers; i++) {
-    const t = i / tiers;
-    const r = radiusAt(t);
-    const y = bottom + (h * 0.86 * i) / tiers;
-    const tall = h * 0.27;
-    const points = 13 - i;
-    // The rim of each tier zigzags in and out and up and down, like the ends of branches.
-    for (const layer of ['pine', 'white'] as const) {
-      const g = new THREE.ConeGeometry(r, tall, points * 2, 3, true);
-      const pos = g.attributes.position;
-      for (let k = 0; k < pos.count; k++) {
-        const x = pos.getX(k), z = pos.getZ(k);
-        const d = Math.hypot(x, z);
-        const out01 = d / r;
-        const wedge = Math.round((Math.atan2(z, x) / (Math.PI * 2)) * points * 2);
-        const point = ((wedge % 2) + 2) % 2 === 0;
-        const k2 = 1 + (point ? 0.08 : -0.17) * out01;
-        const droop = (point ? -0.05 : 0.03) * tall * out01 * out01 - 0.12 * tall * out01 ** 3;
-        pos.setXYZ(k, x * k2, pos.getY(k) + droop, z * k2);
-      }
-      if (layer === 'white') {
-        // Snow: the same shape pulled a touch up off the branches, over the outer part only.
-        const flat = g.toNonIndexed();
-        const p = flat.attributes.position;
-        const keep: number[] = [];
-        for (let k = 0; k < p.count; k += 3) {
-          const lowest = Math.max(...[0, 1, 2].map((q) => Math.hypot(p.getX(k + q), p.getZ(k + q))));
-          const highest = Math.min(...[0, 1, 2].map((q) => Math.hypot(p.getX(k + q), p.getZ(k + q))));
-          if (highest > r * 0.52 && lowest > r * 0.6 && rng() < 0.62) for (const q of [0, 1, 2]) keep.push(p.getX(k + q) * 1.015, p.getY(k + q) + tall * 0.025, p.getZ(k + q) * 1.015);
-        }
-        flat.dispose();
-        g.dispose();
-        if (!keep.length) continue;
-        const snow = new THREE.BufferGeometry();
-        snow.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3));
-        snow.computeVertexNormals();
-        out.push(paint(snow, 'white').translate(0, y + tall / 2, 0));
-      } else {
-        g.computeVertexNormals();
-        out.push(paint(g, i % 2 ? 'green' : 'pine').translate(0, y + tall / 2, 0));
-      }
-    }
-    // Baubles hang from the tips.
-    const baubles = Math.max(4, 9 - i);
-    for (let k = 0; k < baubles; k++) {
-      const a = (k / baubles) * Math.PI * 2 + i * 0.7 + rng() * 0.2;
-      out.push(ball(h * (0.013 + rng() * 0.006), v3(Math.cos(a) * r * 0.97, y - h * 0.01, Math.sin(a) * r * 0.97), (['red', 'gold', 'blue', 'silver', 'pink'] as const)[(k + i) % 5], 0.1, 9, 7));
-    }
+  const out: Parts = [firTree(h, rng() * Math.PI * 2)];
+  // Where the ends of the branches come to, `t` of the way up.
+  const wide = (t: number) => h * (FIR_WIDE / 2) * (1 - t) ** 0.86;
+  const tip = (t: number, a: number, r = 1) => v3(Math.cos(a) * wide(t) * r, h * t + wide(t) * (t * 0.95 - 0.3) * r, Math.sin(a) * wide(t) * r);
+  // Baubles hang from them, bigger lower down.
+  const many = Math.round(34 + h * 3);
+  for (let i = 0; i < many; i++) {
+    const t = 0.08 + 0.84 * (1 - Math.sqrt(1 - (i + 0.5) / many));
+    const at = tip(t, i * 2.39996 + rng() * 0.3, 0.72 + rng() * 0.12);
+    const r = h * (0.0105 + (1 - t) * 0.0075) * (0.8 + rng() * 0.4);
+    out.push(ball(r, at.setY(at.y - r * 1.4), (['red', 'gold', 'blue', 'silver', 'red', 'pink'] as const)[Math.floor(rng() * 6)], 0.05, 12, 9));
   }
-  // Lights wind up round it from the bottom to the top.
+  // Strings of gold beads looped round it from branch to branch, and lights winding up between.
+  const loops = 5;
+  for (let i = 0, turned = 0, t = 0.12; t < 0.93; i++) {
+    const at = tip(t, turned, 0.84);
+    const swag = Math.abs(Math.sin(turned * 3.5));
+    out.push(ball(h * 0.0052, at.setY(at.y - swag * h * 0.018), 'gold', 0.06, 6, 4));
+    // (As far apart as they're wide, however far round it is up there.)
+    const step = Math.min(0.5, (h * 0.0135) / Math.max(wide(t) * 0.84, 0.001));
+    turned += step;
+    t += (step / (Math.PI * 2 * loops)) * 0.81;
+  }
   const lights: THREE.Vector3[] = [];
-  const count = Math.round(56 + h * 2);
+  const count = Math.round(80 + h * 6);
   for (let i = 0; i < count; i++) {
-    const t = i / count;
-    const a = t * Math.PI * 2 * 6.5;
-    const r = radiusAt(t) * 0.96 + h * 0.006;
-    lights.push(v3(Math.cos(a) * r, bottom + h * 0.86 * t + h * 0.035, Math.sin(a) * r));
+    const t = 0.06 + 0.88 * (1 - (1 - i / count) ** 0.62);
+    lights.push(tip(t, i * 0.41 + 2, 0.76 + rng() * 0.12));
   }
-  out.push(...bulbs(lights, h * 0.0095));
-  out.push(...put(star(h * 0.055), 0, h * 1.055, 0));
+  out.push(...bulbs(lights, Math.min(0.06, h * 0.0085)));
+  out.push(...put(star(h * 0.055), 0, h * 1.045, 0));
   if (withPresents) out.push(...presents(Math.min(14, 6 + Math.round(h)), h * 0.3 + 0.35, Math.min(1.1, 0.3 + h * 0.06), seed));
   return out;
 }

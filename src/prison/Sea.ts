@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { glare } from '../look/film';
+import { waterMaterial, waterMesh } from '../look/water';
 import { mulberry32 } from '../utils/rng';
 
-/** The water's surface (just below the beach), and how wide the texture's tile is on it. */
+/** The water's surface (just below the beach). */
 export const SEA_LEVEL = -0.25;
-const TILE = 36;
-const SIZE = 1700;
+const SIZE = 3400;
 
 export interface MistBank {
   x: number;
@@ -19,40 +20,53 @@ export interface Buoy {
   progress: number;
 }
 
-function waterTexture(): THREE.CanvasTexture {
-  const rng = mulberry32(77);
+/**
+ * A drift of fog seen from the side: many soft puffs, thick low down and torn along the top. It's
+ * gone by its very bottom, so it doesn't end in a line where it meets the water.
+ */
+function fogBankTexture(seed: number): THREE.CanvasTexture {
+  const [w, h] = [512, 128];
   const c = document.createElement('canvas');
-  c.width = c.height = 512;
+  c.width = w;
+  c.height = h;
   const ctx = c.getContext('2d') as CanvasRenderingContext2D;
-  ctx.fillStyle = '#f4f8ff';
-  ctx.fillRect(0, 0, 512, 512);
-  // Soft ripples: short light streaks, wrapped round the tile's edges so it repeats without a seam.
-  ctx.lineCap = 'round';
-  for (let i = 0; i < 520; i++) {
-    const x = rng() * 512;
-    const y = rng() * 512;
-    const len = 14 + rng() * 40;
-    const v = Math.floor(205 + rng() * 50);
-    ctx.strokeStyle = `rgba(${v - 40},${v - 22},${v},${0.18 + rng() * 0.3})`;
-    ctx.lineWidth = 1 + rng() * 2.2;
-    for (const ox of [-512, 0, 512]) {
-      for (const oy of [-512, 0, 512]) {
-        ctx.beginPath();
-        ctx.moveTo(x + ox - len / 2, y + oy);
-        ctx.quadraticCurveTo(x + ox, y + oy - 3 - rng() * 3, x + ox + len / 2, y + oy + rng() * 2);
-        ctx.stroke();
-      }
-    }
+  const rng = mulberry32(seed);
+  for (let i = 0; i < 190; i++) {
+    const up = rng() ** 1.7;
+    const spread = 1 - up * 0.45;
+    const x = w / 2 + (rng() + rng() + rng() - 1.5) * 0.52 * w * spread;
+    const y = h * (0.8 - up * 0.52);
+    const r = (10 + rng() * 26) * (1 - up * 0.55);
+    const puff = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+    const a = 0.055 + 0.075 * (1 - up);
+    puff.addColorStop(0, `rgba(255,255,255,${a})`);
+    puff.addColorStop(0.5, `rgba(255,255,255,${a * 0.45})`);
+    puff.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.setTransform(2.4, 0, 0, 1, x, y);
+    ctx.fillStyle = puff;
+    ctx.fillRect(-r, -r, r * 2, r * 2);
   }
+  // Feathered at both ends, and at the foot.
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = 'destination-in';
+  const ends = ctx.createLinearGradient(0, 0, w, 0);
+  ends.addColorStop(0, 'rgba(0,0,0,0)');
+  ends.addColorStop(0.25, '#000');
+  ends.addColorStop(0.75, '#000');
+  ends.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = ends;
+  ctx.fillRect(0, 0, w, h);
+  const foot = ctx.createLinearGradient(0, h * 0.72, 0, h);
+  foot.addColorStop(0, '#000');
+  foot.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = foot;
+  ctx.fillRect(0, 0, w, h);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(SIZE / TILE, SIZE / TILE);
-  tex.anisotropy = 4;
   return tex;
 }
 
-function mistTexture(): THREE.CanvasTexture {
+function glowTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const ctx = c.getContext('2d') as CanvasRenderingContext2D;
@@ -68,8 +82,63 @@ function mistTexture(): THREE.CanvasTexture {
 }
 
 /**
- * The sea between the prison and the far shore: a dark sheet of rippled water that follows
- * the raft (its texture is pinned to the world, so it slides past), banks of sea mist to hide
+ * The bottom of the sea round some flat land: it shelves away from the edge all round, further out
+ * in some places than others, until it's too deep to see.
+ */
+export function seabed(land: { minX: number; maxX: number; minZ: number; maxZ: number }, material: THREE.Material): THREE.Mesh {
+  const rim: [number, number, number, number][] = []; // x and z, and which way is out
+  const side = (x0: number, z0: number, x1: number, z1: number, nx: number, nz: number) => {
+    const n = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / 3));
+    for (let i = 0; i <= n; i++) rim.push([x0 + ((x1 - x0) * i) / n, z0 + ((z1 - z0) * i) / n, nx, nz]);
+    // Round the corner to the next side.
+    for (let k = 1; k < 8; k++) {
+      const a = (k / 8) * (Math.PI / 2);
+      rim.push([x1, z1, nx * Math.cos(a) - nz * Math.sin(a), nz * Math.cos(a) + nx * Math.sin(a)]);
+    }
+  };
+  const { minX, maxX, minZ, maxZ } = land;
+  side(minX, minZ, maxX, minZ, 0, -1);
+  side(maxX, minZ, maxX, maxZ, 1, 0);
+  side(maxX, maxZ, minX, maxZ, 0, 1);
+  side(minX, maxZ, minX, minZ, -1, 0);
+  const OUT = [0, 1.5, 3, 5, 8, 12, 17, 24, 34];
+  const at: number[] = [];
+  const uv: number[] = [];
+  const index: number[] = [];
+  let along = 0;
+  rim.forEach(([x, z, nx, nz], i) => {
+    const before = rim[(i + rim.length - 1) % rim.length];
+    along += Math.hypot(x - before[0], z - before[1]) + Math.hypot(nx - before[2], nz - before[3]) * 12;
+    const steep = 1.05 + Math.sin(along * 0.043 + 1.3) * 0.38 + Math.sin(along * 0.117 + 4) * 0.24 + Math.sin(along * 0.31) * 0.12;
+    OUT.forEach((d, j) => {
+      const fall = d * steep;
+      at.push(x + nx * d, -0.03 - 0.075 * fall - 0.014 * fall * fall, z + nz * d);
+      uv.push(0, 0);
+      if (j) {
+        const a = i * OUT.length + j;
+        const b = ((i + 1) % rim.length) * OUT.length + j;
+        index.push(a - 1, a, b - 1, b - 1, a, b);
+      }
+    });
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(index);
+  geo.computeVertexNormals();
+  if (geo.attributes.normal.getY(1) < 0) {
+    geo.setIndex(index.map((_, i) => index[i % 3 === 0 ? i : i % 3 === 1 ? i + 1 : i - 1]));
+    geo.computeVertexNormals();
+  }
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.receiveShadow = true;
+  mesh.userData.noSnow = true;
+  return mesh;
+}
+
+/**
+ * The sea between the prison and the far shore: a dark sheet of water that follows the
+ * raft (its waves are pinned to the world, so they slide past), banks of sea mist to hide
  * in from the search helicopters, and lit buoys along the way (each a checkpoint).
  */
 export class Sea {
@@ -77,10 +146,8 @@ export class Sea {
   readonly mist: MistBank[];
   readonly buoys: Buoy[];
   private readonly water: THREE.Mesh;
-  private readonly texture: THREE.CanvasTexture;
-  private readonly material: THREE.MeshStandardMaterial;
   private readonly mistSprites: THREE.Sprite[] = [];
-  private readonly mistMaterial: THREE.SpriteMaterial;
+  private readonly mistMaterials: THREE.SpriteMaterial[];
   private readonly lamps: THREE.Sprite[] = [];
 
   /**
@@ -88,11 +155,8 @@ export class Sea {
    * strung out between them.
    */
   constructor(from: number, to: number) {
-    this.texture = waterTexture();
-    this.material = new THREE.MeshStandardMaterial({ color: 0xffffff, map: this.texture, roughness: 0.3, metalness: 0.25 });
-    this.water = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE).rotateX(-Math.PI / 2), this.material);
+    this.water = waterMesh(new THREE.PlaneGeometry(SIZE, SIZE).rotateX(-Math.PI / 2), waterMaterial({ deep: 0x1b3a42, clear: 2.2, chop: 1.7, foam: 0.8 }));
     this.water.position.y = SEA_LEVEL;
-    this.water.receiveShadow = true;
     this.group.add(this.water);
 
     // Banks of mist, alternating sides of the course, every 130 m or so (the beam of a helicopter can't see into one).
@@ -107,23 +171,24 @@ export class Sea {
     // A few lit buoys down the middle, each a checkpoint (and a spare life jacket).
     this.buoys = [0.2, 0.4, 0.6, 0.8].map((progress, i) => ({ x: (i % 2 ? 1 : -1) * 6, z: from - length * progress, progress }));
 
-    this.mistMaterial = new THREE.SpriteMaterial({ map: mistTexture(), color: 0xaab8cc, transparent: true, opacity: 0.55, depthWrite: false });
+    this.mistMaterials = [3, 14, 159].map((seed) => new THREE.SpriteMaterial({ map: fogBankTexture(seed), color: 0xaab8cc, transparent: true, opacity: 0.5, depthWrite: false }));
     for (const bank of this.mist) {
       const count = Math.round(bank.radius / 2.6);
       for (let i = 0; i < count; i++) {
         const a = rng() * Math.PI * 2;
         const r = Math.sqrt(rng()) * bank.radius * 0.85;
-        const sprite = new THREE.Sprite(this.mistMaterial);
-        const size = 34 + rng() * 40;
-        sprite.scale.set(size, size * 0.55, 1);
-        sprite.position.set(bank.x + Math.cos(a) * r, 2 + rng() * 7, bank.z + Math.sin(a) * r);
+        const sprite = new THREE.Sprite(this.mistMaterials[i % 3]);
+        const size = 44 + rng() * 40;
+        const tall = 6.5 + rng() * 6;
+        sprite.scale.set(size * (rng() < 0.5 ? -1 : 1), tall, 1);
+        sprite.position.set(bank.x + Math.cos(a) * r, SEA_LEVEL + tall * 0.46, bank.z + Math.sin(a) * r);
         this.group.add(sprite);
         this.mistSprites.push(sprite);
       }
     }
     const buoyBody = new THREE.CylinderGeometry(0.35, 0.5, 1.1, 10);
     const stripe = new THREE.CylinderGeometry(0.38, 0.4, 0.3, 10);
-    const lampTexture = mistTexture();
+    const lampTexture = glowTexture();
     for (const b of this.buoys) {
       const g = new THREE.Group();
       g.position.set(b.x, SEA_LEVEL + 0.35, b.z);
@@ -157,12 +222,11 @@ export class Sea {
   }
 
   /** Slides the water under `center` (the raft or the camera), ripples drifting, mist tinted to the sky. */
-  update(center: THREE.Vector3, time: number, water: THREE.Color, mist: THREE.Color): void {
+  update(center: THREE.Vector3, time: number, mist: THREE.Color): void {
     this.water.position.x = center.x;
     this.water.position.z = center.z;
-    this.texture.offset.set(center.x / TILE + time * 0.004, -center.z / TILE + time * 0.007);
-    this.material.color.copy(water);
-    this.mistMaterial.color.copy(mist).multiplyScalar(1.15);
+    // (By night the picture's exposed for the dark, and pale mist would shine out like a lamp.)
+    for (const m of this.mistMaterials) m.color.copy(mist).multiplyScalar(glare.value ** 1.35);
     const blink = Math.sin(time * 4) > 0.2 ? 1 : 0.25;
     for (const lamp of this.lamps) lamp.material.opacity = blink;
   }

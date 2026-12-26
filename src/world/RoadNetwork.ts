@@ -1,19 +1,21 @@
 import * as THREE from 'three';
+import { underfoot } from './footing';
 import { TOWNS, ROAD_WIDTH, type Town } from './TownPlan';
 import { SITES, LAKES, siteEntries, distanceToSite, type Site } from './Landmarks';
 import { inMoat } from './MoatShape';
 import { surfaceHeightAt, heightAt } from './Terrain';
 import { FRIENDLY_BASES, BASE_RADIUS, JUNGLE, KNIGHTS, MISSION, PRISON, WORLD_HALF } from '../core/config';
+import { roadMaterial } from '../look/ground';
 
 /** Road surface colour: asphalt, packed red-brown earth in the jungle, a dusty cart track for the knights. */
-export const ROAD_COLOR = JUNGLE ? 0x7a5634 : KNIGHTS ? 0x9a7c52 : 0x45484d;
+export const ROAD_COLOR = JUNGLE ? 0x6b5033 : KNIGHTS ? 0x8a7150 : 0x54565a;
 
 export const HIGHWAY_WIDTH = 11;
 const SAMPLE_STEP = 5;
 const JOIN_OVERLAP = 8; // meters the highway extends back over the road it joins
 const LOT_CLEARANCE = 14;
 const EXTRA_LOOP_EDGES = 2;
-const ASPHALT_COLUMNS = 5; // vertices across the highway, so it can follow a crowned or tilted slope
+const ASPHALT_COLUMNS = 8; // vertices across the highway, so it can follow a crowned or tilted slope
 
 export type Polyline = THREE.Vector2[];
 
@@ -459,87 +461,88 @@ export function planHighways(): Polyline[] {
   return roads;
 }
 
-/**
- * Highest point of the rendered ground around (x, z): the road surface spans straight lines
- * between its vertices, so each vertex is lifted clear of any bump in the neighbouring stretch.
- */
-function groundUnder(x: number, z: number, tangent: THREE.Vector2, side: THREE.Vector2, reach: number, span: number): number {
-  let h = surfaceHeightAt(x, z);
-  for (const t of [-reach, -reach / 2, reach / 2, reach]) h = Math.max(h, surfaceHeightAt(x + tangent.x * t, z + tangent.y * t));
-  for (const s of [-span, span]) h = Math.max(h, surfaceHeightAt(x + side.x * s, z + side.y * s));
-  return h;
-}
+/** A highway's vertices are this far apart along it, in metres. */
+const ROW = 2.6;
 
-/** A strip `columns` vertices wide laid along `path`, hugging (never dipping under) the ground. */
-function pushRibbon(path: Polyline, width: number, lift: number, positions: number[], indices: number[], columns = 2, sampleSpan?: number): void {
+/**
+ * A strip `columns` vertices wide laid along `path`, `lift` above the ground. The ground is flat
+ * triangles, so the strip follows it to within a few centimetres, and where a fold in the ground
+ * would poke through between two vertices they're both raised to clear it.
+ */
+function pushRibbon(path: Polyline, width: number, lift: number, positions: number[], uvs: number[], indices: number[], columns: number): void {
   const base = positions.length / 3;
-  for (let i = 0; i < path.length; i++) {
-    const prev = path[Math.max(0, i - 1)];
-    const next = path[Math.min(path.length - 1, i + 1)];
-    const tangent = next.clone().sub(prev).normalize();
+  const curve = new THREE.SplineCurve(path);
+  const rows = Math.max(2, Math.round(curve.getLength() / ROW));
+  const spots: THREE.Vector2[][] = [];
+  const heights: number[][] = [];
+  let along = 0;
+  let last: THREE.Vector2 | null = null;
+  for (let i = 0; i <= rows; i++) {
+    const at = curve.getPointAt(i / rows);
+    const tangent = curve.getTangentAt(i / rows);
     const side = new THREE.Vector2(-tangent.y, tangent.x);
-    const reach = Math.max(prev.distanceTo(path[i]), next.distanceTo(path[i])) / 2;
-    const span = sampleSpan ?? width / (columns - 1) / 2;
-    for (let c = 0; c < columns; c++) {
-      const s = (0.5 - c / (columns - 1)) * width; // +width/2 (left) to -width/2 (right)
-      const x = path[i].x + side.x * s;
-      const z = path[i].y + side.y * s;
-      positions.push(x, groundUnder(x, z, tangent, side, reach, span) + lift, z);
+    if (last) along += at.distanceTo(last);
+    last = at;
+    const row = Array.from({ length: columns }, (_, c) => at.clone().addScaledVector(side, (0.5 - c / (columns - 1)) * width)); // +width/2 (left) to -width/2 (right)
+    spots.push(row);
+    heights.push(row.map((p) => surfaceHeightAt(p.x, p.y)));
+    for (let c = 0; c < columns; c++) uvs.push((0.5 - c / (columns - 1)) * width, along);
+  }
+  const clear = (i: number, c: number, i2: number, c2: number) => {
+    const [a, b] = [spots[i][c], spots[i2][c2]];
+    for (const t of [0.25, 0.5, 0.75]) {
+      const short = surfaceHeightAt(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t) - (heights[i][c] * (1 - t) + heights[i2][c2] * t);
+      if (short <= 0.02) continue;
+      heights[i][c] += short - 0.02;
+      heights[i2][c2] += short - 0.02;
     }
-    if (i > 0) {
+  };
+  for (let i = 0; i <= rows; i++) {
+    for (let c = 0; c < columns; c++) {
+      if (c > 0) clear(i, c - 1, i, c);
+      if (i > 0) clear(i - 1, c, i, c);
+      if (i > 0 && c > 0) clear(i, c - 1, i - 1, c);
+    }
+  }
+  for (let i = 0; i <= rows; i++) {
+    for (let c = 0; c < columns; c++) {
+      positions.push(spots[i][c].x, heights[i][c] + lift, spots[i][c].y);
+      if (i === 0 || c === columns - 1) continue;
       // Quads between this row and the last, wound counter-clockwise seen from above (faces up).
-      for (let c = 0; c < columns - 1; c++) {
-        const a = base + (i - 1) * columns + c;
-        const b = a + columns;
-        indices.push(a, b, a + 1, a + 1, b, b + 1);
-      }
+      const a = base + (i - 1) * columns + c;
+      const b = a + columns;
+      indices.push(a, b, a + 1, a + 1, b, b + 1);
     }
   }
 }
 
-function ribbonGeometry(paths: Polyline[], width: number, lift: number, columns = 2, sampleSpan?: number): THREE.BufferGeometry {
+/** The verge that's ragged on each side of a highway, in metres: the surface runs this far under it. */
+const VERGE = 0.7;
+
+/** Builds the terrain-hugging highways: tarmac with a worn line down the middle, or rutted earth. */
+export function buildHighwayMeshes(roads: Polyline[]): THREE.Object3D {
   const positions: number[] = [];
+  const uvs: number[] = [];
   const indices: number[] = [];
-  for (const p of paths) pushRibbon(p, width, lift, positions, indices, columns, sampleSpan);
+  // (Each at its own height, by a hair, so that they don't flicker where they cross.)
+  roads.forEach((road, i) => pushRibbon(road, HIGHWAY_WIDTH + VERGE, 0.06 + (i % 6) * 0.008, positions, uvs, indices, ASPHALT_COLUMNS));
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  return geo;
+  const mesh = new THREE.Mesh(geo, roadSurface(HIGHWAY_WIDTH));
+  mesh.receiveShadow = true;
+  mesh.name = 'highways';
+  return underfoot(mesh);
 }
 
-/** Builds terrain-hugging highway meshes (asphalt + dashed centre line). */
-export function buildHighwayMeshes(roads: Polyline[]): THREE.Object3D {
-  const group = new THREE.Group();
-
-  const asphalt = new THREE.Mesh(
-    ribbonGeometry(roads, HIGHWAY_WIDTH, 0.14, ASPHALT_COLUMNS),
-    new THREE.MeshStandardMaterial({
-      color: ROAD_COLOR,
-      roughness: 0.95,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
-    }),
-  );
-  asphalt.receiveShadow = true;
-  group.add(asphalt);
-
-  if (JUNGLE || KNIGHTS) return group; // dirt tracks have no centre line
-
-  const dashes: Polyline[] = [];
-  for (const road of roads) {
-    for (let i = 0; i + 1 < road.length; i += 3) dashes.push([road[i], road[i + 1]]);
-  }
-  group.add(
-    new THREE.Mesh(
-      // Sampled like the asphalt's centre line so the dashes always sit just on top of it.
-      ribbonGeometry(dashes, 0.35, 0.18, 2, HIGHWAY_WIDTH / (ASPHALT_COLUMNS - 1) / 2),
-      new THREE.MeshBasicMaterial({ color: 0xe8d36a, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
-    ),
-  );
-
-  return group;
+/** What roads are made of on this mission: tarmac, or on the jungle's and the knights', earth. */
+export function roadSurface(width: number, line = 0.13, ragged = 0.6): THREE.MeshStandardMaterial {
+  const under = { polygonOffset: true, polygonOffsetFactor: -0.6, polygonOffsetUnits: -2 };
+  if (JUNGLE) return roadMaterial(width, { dirt: ROAD_COLOR, weeds: 0x566b33, ragged: 1 }, under);
+  if (KNIGHTS) return roadMaterial(width, { dirt: ROAD_COLOR, weeds: 0x6b8a42, ragged: 1 }, under);
+  return roadMaterial(width, { tarmac: ROAD_COLOR, line, ragged }, under);
 }
 
 export function distanceToPolyline(x: number, z: number, path: Polyline): number {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { shining } from '../look/lights';
 
 /** Seconds from a paratrooper planting the charge to it going off. */
 export const BOMB_FUSE = 6;
@@ -8,7 +9,7 @@ const bodyMaterial = new THREE.MeshStandardMaterial({ color: 0x2c2f2a, roughness
 const bandGeometry = new THREE.BoxGeometry(0.94, 0.12, 0.64);
 const bandMaterial = new THREE.MeshStandardMaterial({ color: 0xd8b23a, roughness: 0.6 });
 const lightGeometry = new THREE.SphereGeometry(0.11, 8, 6);
-const lightMaterial = new THREE.MeshBasicMaterial({ color: 0xff3a22 });
+const lightMaterial = shining(0xff3a22);
 
 /**
  * A satchel charge stuck to a wall, blinking faster and faster as its fuse burns down. The

@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { PartBuilder, tubeX, tubeZ } from '../utils/modelKit';
 import { plastic, shade } from '../utils/plastic';
+import { ironwork } from '../look/aged';
 import type { Solids } from '../jungle/Props';
+import { frost } from '../look/ground';
 import { createPoseFigure, CARRY_CRATE_AT } from '../entities/Soldier';
 
 /** The big gun's barrel pivots this high, and its muzzle is this far out in front of the pivot. */
@@ -127,7 +129,7 @@ export function gunPit(scene: THREE.Scene, solids: Solids, gun: THREE.Vector3, f
       p.add(new THREE.ConeGeometry(0.075, 0.2, 10), steel, x, 0.64, z);
     }
   }
-  p.buildInto(g);
+  for (const mesh of p.buildInto(g)) frost(mesh);
   // Two of the crew: one bringing up a shell, one kneeling by the trail.
   const loader = createPoseFigure(color, 'carry');
   const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.55, 10).rotateX(Math.PI / 2), brass);
@@ -150,12 +152,36 @@ export function machineGun(color = 0x5d6a3a): THREE.Group {
   const steel = plastic(0x3d4144);
   const drab = plastic(color);
   const p = new PartBuilder();
-  for (const a of [0, 2.1, -2.1]) p.beam(new THREE.Vector3(0, 0.9, 0), new THREE.Vector3(Math.sin(a) * 0.6, 0, Math.cos(a) * 0.5 + 0.2), 0.05, steel);
-  p.add(new THREE.BoxGeometry(0.22, 0.24, 0.6), steel, 0, 1.05, 0.05);
-  p.add(tubeZ(0.08, 0.08, 0.7), drab, 0, 1.08, -0.6);
-  p.add(tubeZ(0.025, 0.025, 0.25), steel, 0, 1.08, -1.05);
-  p.add(new THREE.BoxGeometry(0.2, 0.2, 0.3), drab, 0.22, 1.0, 0.05);
-  p.add(new THREE.BoxGeometry(0.05, 0.12, 0.25), steel, 0, 1.0, 0.45);
+  const black = plastic(0x26292b);
+  const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  // The tripod: a head with a pintle, three legs with feet, and a brace between the back two.
+  for (const a of [Math.PI, 0.95, -0.95]) {
+    const foot = v(Math.sin(a) * 0.78, 0.03, Math.cos(a) * 0.72 + 0.12);
+    p.beam(v(Math.sin(a) * 0.05, 0.72, 0.05), foot, 0.026, steel);
+    p.add(new THREE.CylinderGeometry(0.07, 0.08, 0.03, 10), steel, foot.x, 0.015, foot.z);
+  }
+  p.beam(v(-0.36, 0.36, 0.3), v(0.36, 0.36, 0.3), 0.015, steel);
+  p.add(new THREE.CylinderGeometry(0.075, 0.1, 0.14, 12), steel, 0, 0.74, 0.05);
+  p.add(new THREE.CylinderGeometry(0.035, 0.035, 0.2, 8), steel, 0, 0.88, 0.05);
+  p.add(new THREE.BoxGeometry(0.13, 0.05, 0.3), steel, 0, 0.955, 0.05);
+  // The body, its hinged top cover and rear sight, and the barrel in a jacket full of holes.
+  p.add(new THREE.BoxGeometry(0.14, 0.2, 0.72), black, 0, 1.07, 0.06);
+  p.add(new THREE.BoxGeometry(0.125, 0.035, 0.5), steel, 0, 1.185, 0.0);
+  p.add(new THREE.BoxGeometry(0.05, 0.07, 0.012), black, 0, 1.235, 0.2);
+  p.add(tubeZ(0.052, 0.052, 0.72, 14), steel, 0, 1.09, -0.65);
+  for (let i = 0; i < 6; i++) for (let k = 0; k < 6; k++) p.add(new THREE.CylinderGeometry(0.013, 0.013, 0.004, 7), black, Math.cos((k * Math.PI) / 3 + (i % 2) * 0.5) * 0.052, 1.09 + Math.sin((k * Math.PI) / 3 + (i % 2) * 0.5) * 0.052, -0.36 - i * 0.115, 0, 0, (k * Math.PI) / 3 + (i % 2) * 0.5 - Math.PI / 2);
+  p.add(tubeZ(0.026, 0.026, 0.42, 10), black, 0, 1.09, -1.2);
+  p.add(tubeZ(0.042, 0.036, 0.1, 10), black, 0, 1.09, -1.42);
+  p.add(new THREE.BoxGeometry(0.012, 0.06, 0.02), black, 0, 1.165, -0.98);
+  // Two spade grips and the trigger between them, and a cocking handle.
+  for (const x of [-0.075, 0.075]) p.add(new THREE.CylinderGeometry(0.02, 0.02, 0.17, 8), black, x, 1.07, 0.53);
+  for (const y of [0.985, 1.155]) p.add(new THREE.BoxGeometry(0.17, 0.02, 0.13), steel, 0, y, 0.48);
+  p.add(tubeZ(0.014, 0.014, 0.09, 6), steel, 0.1, 1.1, 0.12, 0, Math.PI / 2);
+  // The ammunition box on its bracket, and the belt running up into the gun.
+  p.add(new THREE.BoxGeometry(0.17, 0.22, 0.32), drab, -0.24, 0.97, 0.02);
+  p.add(new THREE.BoxGeometry(0.18, 0.02, 0.33), plastic(shade(color, 0.75)), -0.24, 1.09, 0.02);
+  const brass = ironwork(0xb88f3e, 0);
+  for (let i = 0; i < 6; i++) p.add(tubeZ(0.011, 0.011, 0.13, 6), brass, -0.2 + i * 0.026, 1.105 + Math.sin((i / 5) * Math.PI) * 0.035, 0.0);
   p.buildInto(g);
   return g;
 }

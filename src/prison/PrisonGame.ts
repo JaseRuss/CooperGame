@@ -11,10 +11,11 @@ import { NightSky } from '../world/NightSky';
 import { loadSettings, saveSettings, AIM_SPEED_SCALE, GRAPHICS_QUALITY, type Settings } from '../core/Settings';
 import { Atmosphere } from '../look/Atmosphere';
 import { MISSION, startMission } from '../core/config';
-import { Facility, isOutsidePrisonPerimeter, ROOF_TOP, JETTY, type ClimbSpot, type FacilityLayout } from './Facility';
+import { Facility, onPrisonGrass, isOutsidePrisonPerimeter, ROOF_TOP, JETTY, type ClimbSpot, type FacilityLayout } from './Facility';
 import { Lighthouse } from './Lighthouse';
 import { Searchlights } from './Searchlights';
-import { Outside, SHORE, SHORE_CHECKPOINTS, SHORE_GUARDS, HOME_REACH, loadTreeModels } from './Outside';
+import { builtOver } from '../look/cover';
+import { Outside, SHORE, SHORE_CHECKPOINTS, SHORE_GUARDS, HOME_REACH } from './Outside';
 import { PlayerSoldier, MAX_HEALTH } from './PlayerSoldier';
 import { ShoulderCam } from './ShoulderCam';
 import { Cells } from './Cells';
@@ -36,8 +37,6 @@ import { FRIEND_SHOTS, ENEMY_SHOTS, WALLS_ONLY } from './groups';
 
 /** The night sky's colour (the day cycle takes over from here as the dawn comes up). */
 const SKY = 0x070b18;
-/** The moon's shadow box follows the player; the compound is small, so it can be tight and sharp. */
-const SHADOW_HALF = 45;
 const SHOT_RANGE = 220;
 const TRACER_TIME = 0.06;
 /**
@@ -251,7 +250,7 @@ export class PrisonGame {
   private readonly enemyTracer = new THREE.LineBasicMaterial({ color: 0xff9a5a, transparent: true });
 
   constructor(container: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: this.settings.graphicsQuality !== 'low' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     const graphics = GRAPHICS_QUALITY[this.settings.graphicsQuality];
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, graphics.pixelRatio));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -287,14 +286,8 @@ export class PrisonGame {
     this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0x9fb6ff, 0.85);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(graphics.shadowSize || 1024, graphics.shadowSize || 1024);
-    const sh = this.sun.shadow.camera;
-    sh.left = sh.bottom = -SHADOW_HALF;
-    sh.right = sh.top = SHADOW_HALF;
-    sh.far = 200;
-    this.sun.shadow.bias = -0.0008;
     this.scene.add(this.sun, this.sun.target);
-    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x3f7fc8, clouds: 0.45 });
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x457fbc, clouds: 0.45, sky: 6, hills: { tall: 0.028, jagged: 0.8, color: 0x3d4636 }, sea: true, shadows: { near: 24, far: 150 }, reflections: 1, film: { night: 3 } });
     // A few real lights that hop between the floodlight poles nearest the player (the rest just glow).
     for (let i = 0; i < LAMP_LIGHTS; i++) {
       const light = new THREE.PointLight(0xffe2a8, 0, 42, 2);
@@ -351,7 +344,21 @@ export class PrisonGame {
     this.scene.add(this.lighthouse.group);
     this.sharks = new Sharks(RAFT_START_Z, landing);
     this.scene.add(this.sharks.group);
-    this.outside = new Outside(this.world, await loadTreeModels());
+    this.outside = new Outside(this.world);
+    // Grass in the rough ground round the walls, and in the fields across the water.
+    const built = builtOver(this.world);
+    const turf = new THREE.Color(0x4f6a36);
+    const pasture = new THREE.Color(0x55703a);
+    this.atmosphere.sow(
+      this.scene,
+      (x, z, spot) => {
+        spot.y = -0.03;
+        const here = onPrisonGrass(x, z);
+        spot.color.copy(here ? turf : pasture);
+        spot.grow = (here || Outside.turf(x, z)) && !built(x, 0, z) ? (here ? 0.55 : 0.9) : 0;
+      },
+      { height: 0.42, near: 12, flowers: 0.35 },
+    );
     this.scene.add(this.outside.group);
     // Stars and a moon; the day cycle fades them and brings the dawn (there are no firefights on the horizon here).
     this.sky = new NightSky(this.scene, { bases: () => [], troops: () => [] }, MOON_DIR.clone().normalize());
@@ -544,7 +551,7 @@ export class PrisonGame {
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
       this.renderer.setViewport(0, 0, w, h);
-      this.renderer.render(this.scene, this.camera);
+      this.atmosphere.render(this.scene, this.camera);
       return;
     }
     if (this.settings.splitOrientation === 'vertical') {
@@ -552,15 +559,15 @@ export class PrisonGame {
       this.camera.aspect = half / h;
       this.camera2.aspect = (w - half) / h;
       this.camera.updateProjectionMatrix(); this.camera2.updateProjectionMatrix();
-      this.renderer.setViewport(0, 0, half, h); this.renderer.setScissor(0, 0, half, h); this.renderer.render(this.scene, this.camera);
-      this.renderer.setViewport(half, 0, w - half, h); this.renderer.setScissor(half, 0, w - half, h); this.renderer.render(this.scene, this.camera2);
+      this.renderer.setViewport(0, 0, half, h); this.renderer.setScissor(0, 0, half, h); this.atmosphere.render(this.scene, this.camera);
+      this.renderer.setViewport(half, 0, w - half, h); this.renderer.setScissor(half, 0, w - half, h); this.atmosphere.render(this.scene, this.camera2);
     } else {
       const half = Math.floor(h / 2);
       this.camera.aspect = w / (h - half);
       this.camera2.aspect = w / half;
       this.camera.updateProjectionMatrix(); this.camera2.updateProjectionMatrix();
-      this.renderer.setViewport(0, half, w, h - half); this.renderer.setScissor(0, half, w, h - half); this.renderer.render(this.scene, this.camera);
-      this.renderer.setViewport(0, 0, w, half); this.renderer.setScissor(0, 0, w, half); this.renderer.render(this.scene, this.camera2);
+      this.renderer.setViewport(0, half, w, h - half); this.renderer.setScissor(0, half, w, h - half); this.atmosphere.render(this.scene, this.camera);
+      this.renderer.setViewport(0, 0, w, half); this.renderer.setScissor(0, 0, w, half); this.atmosphere.render(this.scene, this.camera2);
     }
   }
 
@@ -1158,7 +1165,7 @@ export class PrisonGame {
     this.sun.target.position.copy(focus);
     this.sky.update(dt, this.camera, focus);
     const seaCenter = this.stage === 'raft' ? this.raft.position : this.stage === 'shore' ? SEA_CENTER_SHORE : SEA_CENTER_PRISON;
-    this.sea.update(seaCenter, this.time, this.day.waterColor, MIST_NIGHT.clone().lerp(this.fog.color, THREE.MathUtils.smoothstep(dawn, 0.3, 0.8)));
+    this.sea.update(seaCenter, this.time, MIST_NIGHT.clone().lerp(this.fog.color, THREE.MathUtils.smoothstep(dawn, 0.3, 0.8)));
 
     // Floodlights: the nearest few poles get a real light (only in the compound, where they're lit).
     const inCompound = this.stage !== 'raft' && this.stage !== 'shore';
@@ -1691,6 +1698,8 @@ export class PrisonGame {
     const skip = input.firing || input.jamFiring || input.menu.confirm || input.menu.back || input.moveX !== 0 || input.moveY !== 0 || input.throttle !== 0;
     if (t >= INTRO_TIME || (skip && t > 0.3)) {
       this.intro = null;
+      this.day.introScale = 1;
+      this.day.set(this.day.value);
       this.hud.setFade(0);
       this.hud.showBanner('BONUS: PRISON BREAK', "They've locked you up! It's night, and the vent at the back of your cell is loose...");
       return;
@@ -1704,6 +1713,8 @@ export class PrisonGame {
     const lerp = (u: [number, number, number], v: [number, number, number]) => new THREE.Vector3(u[0] + (v[0] - u[0]) * e, u[1] + (v[1] - u[1]) * e, u[2] + (v[2] - u[2]) * e);
     this.camera.position.copy(lerp(a.pos, b.pos));
     this.camera.lookAt(lerp(a.look, b.look));
+    this.day.introScale = 3.2 - 2.2 * THREE.MathUtils.smoothstep(t, 1.5, 4.5);
+    this.day.set(this.day.value);
     // Fade to black at the end, before it cuts to the cell.
     this.hud.setFade(t > INTRO_TIME - 0.8 ? (t - (INTRO_TIME - 0.8)) / 0.8 : 0, '#000000');
     this.time += dt;

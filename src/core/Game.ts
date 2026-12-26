@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { initPhysics, createWorld } from '../physics/PhysicsWorld';
 import { InputManager, type InputState } from '../input/InputManager';
-import { buildTerrain, surfaceHeightAt, waterDepthAt } from '../world/Terrain';
+import { buildTerrain, layTurf, surfaceHeightAt, waterDepthAt } from '../world/Terrain';
+import { isOnRoad } from '../world/RoadNetwork';
+import { builtOver } from '../look/cover';
 import { buildEdgeBarrier } from '../world/EdgeBarrier';
 import { AssetLibrary } from '../world/AssetLibrary';
 import { generateWorld, type EnemySpawnPoint } from '../world/WorldGenerator';
@@ -33,6 +35,10 @@ import { EnemyTank } from '../entities/EnemyTank';
 import { HelicopterEnemy } from '../entities/HelicopterEnemy';
 import { BuddyTank, RedTank, type AllyTarget, type BuddyVehicle } from '../entities/AllyTank';
 import { TroopManager } from '../entities/TroopManager';
+import { CHRISTMAS } from './season';
+import { lampGlow, shining } from '../look/lights';
+import { footingAt, layFooting } from '../world/footing';
+import { isPaved } from '../world/pavements';
 import { ZOMBIE_COLOR, type Shot, type ZombieKind } from '../entities/Soldier';
 import { HitRegistry } from '../combat/HitRegistry';
 import { ProjectileManager } from '../combat/ProjectileManager';
@@ -54,7 +60,7 @@ import { CameraRig } from '../camera/CameraRig';
 import { HUD, type HUDState } from '../ui/HUD';
 import { WorldMap, type MapMarker, type MapView } from '../ui/WorldMap';
 import { AimGuide, type AimTarget } from '../ui/AimGuide';
-import { FRIENDLY_BASES, FORTRESS_HALF, nearestFriendlyBase, BASE_RADIUS, MISSION, MISSIONS, levelNumber, nextMission, NIGHT, JUNGLE, KNIGHTS, ZOMBIES, SIEGE, startMission, type FriendlyBase, type Mission } from '../core/config';
+import { FRIENDLY_BASES, FORTRESS_HALF, distanceToFriendlyBase, nearestFriendlyBase, BASE_RADIUS, MISSION, MISSIONS, levelNumber, nextMission, NIGHT, JUNGLE, KNIGHTS, ZOMBIES, SIEGE, startMission, type FriendlyBase, type Mission } from '../core/config';
 import { ZombieWaves } from '../world/ZombieWaves';
 import { OverrunTowns } from '../world/OverrunTowns';
 import { FlamePit, FLAME_RANGE, FLAME_HALF_ANGLE } from '../world/FlamePit';
@@ -219,18 +225,18 @@ const DARKNESS_PER_BASE = 0.8;
 /** It's dusk from this dark on: once the second base is down. */
 const DUSK = 0.3;
 const DAY_SKY = new THREE.Color(0x9fd3f0);
-const DUSK_SKY = new THREE.Color(0xe0946a);
-const NIGHT_SKY = new THREE.Color(0x0d1733);
-const DAY_SUN = new THREE.Vector3(120, 220, 90);
+const DUSK_SKY = new THREE.Color(0xd9a283);
+const NIGHT_SKY = new THREE.Color(0x151c29);
+const DAY_SUN = new THREE.Vector3(150, 160, 105);
 const DUSK_SUN = new THREE.Vector3(240, 70, 120);
 /** Interpolates a value through day, dusk and night keys as the darkness goes from 0 to 1. */
 const ramp = (day: number, dusk: number, night: number, d: number) => (d < 0.5 ? day + (dusk - day) * d * 2 : dusk + (night - dusk) * (d - 0.5) * 2);
 const rampColor = (out: THREE.Color, keys: readonly [THREE.Color, THREE.Color, THREE.Color], d: number) =>
   d < 0.5 ? out.lerpColors(keys[0], keys[1], d * 2) : out.lerpColors(keys[1], keys[2], (d - 0.5) * 2);
 const SKY_KEYS = [DAY_SKY, DUSK_SKY, NIGHT_SKY] as const;
-const HEMI_SKY = [new THREE.Color(0xbfd9ff), new THREE.Color(0xf0b890), new THREE.Color(0x7088c4)] as const;
+const HEMI_SKY = [new THREE.Color(0xbfd9ff), new THREE.Color(0x8e9cd6), new THREE.Color(0x7c8db4)] as const;
 const HEMI_GROUND = [new THREE.Color(0x3a3226), new THREE.Color(0x4a3428), new THREE.Color(0x1d1b26)] as const;
-const SUN_COLOR = [new THREE.Color(0xfff2d9), new THREE.Color(0xff9a55), new THREE.Color(0xaec4ff)] as const;
+const SUN_COLOR = [new THREE.Color(0xfff2d9), new THREE.Color(0xffb071), new THREE.Color(0xbccaf0)] as const;
 
 // The zombie mission: every army holds the Fortress while waves of zombies come at it. Zombies
 // that reach the wall batter it; when the wall's strength runs out, the zombies are in and the
@@ -439,6 +445,8 @@ export class Game {
   private readonly splitDivider: HTMLDivElement;
   private dividerOrientation: 'vertical' | 'horizontal' | null = null;
   private familyBases: FamilyBase[] = [];
+  /** The light of the lamps in the repair bay: it's in whichever one a player's in or near (the rest only glow). */
+  private readonly bayLight = new THREE.PointLight(0xffd6a0, 0, 24, 2);
   private highways: Polyline[] = [];
   private enemyBases: EnemyBase[] = [];
   private announcedBases = new Set<EnemyBase>();
@@ -545,7 +553,7 @@ export class Game {
   private tanker: TankerRun | null = null;
 
   constructor(container: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer = new THREE.WebGLRenderer({ antialias: this.settings.graphicsQuality === 'low', powerPreference: 'high-performance' });
     const graphics = GRAPHICS_QUALITY[this.settings.graphicsQuality];
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, graphics.pixelRatio));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -555,10 +563,10 @@ export class Game {
     container.appendChild(this.renderer.domElement);
 
     // Skip scenery beyond the opaque fog. Night skies also contain distant, unfogged flares.
-    this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, DARK ? 4000 : (JUNGLE ? JUNGLE_FOG_FAR : DAY_FOG_FAR) + 60);
+    this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, JUNGLE ? JUNGLE_FOG_FAR + 60 : 4000);
     this.cameraRig = new CameraRig(this.camera);
     this.cameraRig1 = this.cameraRig;
-    this.camera2 = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, DARK ? 4000 : (JUNGLE ? JUNGLE_FOG_FAR : DAY_FOG_FAR) + 60);
+    this.camera2 = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, JUNGLE ? JUNGLE_FOG_FAR + 60 : 4000);
     this.cameraRig2 = new CameraRig(this.camera2);
     this.input = new InputManager(this.renderer.domElement);
     this.hud = new HUD(container);
@@ -586,7 +594,7 @@ export class Game {
     // Daylight (which darkens into moonlight as the first mission goes on: dark enough for the flares to show, light enough to play).
     // The jungle is a steamy haze: close green-grey fog and warm, filtered sun.
     // The zombies come at night too, under a slightly greener, spookier sky, glowing as they come.
-    const sky = ZOMBIES ? 0x101a2c : JUNGLE ? 0xa9c4a2 : KNIGHTS ? 0xa8d9f4 : 0x9fd3f0;
+    const sky = ZOMBIES ? 0x141c24 : JUNGLE ? 0xa9c4a2 : KNIGHTS ? 0xa8d9f4 : 0x9fd3f0;
     this.scene.background = new THREE.Color(sky);
     this.fog = DARK
       ? new THREE.Fog(sky, 280, 1250)
@@ -596,27 +604,26 @@ export class Game {
     this.scene.fog = this.fog;
 
     this.hemi = DARK
-      ? new THREE.HemisphereLight(0x7898c0, 0x1d1b26, 0.5)
+      ? new THREE.HemisphereLight(0x7c92ac, 0x1d1b22, 0.28)
       : JUNGLE
-        ? new THREE.HemisphereLight(0xd8ecc8, 0x2e3a1c, 0.95)
-        : new THREE.HemisphereLight(0xbfd9ff, 0x3a3226, 0.9);
+        ? new THREE.HemisphereLight(0xd8ecc8, 0x2e3a1c, 0.4)
+        : new THREE.HemisphereLight(0xbfd9ff, 0x3a3226, 0.35);
     this.scene.add(this.hemi);
     this.sun = DARK
-      ? new THREE.DirectionalLight(0xaec4ff, 0.55)
+      ? new THREE.DirectionalLight(0xbccaf0, 0.9)
       : JUNGLE
-        ? new THREE.DirectionalLight(0xffe7b8, 1.5)
-        : new THREE.DirectionalLight(0xfff2d9, 1.7);
+        ? new THREE.DirectionalLight(0xffe7b8, 4)
+        : new THREE.DirectionalLight(0xfff2d9, 4.6);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(graphics.shadowSize || 1024, graphics.shadowSize || 1024);
-    this.sun.shadow.camera.left = -180;
-    this.sun.shadow.camera.right = 180;
-    this.sun.shadow.camera.top = 180;
-    this.sun.shadow.camera.bottom = -180;
-    this.sun.shadow.camera.far = 700;
-    this.sun.shadow.bias = -0.0015;
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
-    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, JUNGLE ? { zenith: 0x7fa8a8, clouds: 0.7 } : { clouds: 0.5, santa: HAS_NIGHT_SKY ? () => this.darkSkies() : undefined });
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, {
+      ...(JUNGLE ? { zenith: 0x7fa8a8, clouds: 0.7, hills: { tall: 0.1, jagged: 1.6, color: 0x2f4a2a } } : { zenith: 0x3a70b6, clouds: 0.42, sky: KNIGHTS && !SIEGE ? 5 : ZOMBIES ? 3 : SIEGE ? 4 : 0, hills: { tall: 0.055, jagged: 0.9 }, plain: { color: 0x858b42, haze: 0.36 } }),
+      shadows: { near: 55, far: 420 },
+      ...(KNIGHTS ? { ground: 0x7d6c4e } : {}), // the light coming up off the castles' bare yards
+      reflections: 1,
+      santa: HAS_NIGHT_SKY ? () => this.darkSkies() : undefined,
+    });
 
     window.addEventListener('resize', () => this.onResize());
 
@@ -627,7 +634,7 @@ export class Game {
     await initPhysics();
     this.world = createWorld();
     this.projectiles = new ProjectileManager(this.scene, this.world, this.hitRegistry);
-    this.impacts = new ImpactEffects(this.scene);
+    this.impacts = new ImpactEffects(this.scene, footingAt);
     this.jam = new JamCannon(this.scene);
     this.jam2 = new JamCannon(this.scene);
     this.crates = new RepairCrates(this.scene);
@@ -688,6 +695,17 @@ export class Game {
       const kind = index === 0 || index === 2 || index === 6 ? 'motorbike' : fb.info.x === 0 || fb.info.z === 0 ? 'jeep' : 'chopper';
       this.addHomeStation(fb, content.highways, kind);
     }
+    this.scene.add(this.bayLight);
+    layFooting(this.scene);
+    const built = builtOver(this.world);
+    this.atmosphere.sow(
+      this.scene,
+      (x, z, spot) => {
+        layTurf(x, z, spot);
+        if (spot.grow && (isOnRoad(x, z) || isPaved(x, z) || isInLandmark(x, z, 2) || distanceToFriendlyBase(x, z) < BASE_RADIUS + 8 || built(x, spot.y, z))) spot.grow = 0;
+      },
+      JUNGLE ? { height: 0.55, near: 14, flowers: 0.2 } : { height: 0.42, near: 14, flowers: ZOMBIES ? 0.15 : 1 },
+    );
     this.bunkers = content.bunkers;
     this.enemyBases = content.enemyBases;
     this.fortress = content.fortress;
@@ -824,9 +842,9 @@ export class Game {
     this.fog.far = ramp(1700, 1500, 1250, d);
     rampColor(this.hemi.color, HEMI_SKY, d);
     rampColor(this.hemi.groundColor, HEMI_GROUND, d);
-    this.hemi.intensity = ramp(0.9, 0.8, 0.5, d);
+    this.hemi.intensity = ramp(0.35, 0.72, 0.26, d);
     rampColor(this.sun.color, SUN_COLOR, d);
-    this.sun.intensity = ramp(1.7, 1.3, 0.55, d);
+    this.sun.intensity = ramp(4.6, 3.3, 0.85, d);
     // The sun sinks to the horizon, then the moon takes over its job.
     const day = DAY_SUN.clone().normalize();
     const dusk = DUSK_SUN.clone().normalize();
@@ -846,6 +864,16 @@ export class Game {
 
   private createHeadlight(player: PlayerTank): THREE.SpotLight {
     const lamp = new THREE.SpotLight(0xfff0c8, 45, 120, 0.6, 0.7, 1);
+    // The lamps themselves, lit up, on the front of the tank.
+    const lit = new THREE.Group();
+    for (const s of [-1, 1]) {
+      const lens = new THREE.Mesh(new THREE.SphereGeometry(0.088, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(-Math.PI / 2), shining(0xfff0c8, 5));
+      const glow = lampGlow(1.5, 0xffe6b0, 1.6);
+      lens.position.set(s * 0.82, -0.36, 0.585);
+      glow.position.set(s * 0.82, -0.36, 0.45);
+      lit.add(lens, glow);
+    }
+    lamp.add(lit);
     player.root.add(lamp, lamp.target);
     return lamp;
   }
@@ -858,8 +886,10 @@ export class Game {
     lamp.position.set(0, chopper ? 0.3 : 0.8, chopper ? -2.8 : -2.1);
     lamp.target.position.set(0, chopper ? -60 : -3, chopper ? -45 : -30);
     lamp.distance = chopper ? 170 : 120;
+    lamp.children[0].visible = this.player.vehicle === 'tank' && this.darkness > 0.4;
     // The headlight only comes on as it gets dark.
-    lamp.intensity = (chopper ? 120 : 45) * THREE.MathUtils.smoothstep(this.darkness, 0.35, 0.75);
+    // (Snow throws back so much of it that half's plenty.)
+    lamp.intensity = (chopper ? 120 : 45) * (CHRISTMAS ? 0.5 : 1) * THREE.MathUtils.smoothstep(this.darkness, 0.35, 0.75);
   }
 
   // ---------- the bomb tanker ----------
@@ -1039,7 +1069,7 @@ export class Game {
     buddy.setNameTagVisible(this.settings.nameTags);
     this.hitRegistry.register(buddy.physicsCollider, { kind: 'tank', tank: buddy });
     this.buddies.push(buddy);
-    this.impacts.splash(spot, 0.6); // a puff of dust as it rolls in
+    this.impacts.landing(spot, 1.2);
     this.buddyCharge = 0;
     this.hud.showBanner(`${name.toUpperCase()} ${BUDDY_ARRIVAL[vehicle]}!`, `${this.buddies.length} of ${MAX_BUDDIES} buddies with you`);
   }
@@ -2073,7 +2103,7 @@ export class Game {
     this.hud.showCallout(bombTarget ? 'PARATROOPERS INBOUND! ONE HAS A BOMB' : 'PARATROOPERS INBOUND!', '#9be27a');
     this.sound.play('uiOpen', { volume: 0.8 });
     this.paratroopers.drop(x, z, PARA_SQUAD_SIZE + (bombTarget ? 1 : 0), () => {
-      this.impacts.splash(new THREE.Vector3(x, surfaceHeightAt(x, z), z), 0.6);
+      this.impacts.landing(new THREE.Vector3(x, surfaceHeightAt(x, z), z));
       this.troops.addSquad({
         anchor: new THREE.Vector2(x, z),
         count: PARA_SQUAD_SIZE,
@@ -3208,7 +3238,7 @@ export class Game {
             if (velocity > 6) {
               const travelDirection = displacement.normalize();
               const point = p2.position.clone().addScaledVector(travelDirection, -1.55);
-              point.y = surfaceHeightAt(point.x, point.z) + 0.06;
+              point.y = footingAt(point.x, point.z) + 0.06;
               if (waterDepthAt(point.x, point.z) <= 0.05) this.impacts.bikeDust(point, Math.min(1, velocity / 45), travelDirection.negate());
               this.bikeDustTimer = 0.065;
             }
@@ -3355,7 +3385,7 @@ export class Game {
         if (velocity > 6) {
           const travelDirection = displacement.normalize();
           const point = this.player.position.clone().addScaledVector(travelDirection, -1.55);
-          point.y = surfaceHeightAt(point.x, point.z) + 0.06;
+          point.y = footingAt(point.x, point.z) + 0.06;
           if (waterDepthAt(point.x, point.z) <= 0.05) {
             this.impacts.bikeDust(point, Math.min(1, velocity / 45), travelDirection.negate());
           }
@@ -3595,6 +3625,16 @@ export class Game {
       const p2Home = nearestFriendlyBase(this.player2.position.x, this.player2.position.z);
       if (this.atHome(this.player2.position) && !(this.warfront?.isBesieged(p2Home) ?? false) && this.player2.health < this.player2.maxHealth) repairingAt.add(p2Home);
     }
+    const near = [this.player1, ...(this.player2 ? [this.player2] : [])].map((p) => nearestFriendlyBase(p.position.x, p.position.z)).find((b, i) => {
+      const p = (i ? this.player2 : this.player1)?.position as THREE.Vector3;
+      return Math.hypot(b.x - p.x, b.z - p.z) < 60;
+    });
+    this.bayLight.intensity = near ? 62 : 0;
+    if (near) {
+      // (Hung towards the back, so that it catches the tail of a tank that's facing the gate.)
+      const gate = this.familyBases.find((b) => b.info === near)?.gate ?? 0;
+      this.bayLight.position.set(near.x - Math.cos(gate) * 3, surfaceHeightAt(near.x, near.z) + 5.6, near.z - Math.sin(gate) * 3);
+    }
     for (const fb of this.familyBases) {
       // The bay walls fade for whichever player is nearer.
       const viewer = this.player2 && Math.hypot(this.player2.position.x - fb.info.x, this.player2.position.z - fb.info.z) < Math.hypot(this.player1.position.x - fb.info.x, this.player1.position.z - fb.info.z)
@@ -3689,7 +3729,7 @@ export class Game {
     this.sun.target.position.copy(tank.position);
     this.sun.target.updateMatrixWorld();
     this.renderer.shadowMap.needsUpdate = true;
-    this.renderer.render(scene, camera);
+    this.atmosphere.render(scene, camera);
   }
 
   private renderViews(scene: THREE.Scene): void {

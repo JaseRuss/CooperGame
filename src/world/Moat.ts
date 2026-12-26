@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { PartBuilder } from '../utils/modelKit';
 import { plastic, shade } from '../utils/plastic';
+import { timber } from '../look/aged';
 import { SITES } from './Landmarks';
 import { MOAT_LEVEL } from './Terrain';
 import { CAUSEWAY_HALF, MOAT_INNER, MOAT_OUTER, MOAT_OUTER_CORE, inMoat } from './MoatShape';
 import { KNIGHTS } from '../core/config';
+import { waterMaterial, waterMesh } from '../look/water';
 
 /** The water's grid: cells this big, kept where their middle is over the moat. */
 const WATER_CELL = 3;
@@ -212,20 +214,15 @@ export class Moat {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geo.computeVertexNormals();
-    // The same water as the lakes.
-    const water = new THREE.Mesh(
-      geo,
-      new THREE.MeshPhysicalMaterial({ color: 0x3d8fd4, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.08, transparent: true, opacity: 0.85 }),
-    );
+    const water = waterMesh(geo, waterMaterial({ chop: 0.3, clear: 1.1 }));
     water.position.y = MOAT_LEVEL + 0.02;
-    water.receiveShadow = true;
     this.scene.add(water);
   }
 
   /** Wooden posts and rails along both sides of each causeway, over the water. */
   private buildRails(): void {
     const b = new PartBuilder();
-    const wood = plastic(RAIL_WOOD);
+    const wood = timber(RAIL_WOOD);
     const post = new THREE.BoxGeometry(0.25, 1.3, 0.25);
     const top = MOAT_LEVEL + 1; // the Fortress's ground
     for (const sz of [-1, 1]) {

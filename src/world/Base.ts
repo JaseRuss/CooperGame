@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { pyramidRoof } from './roofs';
+import { underfoot } from './footing';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { BASE_RADIUS, distanceToFriendlyBase, type FriendlyBase } from '../core/config';
 import { heightAt } from './Terrain';
@@ -9,17 +11,29 @@ import { PartBuilder, loftGeometry, sandbagGeometry, tubeX, tubeZ, type LoftSect
 import { buildJeep, buildTruck } from './Vehicles';
 import { CHRISTMAS } from '../core/season';
 import { bulbs, candyCane, christmasTree, festiveMesh, lightString, presents, put, reindeer, snowman, v3, wreath, type Parts } from '../look/festive';
-import { frost } from '../look/ground';
+import { COARSE_FROM, fromAfar } from '../look/viewers';
+import { frost, linePaint, pavedMaterial } from '../look/ground';
+import { flyingFlag } from '../look/flag';
+import { ridgeTent } from './tent';
+import { bagWall, crate, drum } from './stores';
+import { fitOut } from './workshop';
+import type { Roof } from '../look/shader';
 import { addShelter } from '../look/Snowfall';
+import { canvasCloth, ironwork, masonry, sacking, timber } from '../look/aged';
+import { nightfall } from '../look/film';
+import { beamMaterial, lampGlow, shining } from '../look/lights';
 
 const WALL_RADIUS = BASE_RADIUS + 5;
 const GATE_HALF_WIDTH = 9;
 const SANDBAG = 0x8a8f55;
-const CONCRETE = 0x7c8378;
+const CONCRETE = 0x85857c;
 const WOOD = 0x9a7a4a;
 const UP = new THREE.Vector3(0, 1, 0);
 /** Height of the concrete pad's top above the (flat) base ground. */
 const PAD_TOP = 0.04;
+/** The repair bay: from the middle to the posts either side, and to the first and last frames along it. */
+const HALF_W = 6.5;
+const HALF_L = 8;
 
 function starShape(outer: number, inner: number): THREE.Shape {
   const s = new THREE.Shape();
@@ -159,8 +173,6 @@ export class HomeBase {
   private readonly groundY: number;
   private readonly rotor = new THREE.Group();
   private readonly rearRotor = new THREE.Group();
-  private readonly flagGeometry: THREE.PlaneGeometry;
-  private readonly flagRest: Float32Array;
   private readonly searchlights: { pivot: THREE.Object3D; base: number; phase: number }[] = [];
   private readonly beacons: THREE.Mesh[] = [];
   private readonly beaconMaterial: THREE.MeshStandardMaterial;
@@ -189,13 +201,7 @@ export class HomeBase {
     scene.add(this.root);
 
     this.beaconMaterial = new THREE.MeshStandardMaterial({ color: 0xffa020, emissive: 0xff8800, emissiveIntensity: 0.2 });
-    this.healRingMaterial = new THREE.MeshStandardMaterial({
-      color: 0xffcc33,
-      emissive: 0xaa7700,
-      emissiveIntensity: 0.5,
-      polygonOffset: true,
-      polygonOffsetFactor: -3,
-    });
+    this.healRingMaterial = linePaint(0xe0ac2a, { emissive: 0xaa7700, emissiveIntensity: 0.5, polygonOffsetFactor: -1.2 });
 
     this.buildPad();
     for (const part of this.root.children) part.userData.noSnow = true; // kept swept, so its markings show
@@ -205,9 +211,7 @@ export class HomeBase {
     this.buildHelipad();
     this.buildSupplyDump();
     this.buildRepairGantry();
-    const flag = this.buildFlag();
-    this.flagGeometry = flag;
-    this.flagRest = Float32Array.from(flag.attributes.position.array as ArrayLike<number>);
+    this.buildFlag();
     this.buildGuards();
     this.buildMotorPool();
     this.placeKeepsake();
@@ -320,14 +324,14 @@ export class HomeBase {
       for (let i = 0; i < 4; i++) {
         const t = -1.35 + i * 0.9 + (row % 2) * 0.3;
         const y = 7.35 + row * 0.32;
-        b.add(bag, plastic(SANDBAG), t, y, 1.7);
-        b.add(bag, plastic(SANDBAG), t, y, -1.7);
-        b.add(bag, plastic(SANDBAG), 1.7, y, t, 0, Math.PI / 2);
-        b.add(bag, plastic(SANDBAG), -1.7, y, t, 0, Math.PI / 2);
+        b.add(bag, sacking(SANDBAG), t, y, 1.7);
+        b.add(bag, sacking(SANDBAG), t, y, -1.7);
+        b.add(bag, sacking(SANDBAG), 1.7, y, t, 0, Math.PI / 2);
+        b.add(bag, sacking(SANDBAG), -1.7, y, t, 0, Math.PI / 2);
       }
     }
     for (const [x, z] of [[-1.7, -1.7], [1.7, -1.7], [-1.7, 1.7], [1.7, 1.7]]) b.add(new THREE.BoxGeometry(0.14, 1.9, 0.14), dark, x, 8.1, z);
-    b.add(new THREE.ConeGeometry(3.3, 1.4, 4), green, 0, 9.7, 0, 0, Math.PI / 4);
+    b.add(pyramidRoof(3.3, 1.4), green, 0, 9.7, 0);
     b.add(new THREE.BoxGeometry(3.9, 0.2, 3.9), dark, 0, 9.05, 0);
     b.add(new THREE.CylinderGeometry(0.04, 0.04, 1.6, 5), dark, 0, 10.9, 0); // lightning rod
     // Ladder up the inside face.
@@ -528,22 +532,29 @@ export class HomeBase {
 
   // ---------- pieces ----------
 
+  /** What the repair bay's roof covers. */
+  private get bayRoof(): Roof {
+    return { x: this.center.x, z: this.center.z, halfX: HALF_W, halfZ: HALF_L, yaw: Math.atan2(-Math.cos(this.gateAngle), -Math.sin(this.gateAngle)) };
+  }
+
   private buildPad(): void {
     // The ground here is dead level; the pad is sunk so its top sits just proud of it and tanks
     // drive across it rather than through it.
     const padR = BASE_RADIUS * 0.9;
-    this.mesh(new THREE.CylinderGeometry(padR, padR + 1, 0.3, 48), plastic(CONCRETE), this.root, 0, PAD_TOP - 0.15, 0);
+    underfoot(this.mesh(new THREE.CylinderGeometry(padR, padR + 1, 0.3, 48), pavedMaterial(4, { color: CONCRETE }, undefined, this.bayRoof), this.root, 0, PAD_TOP - 0.15, 0));
 
-    const white = new THREE.MeshStandardMaterial({ color: 0xf4f1e4, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 });
+    const white = pavedMaterial(4, { color: 0xc4c2b6, polygonOffset: true, polygonOffsetFactor: -0.6 }, CONCRETE, this.bayRoof);
     const star = new THREE.Mesh(new THREE.ShapeGeometry(starShape(11, 4.4)), white);
     star.rotation.x = -Math.PI / 2;
     star.rotation.z = -this.gateAngle - Math.PI / 2; // point the star at the gate
     star.position.y = PAD_TOP + 0.02;
-    this.root.add(star);
+    star.receiveShadow = true;
+    this.root.add(underfoot(star));
     const circle = new THREE.Mesh(new THREE.RingGeometry(12.5, 13.6, 64), white);
     circle.rotation.x = -Math.PI / 2;
     circle.position.y = PAD_TOP + 0.02;
-    this.root.add(circle);
+    circle.receiveShadow = true;
+    this.root.add(underfoot(circle));
 
     // A flat glowing stripe marks the repair zone (a raised ring would poke through the tracks).
     const healRing = new THREE.Mesh(new THREE.RingGeometry(padR - 1.2, padR - 0.2, 96), this.healRingMaterial);
@@ -554,11 +565,11 @@ export class HomeBase {
 
   private buildWall(): void {
     const gapHalf = Math.asin(GATE_HALF_WIDTH / WALL_RADIUS);
-    const bagGeo = new THREE.CapsuleGeometry(0.3, 0.75, 4, 8).rotateZ(Math.PI / 2).scale(1, 0.72, 1);
+    const bagGeo = sandbagGeometry(0.75, 0.3);
     const step = 1.25 / WALL_RADIUS;
     const rows = [0.25, 0.64, 1.03];
     const count = Math.ceil((Math.PI * 2) / step) * rows.length;
-    const bags = new THREE.InstancedMesh(bagGeo, plastic(SANDBAG), count);
+    const bags = new THREE.InstancedMesh(bagGeo, sacking(SANDBAG), count);
     bags.castShadow = true;
     bags.receiveShadow = true;
 
@@ -576,6 +587,7 @@ export class HomeBase {
       }
     });
     bags.count = n;
+    fromAfar(bags, 0.9, COARSE_FROM, bagGeo.userData.coarse as THREE.BufferGeometry);
     this.root.add(bags);
 
     // Colliders in ~10° chunks, skipping the gate.
@@ -592,14 +604,7 @@ export class HomeBase {
     const gapHalf = Math.asin(GATE_HALF_WIDTH / WALL_RADIUS);
     const green = plastic(ARMY_GREEN);
     const dark = plastic(shade(ARMY_GREEN, 0.7));
-    const beamMat = new THREE.MeshBasicMaterial({
-      color: 0xfff6c8,
-      transparent: true,
-      opacity: 0.05, // subtle in daylight; it's a toy searchlight, not a floodlight
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
+    const beamMat = beamMaterial(0xfff6c8, 0.05, 0); // subtle in daylight; it's a toy searchlight, not a floodlight
 
     for (const gateAngle of this.gateAngles) for (const side of [-1, 1]) {
       const a = gateAngle + side * (gapHalf + 0.07);
@@ -613,11 +618,11 @@ export class HomeBase {
       pivot.position.set(0, 8.3, 1.6);
       tower.add(pivot);
       this.mesh(new THREE.CylinderGeometry(0.32, 0.4, 0.6, 12).rotateX(Math.PI / 2), dark, pivot, 0, 0, 0.1);
-      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.3, 16), new THREE.MeshBasicMaterial({ color: 0xfff6c8 }));
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.3, 16), shining(0xfff6c8));
       lens.position.z = 0.41;
       pivot.add(lens);
       const beamLen = 34;
-      const beam = new THREE.Mesh(new THREE.ConeGeometry(5, beamLen, 24, 1, true).rotateX(-Math.PI / 2), beamMat);
+      const beam = new THREE.Mesh(new THREE.ConeGeometry(5, beamLen, 40, 16, true).rotateX(-Math.PI / 2), beamMat);
       beam.position.z = beamLen / 2 + 0.4;
       pivot.add(beam);
       pivot.rotation.x = 0.22; // aim down at the approach road
@@ -645,54 +650,20 @@ export class HomeBase {
 
   private buildTents(): void {
     const back = this.gateAngle + this.layout.turn + Math.PI;
-    const tri = new THREE.Shape();
-    tri.moveTo(-3.2, 0);
-    tri.lineTo(3.2, 0);
-    tri.lineTo(0, 3.4);
-    tri.closePath();
-    const tentGeo = new THREE.ExtrudeGeometry(tri, { depth: 8, bevelEnabled: false });
-    tentGeo.translate(0, 0, -4);
-    const flapGeo = new THREE.ShapeGeometry(
-      new THREE.Shape([new THREE.Vector2(-1, 0), new THREE.Vector2(1, 0), new THREE.Vector2(0, 2.1)]),
-    );
-    const canvas = plastic(shade(ARMY_GREEN, 0.9));
-    const dark = new THREE.MeshStandardMaterial({ color: 0x1d2a14, side: THREE.DoubleSide });
-
-    const rope = plastic(0xd9cfa8);
-    const wood = plastic(WOOD);
-    const cot = plastic(shade(ARMY_GREEN, 0.6));
+    const wood = timber(WOOD);
+    const cot = canvasCloth(shade(ARMY_GREEN, 0.6));
     for (const [off, name] of [[-0.42, 'tentL'], [0, 'tentM'], [0.42, 'tentR']] as const) {
       if (this.layout.skip.has(name)) continue;
       const p = this.polar(back + off, 45);
       const yaw = this.facingCenter(p.x, p.y);
       const tent = this.place(p.x, p.y, yaw);
-      const flap = new THREE.Mesh(flapGeo, dark);
-      flap.position.set(0, 0.01, 4.02);
-      tent.add(flap);
-
       const b = new PartBuilder();
-      b.add(tentGeo, canvas);
-      // Ridge pole with an upright at each end, and the door flaps rolled up above the entrance.
-      b.add(tubeZ(0.07, 0.07, 8.6, 6), wood, 0, 3.42, 0);
-      for (const z of [-4.3, 4.3]) b.add(new THREE.CylinderGeometry(0.06, 0.06, 3.5, 6), wood, 0, 1.75, z);
-      for (const s of [-1, 1]) b.add(new THREE.CylinderGeometry(0.13, 0.13, 1.9, 8), canvas, s * 0.95, 1.45, 4.05, 0, 0, s * 0.95);
-      // Guy ropes from the ridge ends and the sides out to pegs.
-      for (const z of [-4.3, 4.3]) {
-        const peg = new THREE.Vector3(0, 0.05, z * 1.45);
-        b.beam(new THREE.Vector3(0, 3.4, z), peg, 0.035, rope, true);
-        b.add(new THREE.BoxGeometry(0.08, 0.3, 0.08), wood, peg.x, 0.1, peg.z);
-      }
-      for (const s of [-1, 1]) {
-        for (const z of [-2.8, 0, 2.8]) {
-          const peg = new THREE.Vector3(s * 4.6, 0.05, z);
-          b.beam(new THREE.Vector3(s * 1.7, 1.6, z), peg, 0.03, rope, true);
-          b.add(new THREE.BoxGeometry(0.08, 0.3, 0.08), wood, peg.x, 0.1, peg.z);
-        }
-      }
+      // (Its open end is towards the pad.)
+      ridgeTent(b, new THREE.Vector3(), { long: 8, wide: 6.4, ridge: 3.4, eave: 1.25, color: shade(ARMY_GREEN, 0.9), turn: -Math.PI / 2 });
       // A camp cot and a footlocker just inside the door.
       b.add(new THREE.BoxGeometry(0.8, 0.12, 2), cot, -1.4, 0.45, 2.2);
       for (const [x, z] of [[-1.75, 1.3], [-1.05, 1.3], [-1.75, 3.1], [-1.05, 3.1]]) b.add(new THREE.BoxGeometry(0.05, 0.4, 0.05), wood, x, 0.2, z);
-      b.add(new THREE.BoxGeometry(0.9, 0.45, 0.5), wood, 1.3, 0.23, 3.2);
+      crate(b, 1.4, 0, 2.6, 0.95, 0.5, 0.55, 0.12, 2);
       b.buildInto(tent);
       this.solid(p.x, this.gy(p.x, p.y) + 1.6, p.y, 3.2, 1.6, 4, yaw);
     }
@@ -706,7 +677,7 @@ export class HomeBase {
     const top = PAD_TOP + 0.03; // a hair above the main pad so the two don't flicker
     this.mesh(new THREE.CylinderGeometry(11, 11.3, 0.25, 48), plastic(0x55604f), pad, 0, top - 0.125, 0).userData.noSnow = true;
 
-    const white = new THREE.MeshStandardMaterial({ color: 0xf4f1e4, polygonOffset: true, polygonOffsetFactor: -2 });
+    const white = new THREE.MeshStandardMaterial({ color: 0xf4f1e4, polygonOffset: true, polygonOffsetFactor: -0.6 });
     const ring = new THREE.Mesh(new THREE.RingGeometry(9.6, 10.3, 64), white);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = top + 0.02;
@@ -740,41 +711,24 @@ export class HomeBase {
     const p = this.polar(this.gateAngle + this.layout.turn - Math.PI / 2, 40);
     const yaw = this.facingCenter(p.x, p.y);
     const dump = this.place(p.x, p.y, yaw);
-    const crate = plastic(WOOD);
-    const drum = plastic(shade(ARMY_GREEN, 0.8));
-    const crateGeo = new THREE.BoxGeometry(1.6, 1.3, 1.6);
-    const drumGeo = new THREE.CylinderGeometry(0.45, 0.45, 1.3, 14);
-
-    const crates: [number, number, number, number][] = [
-      [-3, 0.65, 0, 0.1], [-1.3, 0.65, 0.2, -0.05], [-2.2, 1.95, 0.1, 0.3], [-3, 0.65, 1.7, 0.2], [0.4, 0.65, -0.3, 0],
-    ];
     const b = new PartBuilder();
-    const slat = plastic(shade(WOOD, 0.7));
     const rim = plastic(shade(ARMY_GREEN, 0.55));
-    for (const [x, y, z, r] of crates) {
-      b.add(crateGeo, crate, x, y, z, 0, r);
-      // Planked sides with corner battens and a stencilled lid band.
-      for (const dy of [-0.4, 0, 0.4]) b.add(new THREE.BoxGeometry(1.64, 0.06, 1.64), slat, x, y + dy, z, 0, r);
-      b.add(new THREE.BoxGeometry(1.66, 0.14, 0.3), slat, x, y + 0.66, z, 0, r);
+    const boxes: [number, number, number, number, number][] = [
+      [-3, 0, 0, 0.1, 0], [-1.3, 0, 0.2, -0.05, 1], [-2.2, 1.36, 0.1, 0.3, 2], [-3, 0, 1.7, 0.2, 3], [0.4, 0, -0.3, 0, 0],
+    ];
+    for (const [x, y, z, yaw, which] of boxes) crate(b, x, y, z, 1.6, 1.3, 1.6, yaw, which);
+    // Drums stood on pallets.
+    const slat = timber(shade(WOOD, 0.8));
+    for (const pz of [-0.6, 0.35]) {
+      for (const dz of [-0.42, -0.14, 0.14, 0.42]) b.add(new THREE.BoxGeometry(3, 0.05, 0.2), slat, 3.15, 0.175, pz + dz);
+      for (const dx of [-1.3, 0, 1.3]) b.add(new THREE.BoxGeometry(0.12, 0.15, 1), slat, 3.15 + dx, 0.075, pz);
     }
-    // Drums stood on pallets, with rims and filler caps.
-    for (const [px, pz] of [[3.15, -0.6], [3.15, 0.35]]) {
-      b.add(new THREE.BoxGeometry(3, 0.14, 1), crate, px, 0.07, pz);
-      for (const dx of [-1.2, 0, 1.2]) b.add(new THREE.BoxGeometry(0.12, 0.1, 1), slat, px + dx, 0.19, pz);
-    }
-    for (let i = 0; i < 6; i++) {
-      const x = 2.2 + (i % 3) * 0.95;
-      const z = -0.6 + Math.floor(i / 3) * 0.95;
-      b.add(drumGeo, drum, x, 0.85, z);
-      for (const dy of [-0.35, 0.35]) b.add(new THREE.TorusGeometry(0.46, 0.03, 4, 16), rim, x, 0.85 + dy, z, Math.PI / 2);
-      b.add(new THREE.CylinderGeometry(0.07, 0.07, 0.06, 8), rim, x + 0.2, 1.52, z);
-    }
+    for (let i = 0; i < 6; i++) drum(b, 2.2 + (i % 3) * 0.95, 0.2, -0.6 + Math.floor(i / 3) * 0.95, 1.3, shade(ARMY_GREEN, 0.8), i * 1.7);
     // Hand fuel pump on the end drum, and a pile of sandbags.
     b.add(new THREE.CylinderGeometry(0.04, 0.04, 0.9, 6), rim, 4.1, 1.95, -0.6);
     b.add(new THREE.BoxGeometry(0.2, 0.3, 0.2), rim, 4.1, 2.35, -0.6);
     b.add(new THREE.BoxGeometry(0.5, 0.05, 0.05), rim, 4.3, 2.5, -0.6, 0, 0, -0.4);
-    const bag = sandbagGeometry(0.7, 0.28);
-    for (let i = 0; i < 4; i++) b.add(bag, plastic(SANDBAG), -4.2 + (i % 2) * 0.8, 0.22 + Math.floor(i / 2) * 0.38, 3 - (i % 2) * 0.2, 0, 0.3);
+    bagWall(b, (t) => new THREE.Vector3(-4.7 + t * 2.2, 0, 3.2 - t * 0.5), 2.2, 2, 3);
     // Camouflage net on poles, sagging between them.
     const netGeo = new THREE.PlaneGeometry(10, 7, 14, 10).rotateX(-Math.PI / 2);
     const np = netGeo.attributes.position;
@@ -787,7 +741,7 @@ export class HomeBase {
     netGeo.computeVertexNormals();
     b.add(netGeo, new THREE.MeshStandardMaterial({ color: 0x5a6b34, side: THREE.DoubleSide, roughness: 1 }), -0.3, 3.4, 0.4);
     for (const [x, z] of [[-5, -3.2], [4.4, -3.2], [-5, 3.8], [4.4, 3.8]]) {
-      b.add(new THREE.CylinderGeometry(0.07, 0.07, 3.4, 6), plastic(WOOD), x, 1.7, z);
+      b.add(new THREE.CylinderGeometry(0.07, 0.07, 3.4, 6), timber(WOOD), x, 1.7, z);
       b.beam(new THREE.Vector3(x, 3.3, z), new THREE.Vector3(x * 1.35, 0.05, z * 1.35), 0.03, plastic(0xd9cfa8), true);
     }
     b.buildInto(dump);
@@ -800,18 +754,16 @@ export class HomeBase {
    */
   private buildRepairGantry(): void {
     // Local X spans across the gate line, so tanks drive through along local Z.
-    const yaw = Math.atan2(-Math.cos(this.gateAngle), -Math.sin(this.gateAngle));
+    const yaw = this.bayRoof.yaw;
     const bay = this.place(0, 0, yaw);
     const green = plastic(ARMY_GREEN);
     const dark = plastic(shade(ARMY_GREEN, 0.65));
-    const steel = plastic(0x6b7166);
-    const roofMat = new THREE.MeshPhysicalMaterial({ color: 0x8e9a78, roughness: 0.5, clearcoat: 0.4, side: THREE.DoubleSide });
+    const steel = ironwork(0x6b7166);
+    const roofMat = ironwork(0x59654a, 0.75).clone();
+    roofMat.side = THREE.DoubleSide;
     const yellow = plastic(0xffcc33);
     const black = plastic(0x222222);
     const red = plastic(0xc0392b);
-    const wood = plastic(WOOD);
-    const HALF_W = 6.5; // posts either side of the bay
-    const HALF_L = 8; // first and last frame along the bay
     const EAVE = 5.2;
     const RISE = 2.8; // arch height above the eaves
     const b = new PartBuilder();
@@ -819,13 +771,17 @@ export class HomeBase {
     const archPoint = (t: number, z: number, inset = 0) =>
       v(-Math.cos(t * Math.PI) * (HALF_W - inset), EAVE + Math.sin(t * Math.PI) * (RISE - inset), z);
 
-    // Portal frames: posts, an arched rafter in segments, and a tie beam.
+    // Portal frames: posts, and an arched rafter in segments (with nothing across, as the camera follows you in under them).
     for (let i = 0; i <= 4; i++) {
       const z = -HALF_L + i * 4;
       // (The posts themselves are built with the side walls below, so they fade with them.)
       for (const s of [-1, 1]) this.solid(...this.bayToBase(yaw, s * HALF_W, EAVE / 2, z), 0.3, EAVE / 2, 0.3, yaw);
-      for (let k = 0; k < 10; k++) b.beam(archPoint(k / 10, z), archPoint((k + 1) / 10, z), 0.35, green);
-      b.add(new THREE.BoxGeometry(HALF_W * 2, 0.25, 0.25), dark, 0, EAVE, z);
+      // (Each runs a little past the joint, or there'd be a notch on the outside of every bend.)
+      for (let k = 0; k < 10; k++) {
+        const [from, to] = [archPoint(k / 10, z), archPoint((k + 1) / 10, z)];
+        const past = to.clone().sub(from).setLength(0.035);
+        b.beam(from.sub(past), to.add(past), 0.35, green);
+      }
     }
     // Roof purlins running the length of the bay.
     for (const t of [0.12, 0.3, 0.5, 0.7, 0.88]) {
@@ -849,10 +805,14 @@ export class HomeBase {
 
     // Work lamps hanging from the roof between the frames, kept high so the chase cam sees over them.
     const lamps = new PartBuilder();
+    const bulb = shining(0xffe9b8, 2.6);
     for (const z of [-6, -2, 2, 6]) {
       lamps.add(new THREE.CylinderGeometry(0.02, 0.02, 0.8, 4), black, 0, EAVE + RISE - 0.6, z);
       lamps.add(new THREE.ConeGeometry(0.5, 0.4, 12, 1, true), dark, 0, EAVE + RISE - 1.1, z);
-      lamps.add(new THREE.SphereGeometry(0.16, 8, 6), plastic(0xfff3c0), 0, EAVE + RISE - 1.25, z);
+      lamps.add(new THREE.SphereGeometry(0.17, 12, 8), bulb, 0, EAVE + RISE - 1.25, z);
+      const glow = lampGlow(1.5, 0xffd890, 0.55);
+      glow.position.set(0, EAVE + RISE - 1.3, z);
+      bay.add(glow);
     }
     lamps.buildInto(bay);
 
@@ -860,15 +820,12 @@ export class HomeBase {
     // Each side has its own materials so it can fade out when it's between the camera and the tank.
     for (const s of [-1, 1]) {
       const side = new THREE.Group();
-      const sheet = new THREE.MeshPhysicalMaterial({ color: 0x8e9a78, roughness: 0.5, clearcoat: 0.4, transparent: true });
-      const glass = new THREE.MeshStandardMaterial({ color: 0x9fc6d8, emissive: 0x1d3440, roughness: 0.15, transparent: true });
-      const kerb = new THREE.MeshStandardMaterial({ color: 0xa99f86, roughness: 0.9, transparent: true });
-      const fade = (m: THREE.Material) => {
-        const c = m.clone();
-        c.transparent = true;
-        return c;
-      };
-      const [postMat, footMat, stripeA, stripeB] = [green, dark, yellow, black].map(fade);
+      const sheet = ironwork(0x59654a, 0.75).clone();
+      // (Old, dusty glass, that you can see the sky through, and that lets the sun in.)
+      const glass = new THREE.MeshStandardMaterial({ color: 0xa9b8b4, roughness: 0.12, transparent: true, opacity: 0.24, depthWrite: false });
+      const panes = new PartBuilder();
+      const kerb = masonry(0xa99f86).clone();
+      const [postMat, footMat, stripeA, stripeB] = [green, dark, yellow, black].map((m) => m.clone());
       const x = s * (HALF_W + 0.32);
       const len = HALF_L * 2;
       const w = new PartBuilder();
@@ -884,11 +841,14 @@ export class HomeBase {
       w.add(new THREE.BoxGeometry(0.4, 0.6, len + 0.4), kerb, x, 0.3, 0);
       w.add(new THREE.BoxGeometry(0.12, 3.2, len), sheet, x, 2.2, 0); // sheet below the windows
       w.add(new THREE.BoxGeometry(0.12, 0.5, len), sheet, x, EAVE - 0.25, 0); // strip above them
+      w.add(new THREE.BoxGeometry(0.5, 0.12, len + 0.4), sheet, x - s * 0.12, EAVE + 0.02, 0); // the plate the roof sits on
+      for (let i = 0; i <= 4; i++) w.add(new THREE.BoxGeometry(0.12, 1.2, i % 4 ? 0.94 : 0.5), sheet, x, 4.35, (-HALF_L + i * 4) * (i % 4 ? 1 : 0.98)); // behind the posts
       // Window band: panes between mullions, set into each bay between frames.
       for (let i = 0; i < 4; i++) {
         const z = -HALF_L + 2 + i * 4;
-        w.add(new THREE.BoxGeometry(0.06, 1.1, 3.1), glass, x, 4.35, z);
-        w.add(new THREE.BoxGeometry(0.14, 1.1, 0.12), sheet, x, 4.35, z);
+        panes.add(new THREE.PlaneGeometry(3.1, 1.1).rotateY(-s * (Math.PI / 2)), glass, x, 4.35, z);
+        for (const dz of [-0.78, 0, 0.78]) w.add(new THREE.BoxGeometry(0.1, 1.1, dz ? 0.05 : 0.12), sheet, x, 4.35, z + dz);
+        w.add(new THREE.BoxGeometry(0.1, 0.05, 3.1), sheet, x, 4.35, z);
       }
       w.add(new THREE.BoxGeometry(0.16, 0.1, len), sheet, x, 3.85, 0); // sill
       // Vertical corrugation ribs on both faces.
@@ -896,30 +856,20 @@ export class HomeBase {
         for (const f of [-1, 1]) w.add(new THREE.BoxGeometry(0.05, 3.2, 0.12), sheet, x + f * 0.08, 2.2, z);
       }
       w.buildInto(side);
+      panes.buildInto(side, false, false);
       bay.add(side);
-      this.bayWalls.push({ side: s, x, materials: [sheet, glass, kerb, postMat, footMat, stripeA, stripeB], opacity: 1 });
+      this.bayWalls.push({ side: s, x, materials: [sheet, kerb, postMat, footMat, stripeA, stripeB], opacity: 1 });
       this.solid(...this.bayToBase(yaw, x, EAVE / 2, 0), 0.25, EAVE / 2, HALF_L, yaw);
     }
     this.bayFrame = bay;
     this.bayHalf = { x: HALF_W, z: HALF_L };
 
-    // Workbenches down each side with toolboxes, a vice and pegboards of tools.
+    // Benches, tools and spares down each side.
     const kit = new PartBuilder();
     for (const s of [-1, 1]) {
       const x = s * (HALF_W - 0.9);
       for (const z of [-4.5, 4.5]) {
-        kit.add(new THREE.BoxGeometry(1.1, 0.12, 3.2), wood, x, 1.0, z);
-        for (const dz of [-1.4, 1.4]) for (const dx of [-0.45, 0.45]) kit.add(new THREE.BoxGeometry(0.08, 1.0, 0.08), steel, x + dx, 0.5, z + dz);
-        kit.add(new THREE.BoxGeometry(1.0, 0.08, 3.0), wood, x, 0.3, z); // lower shelf
-        kit.add(new THREE.BoxGeometry(0.6, 0.45, 0.9), red, x, 1.3, z - 0.8); // toolbox
-        kit.add(new THREE.BoxGeometry(0.62, 0.06, 0.92), black, x, 1.4, z - 0.8);
-        kit.add(new THREE.BoxGeometry(0.3, 0.25, 0.25), steel, x - s * 0.25, 1.2, z + 0.9); // vice
-        kit.add(new THREE.BoxGeometry(0.1, 1.6, 3.0), wood, s * (HALF_W - 0.25), 2.3, z); // pegboard
-        for (let t = 0; t < 5; t++) {
-          const tz = z - 1.1 + t * 0.55;
-          kit.add(new THREE.BoxGeometry(0.06, 0.5 + (t % 2) * 0.2, 0.08), t % 2 ? red : steel, s * (HALF_W - 0.33), 2.4, tz);
-          kit.add(new THREE.BoxGeometry(0.06, 0.12, 0.26), steel, s * (HALF_W - 0.33), 2.7 + (t % 2) * 0.1, tz);
-        }
+        fitOut(kit, s * (HALF_W - 0.22), z, (z > 0 ? 0 : 1) + (s > 0 ? 2 : 0));
         this.solid(...this.bayToBase(yaw, x, 0.6, z), 0.55, 0.6, 1.6, yaw);
       }
       // Air-hose reel on a middle post.
@@ -934,7 +884,7 @@ export class HomeBase {
     kit.add(new THREE.BoxGeometry(0.9, 0.2, 0.6), dark, 4.6, 0.12, -out);
     for (let i = 0; i < 4; i++) kit.add(new THREE.CylinderGeometry(0.6, 0.6, 0.3, 16), dark, -4.4, 0.15 + i * 0.32, -out, 0, i * 0.4);
     // Floor paint: bay edges, entrance chevrons.
-    const paint = new THREE.MeshStandardMaterial({ color: 0xffcc33, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    const paint = pavedMaterial(4, { color: 0xe0ac2a, polygonOffset: true, polygonOffsetFactor: -1.2, polygonOffsetUnits: -4 }, CONCRETE, this.bayRoof);
     for (const s of [-1, 1]) kit.add(new THREE.PlaneGeometry(0.35, HALF_L * 2 + 6).rotateX(-Math.PI / 2), paint, s * (HALF_W - 1.8), 0.08, 0);
     for (const e of [-1, 1]) {
       for (let c = 0; c < 3; c++) {
@@ -971,10 +921,15 @@ export class HomeBase {
       // The wall's line separates the camera from the tank, somewhere along the bay.
       const between = Math.sign(cam.x - wall.x) !== Math.sign(tank.x - wall.x) && (near(cam) || near(tank)) && cam.y < 12;
       const goal = between ? 0.15 : 1;
-      wall.opacity += (goal - wall.opacity) * Math.min(1, dt * 10);
+      wall.opacity += (goal - wall.opacity) * (this.time < 0.5 ? 1 : Math.min(1, dt * 10));
       for (const m of wall.materials) {
-        m.opacity = wall.opacity;
-        m.depthWrite = wall.opacity > 0.95;
+        const solid = wall.opacity > 0.98;
+        m.opacity = solid ? 1 : wall.opacity;
+        m.depthWrite = solid;
+        if (m.transparent === solid) {
+          m.transparent = !solid;
+          m.needsUpdate = true;
+        }
       }
     }
   }
@@ -985,22 +940,15 @@ export class HomeBase {
     return [p.x, y, p.z];
   }
 
-  private buildFlag(): THREE.PlaneGeometry {
+  private buildFlag(): void {
     const p = this.polar(this.gateAngle + this.layout.flagSide * FLAG_SPOT.angle, FLAG_SPOT.r);
     this.mesh(new THREE.CylinderGeometry(0.12, 0.16, 12, 10), plastic(0xd8d8d0), this.root, p.x, this.gy(p.x, p.y) + 6, p.y);
     this.mesh(new THREE.SphereGeometry(0.25, 10, 8), plastic(0xffcc33), this.root, p.x, this.gy(p.x, p.y) + 12.1, p.y);
     this.solid(p.x, this.gy(p.x, p.y) + 3, p.y, 0.2, 3, 0.2, 0);
 
-    const geo = new THREE.PlaneGeometry(4, 2.5, 16, 4);
-    geo.translate(2, 0, 0); // hoist edge at the pole
-    const flag = new THREE.Mesh(
-      geo,
-      new THREE.MeshStandardMaterial({ map: flagTexture(), side: THREE.DoubleSide, roughness: 0.8 }),
-    );
+    const flag = flyingFlag(4, 2.5, { map: flagTexture() });
     flag.position.set(p.x + 0.12, this.gy(p.x, p.y) + 10.6, p.y);
-    flag.castShadow = true;
     this.root.add(flag);
-    return geo;
   }
 
   private buildGuards(): void {
@@ -1037,20 +985,10 @@ export class HomeBase {
       s.pivot.rotation.y = Math.sin(this.time * 0.45 + s.phase) * 0.7;
     }
 
-    // Flag ripple: displace along Z, increasing away from the pole.
-    const pos = this.flagGeometry.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const x = this.flagRest[i * 3];
-      const y = this.flagRest[i * 3 + 1];
-      const wave = Math.sin(x * 1.6 - this.time * 5 + y * 0.4) * 0.22 * (x / 4);
-      pos.setZ(i, this.flagRest[i * 3 + 2] + wave);
-    }
-    pos.needsUpdate = true;
-
     const pulse = repairing ? 0.6 + 0.6 * Math.abs(Math.sin(this.time * 6)) : 0.2;
     this.beaconMaterial.emissiveIntensity = pulse;
     for (const b of this.beacons) b.rotation.y += dt * (repairing ? 8 : 0.5);
-    this.healRingMaterial.emissiveIntensity = repairing ? 0.7 + 0.5 * Math.sin(this.time * 4) : 0.5;
+    this.healRingMaterial.emissiveIntensity = repairing ? 0.7 + 0.5 * Math.sin(this.time * 4) : 0.5 * nightfall.dark; // (by day it's paint)
   }
 }
 

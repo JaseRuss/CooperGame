@@ -119,6 +119,19 @@ const planned = plan();
 export const SITES: Site[] = planned.sites;
 export const LAKES: Lake[] = planned.lakes;
 
+/** How much of a lake's radius the land may take back, where it comes furthest out into it. */
+export const LAKE_BITE = 0.27;
+
+/**
+ * How far a lake reaches from its middle, going round: bays out to its `radius`, and points of land
+ * between them. `a` is the angle from +x towards +z.
+ */
+export function lakeReach(lake: Lake, a: number): number {
+  const k = lake.cx * 0.013 + lake.cz * 0.007;
+  const land = Math.sin(a * 2 + k * 3) * 0.42 + Math.sin(a * 3 + k * 7) * 0.34 + Math.sin(a * 5 + k * 11) * 0.24;
+  return lake.radius * (1 - LAKE_BITE * (0.5 + 0.5 * land));
+}
+
 /** Enemy bases alternate between the tan and blue armies. */
 export function enemyArmyOfSite(site: Site): EnemyArmy {
   return SITES.filter((s) => s.kind === 'enemyBase').indexOf(site) % 2 === 0 ? 'tan' : 'blue';

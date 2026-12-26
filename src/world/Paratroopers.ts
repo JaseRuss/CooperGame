@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { PartBuilder } from '../utils/modelKit';
 import { plastic, shade, ARMY_GREEN } from '../utils/plastic';
-import { surfaceHeightAt, waterDepthAt } from './Terrain';
+import { waterDepthAt } from './Terrain';
+import { footingAt } from './footing';
 
 /** How high above the ground the chutes open, and how fast they come down (metres, m/s). */
 const DROP_HEIGHT = 75;
@@ -82,7 +83,7 @@ export class Paratroopers {
       }
       const cx = x + Math.cos(a) * r;
       const cz = z + Math.sin(a) * r;
-      const y = surfaceHeightAt(cx, cz) + DROP_HEIGHT + Math.random() * 14;
+      const y = footingAt(cx, cz) + DROP_HEIGHT + Math.random() * 14;
       root.position.set(cx, y, cz);
       this.scene.add(root);
       chutes.push({ root, x: cx, z: cz, y, swayPhase: Math.random() * 6 });
@@ -97,7 +98,7 @@ export class Paratroopers {
       for (let i = drop.chutes.length - 1; i >= 0; i--) {
         const c = drop.chutes[i];
         c.y -= FALL_SPEED * dt;
-        const ground = surfaceHeightAt(c.x, c.z) + waterDepthAt(c.x, c.z);
+        const ground = footingAt(c.x, c.z) + waterDepthAt(c.x, c.z);
         if (c.y <= ground) {
           this.scene.remove(c.root);
           drop.chutes.splice(i, 1);

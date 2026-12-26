@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { GraphicsQuality } from '../core/Settings';
+import { glare } from './film';
 import { lookTime } from './shader';
 
 interface Shelter {
@@ -11,6 +12,8 @@ interface Shelter {
   yaw: number;
 }
 
+const WHITE = new THREE.Color(1, 1, 1);
+const smooth = (b: number): number => THREE.MathUtils.smoothstep(b, 0.45, 0.9);
 const shelters: Shelter[] = [];
 /** The nearest few shelters are checked for every flake. */
 const MAX_SHELTERS = 6;
@@ -52,7 +55,7 @@ export class Snowfall {
       uniforms: {
         time: lookTime,
         pixels: { value: 360 },
-        light: { value: 1 },
+        light: { value: new THREE.Color(1, 1, 1) },
         boxes: { value: this.boxes },
         turns: { value: this.turns },
       },
@@ -75,10 +78,10 @@ export class Snowfall {
           float away = -view.z;
           float size = mix(0.035, 0.075, r) * mix(1.0, 2.6, kind.x);
           float px = size * projectionMatrix[1][1] * pixels / max(away, 0.1);
-          gl_PointSize = clamp(px, 1.5, 22.0);
+          gl_PointSize = clamp(px, 1.5, 22.0) * 1.35;
           // Fades in at the edges of its box, out right in front of the lens, and with size when it's under a pixel or two.
           float edge = 1.0 - smoothstep(0.36, 0.5, length((at - cameraPosition) / room));
-          vShow = edge * smoothstep(0.5, 1.8, away) * clamp(px / 1.5, 0.25, 1.0);
+          vShow = edge * smoothstep(0.5, 1.8, away) * clamp(px / 1.5, 0.25, 1.0) * mix(1.0, 0.45, smoothstep(5.0, 20.0, px));
           for (int i = 0; i < ${MAX_SHELTERS}; i++) {
             vec2 d = at.xz - boxes[i].xy;
             d = vec2(d.x * turns[i].x - d.y * turns[i].y, d.x * turns[i].y + d.y * turns[i].x);
@@ -87,11 +90,12 @@ export class Snowfall {
           if (vShow <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform float light;
+        uniform vec3 light;
         varying float vShow;
         void main() {
           float d = length(gl_PointCoord - 0.5) * 2.0;
-          float a = (1.0 - smoothstep(0.35, 1.0, d)) * vShow * 0.9;
+          // Soft all the way across, and the nearer (and more out of focus) it is, the thinner.
+          float a = (exp(-d * d * 2.6) - 0.074) * vShow;
           if (a < 0.02) discard;
           gl_FragColor = vec4(vec3(0.95, 0.97, 1.0) * light, a);
           #include <colorspace_fragment>
@@ -114,7 +118,10 @@ export class Snowfall {
     u.pixels.value = renderer.getCurrentViewport(this.viewport).w / 2;
     // The flakes are only as bright as the evening.
     const c = this.scene.fog?.color;
-    u.light.value = c ? Math.min(1, 0.4 + (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) * 1.6) : 1;
+    const bright = c ? Math.min(1, 0.4 + (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) * 1.6) : 1;
+    const light = (u.light.value as THREE.Color).setScalar(1);
+    if (c) light.copy(c).multiplyScalar(1 / Math.max(c.r, c.g, c.b, 0.001)).lerp(WHITE, 0.35 + 0.65 * smooth(bright));
+    light.multiplyScalar(bright * glare.value);
     camera.getWorldPosition(this.eye);
     const { x, z } = this.eye;
     const near = shelters.filter((s) => Math.hypot(s.x - x, s.z - z) < 90 + Math.max(s.halfX, s.halfZ));

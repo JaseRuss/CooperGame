@@ -15,9 +15,8 @@ const CREDITS: { site: string; url: string; items: string }[] = [
   {
     site: 'kenney.nl',
     url: 'https://kenney.nl',
-    items: 'City Kit Suburban, Commercial, Industrial and Roads, Car Kit, Nature Kit (jungle trees and plants); Sci-fi, Impact and Interface Sounds · CC0',
+    items: 'City Kit Suburban, Commercial, Industrial and Roads, and Car Kit; Sci-fi, Impact and Interface Sounds · CC0',
   },
-  { site: 'poly.pizza', url: 'https://poly.pizza', items: 'Wooden huts and shacks by Quaternius · CC0' },
   { site: 'openstreetmap.org', url: 'https://www.openstreetmap.org/copyright', items: 'The streets, houses, gardens and woods of Penicuik © OpenStreetMap contributors · ODbL' },
   { site: 'registry.opendata.aws', url: 'https://registry.opendata.aws/terrain-tiles/', items: 'The lie of the land in Penicuik: Terrain Tiles (Mapzen terrarium elevation, from public sources incl. SRTM and EU-DEM)' },
   { site: 'fonts.google.com', url: 'https://fonts.google.com/specimen/Black+Ops+One', items: 'Black Ops One font by James Grieshaber and Eben Sorkin · SIL Open Font License' },
@@ -684,7 +683,7 @@ export class HUD {
       link.rel = 'noopener';
       line.append(`: ${c.items}`);
     }
-    el('div', 'subtle', credits, 'Tanks, soldiers, bases, the music and everything else are made in code.');
+    el('div', 'subtle', credits, 'Tanks, soldiers, bases, trees, skies, the music and everything else are made in code.');
 
     // --- crosshair: where the shell will land ---
     this.crosshair = el('div', 'crosshair', root);

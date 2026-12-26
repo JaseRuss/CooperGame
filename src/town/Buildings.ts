@@ -10,8 +10,17 @@ import { CAR_TYPES, parkedCars, type CarPlacement } from './Cars';
 import { OpeningWriter, WINDOWS, SCHOOL_WINDOW, DOUBLE_DOOR, DOOR_CELLS, GARAGE_DOORS, type Cell } from './Openings';
 import { CHRISTMAS } from '../core/season';
 import { christmasTree, festiveMesh, festivePlastic, put, star, wreath } from '../look/festive';
+import { groveIn } from '../look/flora/Grove';
+import { HEDGE, HEDGE_PIECE, HEDGEROW, WOODLAND, type Species } from '../look/flora/species';
 import { frost } from '../look/ground';
-import { paint, snowy, twinkle } from '../look/shader';
+import { placement } from '../utils/instancing';
+import { estateDetail, paint, snowy, twinkle } from '../look/shader';
+import { hedgeMass, ironwork, masonry, sacking, timber } from '../look/aged';
+import { flyingFlag } from '../look/flag';
+import { crate, drum } from '../world/stores';
+import { machineGun } from '../trench/Guns';
+import { buildTruck } from '../world/Vehicles';
+import { roadBarrier, sentryBox } from '../world/checkpoint';
 
 /** White and pale grey render on most of the new houses (as in a drone shot of the estate), some buff, a few rows of red brick. */
 const WALLS = [0xf4f3ef, 0xefeee9, 0xe9e8e3, 0xf6f4ee, 0xe3e2dd, 0xdcdbd6, 0xece6d8, 0xd9c7a8, 0xf1f0ec, 0xa9654e, 0xb5765c];
@@ -70,22 +79,39 @@ class Writer {
   readonly pos: number[] = [];
   readonly col: number[] = [];
   readonly norm: number[] = [];
+  /** Whether it's plain plastic (gutters, bargeboards) rather than what its colour says, and how far up from the ground it is. */
+  readonly uv: number[] = [];
+  /** Set while putting up plastic trimmings. */
+  plain = false;
   private readonly c = new THREE.Color();
 
-  tri(a: THREE.Vector3, b: THREE.Vector3, d: THREE.Vector3, color: number): void {
+  tri(a: THREE.Vector3, b: THREE.Vector3, d: THREE.Vector3, color: number, up?: (p: THREE.Vector3) => number): void {
     this.c.setHex(color);
     const n = b.clone().sub(a).cross(d.clone().sub(a)).normalize();
     for (const p of [a, b, d]) {
       this.pos.push(p.x, p.y, p.z);
       this.norm.push(n.x, n.y, n.z);
       this.col.push(this.c.r, this.c.g, this.c.b);
+      this.uv.push(this.plain ? 1 : 0, up ? up(p) : 9);
     }
   }
 
   /** A quad a-b-c-d, counter-clockwise seen from the side it faces. */
-  quad(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, color: number): void {
-    this.tri(a, b, c, color);
-    this.tri(a, c, d, color);
+  quad(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, color: number, up?: (p: THREE.Vector3) => number): void {
+    this.tri(a, b, c, color, up);
+    this.tri(a, c, d, color, up);
+  }
+
+  /** A pipe or gutter from `a` to `b`, `r` thick, with `n` sides (or, with `half`, only the lower half of one). */
+  pipe(a: THREE.Vector3, b: THREE.Vector3, r: number, color: number, n = 6, half = false): void {
+    const along = b.clone().sub(a).normalize();
+    const u = Math.abs(along.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0).cross(along).normalize();
+    const v = along.clone().cross(u);
+    const at = (p: THREE.Vector3, k: number) => {
+      const q = half ? Math.PI + (k / n) * Math.PI : (k / n) * Math.PI * 2;
+      return p.clone().addScaledVector(u, Math.cos(q) * r).addScaledVector(v, Math.sin(q) * r);
+    };
+    for (let k = 0; k < n; k++) this.quad(at(a, k), at(a, k + 1), at(b, k + 1), at(b, k), color);
   }
 
   build(material: THREE.Material): THREE.Mesh {
@@ -93,6 +119,7 @@ class Writer {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.norm, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, material);
     m.castShadow = true;
@@ -261,7 +288,7 @@ export interface Roadblock {
   at: Pt;
   /** Uphill, the way the attack comes from. */
   facing: Pt;
-  flagMaterial: THREE.MeshPhysicalMaterial;
+  flagMaterial: THREE.MeshStandardMaterial;
   posts: Pt[];
   /** The machine-gun nest: where its gunner stands, and the gun (it turns to follow his aim). */
   gunner: Pt;
@@ -303,7 +330,7 @@ export class Buildings {
     const rng = mulberry32(2611);
     for (const b of town.buildings) this.building(b, walls, rng);
     this.school = this.buildSchool();
-    const mesh = walls.build(snowed(withDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), 'building')));
+    const mesh = walls.build(snowed(estateDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }))));
     if (CHRISTMAS) this.fairyLights();
     this.group.add(mesh);
     this.group.add(this.openings.build());
@@ -466,7 +493,8 @@ export class Buildings {
     }
     // A chimney on many of them.
     if (!garage && rng() < 0.45) {
-      const cs = (rng() < 0.5 ? -1 : 1) * (L - 0.9);
+      // (On a hipped roof it's at the end of the ridge, or it'd stand up like a factory's.)
+      const cs = (rng() < 0.5 ? -1 : 1) * (hip ? Math.max(0, L - W) * 0.95 : L - 0.9);
       const cy = ridge + 0.9;
       const ch = [[-0.4, -0.35], [-0.4, 0.35], [0.4, 0.35], [0.4, -0.35]] as const;
       for (let i = 0; i < 4; i++) {
@@ -474,7 +502,10 @@ export class Buildings {
         this.wall(w, at(cs + a0, b0, y1), at(cs + a1, b1, y1), at(cs + a1, b1, cy), at(cs + a0, b0, cy), 0x9a8a7a, false);
       }
       w.quad(at(cs - 0.4, -0.35, cy), at(cs - 0.4, 0.35, cy), at(cs + 0.4, 0.35, cy), at(cs + 0.4, -0.35, cy), 0x5a4a40);
+      for (const p of [-0.18, 0.18]) w.pipe(at(cs + p, 0, cy), at(cs + p, 0, cy + 0.34), 0.11, 0xa8623f, 8);
     }
+    const look = hash(r.c.x, r.c.z);
+    this.trimmings(w, at, L, W, eave, ridge, o, hip, roofColor, look, garage);
     // Windows along both long sides, a storey at a time, and the front door on the street side.
     const n = Math.max(1, Math.floor((2 * L) / 3.1));
     // The front faces the road: a long side, or an end when the road runs past that end instead
@@ -490,7 +521,6 @@ export class Buildings {
       else this.eaves.push([at(-L - o, front * (W + o + 0.03), y), at(L + o, front * (W + o + 0.03), y)]);
     }
     const doorAt = n > 1 ? Math.floor(n / 2) : -1;
-    const look = hash(r.c.x, r.c.z);
     // The way each long side faces (+t), and each end (+s).
     const sideN = (side: number) => [-r.uz * side, r.ux * side] as const;
     const endN = (side: number) => [r.ux * side, r.uz * side] as const;
@@ -530,6 +560,88 @@ export class Buildings {
       if (wide) end(W * 0.4, floor + 0.95, 0.6, 1.2, win, 'sill');
       for (let lv = 1; lv < levels; lv++) end(0, floor + 0.95 + lv * storey, 0.6, 1.2, win, 'sill');
     }
+    // The ends have a small window or two: the landing's and the bathroom's, and downstairs perhaps one by the sink.
+    if (W < 2.4) return;
+    for (const side of [-1, 1]) {
+      if (endOn && side === (Math.sign(ds) || 1)) continue;
+      const pick = hash(r.c.x + side * 3.1, r.c.z);
+      const end = (t: number, yb: number, hw: number, h: number) => this.opening(w, at(side * (L + 0.03), t, yb), ...endN(side), hw, h, win, 'sill');
+      for (let lv = 1; lv < levels; lv++) if (pick < 0.85) end(W * (pick < 0.5 ? -0.32 : 0.28), floor + 1.15 + lv * storey, 0.42, 1);
+      if (pick * 13 % 1 < 0.55) end(W * (pick < 0.5 ? 0.34 : -0.3), floor + 1.05, 0.5, 1.05);
+      // Where the gas and electricity are read, and a vent or two.
+      const box = (t: number, yb: number, hw: number, h: number, out: number, color: number) => {
+        const [nx, nz] = endN(side);
+        const q = (s: number, y: number, d: number) => new THREE.Vector3(nx * d, y, nz * d).add(at(side * L, t + s * side, yb));
+        const [f0, f1, f2, f3] = [q(-hw, 0, out), q(hw, 0, out), q(hw, h, out), q(-hw, h, out)];
+        const [b0, b1, b2, b3] = [q(-hw, 0, 0), q(hw, 0, 0), q(hw, h, 0), q(-hw, h, 0)];
+        w.plain = true;
+        for (const [a, b, c, d] of [[f0, f1, f2, f3], [f3, f2, b2, b3], [b0, f0, f3, b3], [f1, b1, b2, f2]]) w.quad(a, b, c, d, color);
+        w.plain = false;
+      };
+      if (pick > 0.35) box(-W * 0.72, floor + 0.55, 0.24, 0.6, 0.09, 0xe6e4dc);
+      box(W * 0.05, floor + 2.3, 0.11, 0.11, 0.025, 0xcfccc4);
+      if (levels > 1) box(W * 0.62, floor + storey + 2.1, 0.11, 0.11, 0.025, 0xcfccc4);
+    }
+  }
+
+  /**
+   * What runs along the edges of a pitched roof: boards and a gutter at the eaves, pipes down at the
+   * corners, bargeboards up the gables, and tiles over the ridge and the hips. Nothing to bump into.
+   */
+  private trimmings(w: Writer, at: (s: number, t: number, y: number) => THREE.Vector3, L: number, W: number, eave: number, ridge: number, o: number, hip: boolean, roofColor: number, look: number, garage: boolean): void {
+    const board = look * 5 % 1 < 0.55 ? 0xe9e8e2 : look * 5 % 1 < 0.8 ? 0x3c4043 : 0x6b4f38;
+    const pipes = look * 5 % 1 < 0.35 ? 0xe4e3de : 0x2e3133;
+    const deep = garage ? 0.12 : 0.18;
+    const both = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3) => {
+      w.quad(a, b, c, d, board);
+      w.quad(d, c, b, a, board);
+    };
+    w.plain = true;
+    const down = new THREE.Vector3(0, -deep, 0);
+    const rim: [THREE.Vector3, THREE.Vector3][] = [
+      [at(-L - o, W + o, eave), at(L + o, W + o, eave)],
+      [at(L + o, -W - o, eave), at(-L - o, -W - o, eave)],
+    ];
+    if (hip) rim.push([at(L + o, W + o, eave), at(L + o, -W - o, eave)], [at(-L - o, -W - o, eave), at(-L - o, W + o, eave)]);
+    for (const [a, b] of rim) {
+      both(a.clone().add(down), b.clone().add(down), b, a);
+      // The gutter hangs just outside its board (which way is out: to the right of a to b, seen from above).
+      const out = b.clone().sub(a).normalize();
+      out.set(-out.z, -0.045, out.x).multiplyScalar(0.06);
+      out.y = -0.05;
+      w.pipe(a.clone().add(out), b.clone().add(out), 0.058, pipes, 5, true);
+      // (and its inside, seen from an upstairs window)
+      w.pipe(b.clone().add(out), a.clone().add(out), 0.05, pipes, 4, true);
+    }
+    if (!hip) {
+      for (const s of [-L - o, L + o]) for (const t of [-W - o, W + o]) both(at(s, t, eave - deep), at(s, 0, ridge - deep), at(s, 0, ridge + 0.02), at(s, t, eave + 0.02));
+    }
+    // Down at the corners of each long side, back under the eaves to the wall.
+    const spots: [number, number][] = garage ? [[-L + 0.12, W]] : [[-L + 0.16, W], [L - 0.16, -W], ...(L > 9 ? ([[L - 0.16, W], [-L + 0.16, -W]] as [number, number][]) : [])];
+    for (const [s, t] of spots) {
+      const sign = Math.sign(t);
+      const top = at(s, t + sign * (o + 0.04), eave - 0.09);
+      const bend = at(s, t + sign * 0.06, eave - 0.45);
+      const foot = at(s, t + sign * 0.06, 0);
+      foot.y = this.ground(foot) + 0.08;
+      w.pipe(top, bend, 0.034, pipes);
+      w.pipe(bend, foot, 0.034, pipes);
+      w.pipe(foot, at(s, t + sign * 0.17, foot.y - 0.07), 0.034, pipes);
+    }
+    w.plain = false;
+    // Ridge tiles, and down the hips.
+    const cap = new THREE.Color(roofColor).multiplyScalar(0.82).getHex();
+    const lay = (a: THREE.Vector3, b: THREE.Vector3) => {
+      const across = new THREE.Vector3(0, 1, 0).cross(b.clone().sub(a)).normalize().multiplyScalar(0.13);
+      const over = new THREE.Vector3(0, 0.05, 0);
+      const drop = new THREE.Vector3(0, -0.035, 0);
+      const [a1, b1] = [a.clone().add(over), b.clone().add(over)];
+      w.quad(a.clone().add(across).add(drop), b.clone().add(across).add(drop), b1, a1, cap);
+      w.quad(b.clone().sub(across).add(drop), a.clone().sub(across).add(drop), a1, b1, cap);
+    };
+    const rl = hip ? Math.max(0, L - W) : L + o;
+    if (rl > 0.05) lay(at(-rl, 0, ridge), at(rl, 0, ridge));
+    if (hip) for (const s of [-1, 1]) for (const t of [-1, 1]) lay(at(s * (L + o), t * (W + o), eave), at(s * rl, 0, ridge));
   }
 
   /**
@@ -574,7 +686,7 @@ export class Buildings {
 
   /** A wall quad, and (unless it's a chimney) the same two triangles in the collider. */
   private wall(w: Writer, a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, color: number, solid = true): void {
-    w.quad(a, b, c, d, color);
+    w.quad(a, b, c, d, color, solid ? (p) => p.y - this.ground(p) : undefined);
     if (solid) this.colliderTris.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, a.x, a.y, a.z, c.x, c.y, c.z, d.x, d.y, d.z);
   }
 
@@ -681,7 +793,7 @@ export class Buildings {
       const t = { x: poleAt.x + ((cc.x - c.x) / d) * 5, z: poleAt.z + ((cc.z - c.z) / d) * 5 };
       this.group.add(festiveMesh(put(christmasTree(9, 9), t.x, this.ground(t), t.z)));
     }
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.4).translate(1.15, 0, 0), new THREE.MeshStandardMaterial({ color: 0x4b7a2e, side: THREE.DoubleSide }));
+    const flag = flyingFlag(2.2, 1.4, { color: 0x4b7a2e });
     flag.position.set(poleAt.x, py + 1.2, poleAt.z);
     flag.rotation.y = Math.atan2(cc.z - c.z, c.x - cc.x);
     this.group.add(flag);
@@ -783,8 +895,8 @@ export class Buildings {
     };
 
     const H = 3.5, GATE = 0.85, BAR_H = 2.5;
-    const steel = plastic(0x50555a), post = plastic(0x3a3d40), concrete = plastic(0xa8a59c), wire = plastic(0x5b5f63);
-    const wood = plastic(0x6b4a2e), woodLight = plastic(0x7d5a38), woodDark = plastic(0x4f3622), tin = plastic(0x8d9396), tinDark = plastic(0x6f7578);
+    const steel = plastic(0x50555a), post = plastic(0x3a3d40), concrete = masonry(0xa8a59c), wire = plastic(0x5b5f63);
+    const wood = timber(0x6b4a2e), woodLight = timber(0x7d5a38), woodDark = timber(0x4f3622), tin = ironwork(0x8d9396), tinDark = ironwork(0x6f7578);
     const glow = new THREE.MeshStandardMaterial({ color: 0xffb060, emissive: 0xff7a20, emissiveIntensity: 1.6 });
     const bar = new THREE.CylinderGeometry(0.035, 0.035, BAR_H, 5);
     const spike = new THREE.ConeGeometry(0.055, 0.16, 5);
@@ -859,12 +971,12 @@ export class Buildings {
     side(-GATE, H, -H, H, 1);
 
     // The ground: trodden dirt, darker where they pace inside.
-    const dirtMat = new THREE.MeshStandardMaterial({ color: 0x7d6a4e, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    const dirtMat = new THREE.MeshStandardMaterial({ color: 0x7d6a4e, roughness: 1, polygonOffset: true, polygonOffsetFactor: -0.3, polygonOffsetUnits: -4 });
     const dirt = new THREE.Mesh(new THREE.CircleGeometry(H * 1.75, 24).rotateX(-Math.PI / 2), dirtMat);
     dirt.position.set(at.x, this.ground(at) + 0.06, at.z);
     dirt.receiveShadow = true;
     this.group.add(dirt);
-    const inner = new THREE.Mesh(new THREE.CircleGeometry(H * 0.95, 20).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x5f5038, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }));
+    const inner = new THREE.Mesh(new THREE.CircleGeometry(H * 0.95, 20).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x5f5038, roughness: 1, polygonOffset: true, polygonOffsetFactor: -0.45, polygonOffsetUnits: -6 }));
     inner.position.set(at.x, this.ground(at) + 0.07, at.z);
     inner.receiveShadow = true;
     this.group.add(inner);
@@ -975,7 +1087,7 @@ export class Buildings {
 
     // ---- the guards' corner: sandbags, a brazier, a table and stools, a lamp, a sign, the flag ----
     const bag = sandbagGeometry();
-    const bagMat = plastic(0xb5a47a), bagDark = plastic(0xa39368);
+    const bagMat = sacking(0xb5a47a), bagDark = sacking(0xa39368);
     for (let j = 0; j < 6; j++) {
       const s = 2.0 + j * 0.85, t = H + 2.4 + (j - 2.5) * (j - 2.5) * 0.07;
       for (let row = 0; row < 3; row++) put(bag, row % 2 ? bagDark : bagMat, s, t, 0.2 + row * 0.38, (j - 2.5) * -0.08 + (row % 2) * 0.05);
@@ -996,13 +1108,13 @@ export class Buildings {
     put(new THREE.BoxGeometry(0.08, 1.7, 0.08), wood, -GATE - 1.3, H + 0.5, 0.85);
     put(new THREE.BoxGeometry(0.08, 1.7, 0.08), wood, -GATE - 2.5, H + 0.5, 0.85);
     const fq = P(H + 0.8, -H);
-    p.add(new THREE.CylinderGeometry(0.06, 0.06, 4.5, 8), plastic(0x6b4a2e), fq.x, G(H + 0.8, -H) + 2.25, fq.z);
+    p.add(new THREE.CylinderGeometry(0.06, 0.06, 4.5, 8), timber(0x6b4a2e), fq.x, G(H + 0.8, -H) + 2.25, fq.z);
     p.buildInto(this.group);
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.6), new THREE.MeshStandardMaterial({ map: penSign(), roughness: 0.8 }));
     sign.position.copy(W(-GATE - 1.9, H + 0.55, 1.35));
     sign.rotation.y = yaw + Math.PI;
     this.group.add(sign);
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.9).translate(0.72, 0, 0), new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide }));
+    const flag = flyingFlag(1.4, 0.9, { color });
     flag.position.set(fq.x, G(H + 0.8, -H) + 4, fq.z);
     flag.rotation.y = yaw;
     this.group.add(flag);
@@ -1102,39 +1214,65 @@ export class Buildings {
     }
     const n = spots.length;
     this.count.trees = n;
-    const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.28, 1, 6, 1, true).translate(0, 0.5, 0), withDetail(new THREE.MeshStandardMaterial({ color: 0x6b4a2e, roughness: 0.95 }), 'bark'), n);
-    const leafy = spots.filter((s) => !s.conifer);
-    const pines = spots.filter((s) => s.conifer);
-    const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), snowed(withDetail(new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), 'leaves'), 0.3), leafy.length);
-    const cone = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 8).translate(0, 0.5, 0), snowed(withDetail(new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), 'leaves'), 0.3), pines.length);
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const col = new THREE.Color();
-    let li = 0, pi = 0;
-    spots.forEach((s, i) => {
-      const y = this.ground(s.p) - 0.2;
-      const h = (s.conifer ? 3 : 2.6) * s.size;
-      m.compose(new THREE.Vector3(s.p.x, y, s.p.z), q, new THREE.Vector3(s.size * 1.2, h + 0.4, s.size * 1.2));
-      trunk.setMatrixAt(i, m);
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rng() * Math.PI * 2);
-      if (s.conifer) {
-        m.compose(new THREE.Vector3(s.p.x, y + h * 0.5, s.p.z), q, new THREE.Vector3(2.2 * s.size, 7.5 * s.size, 2.2 * s.size));
-        cone.setMatrixAt(pi, m);
-        cone.setColorAt(pi++, col.setHSL(0.33 + rng() * 0.04, 0.45, 0.2 + rng() * 0.06));
-      } else {
-        const r = 2.4 * s.size * (0.85 + rng() * 0.3);
-        m.compose(new THREE.Vector3(s.p.x, y + h + r * 0.7, s.p.z), q, new THREE.Vector3(r, r * 0.9, r));
-        crown.setMatrixAt(li, m);
-        crown.setColorAt(li++, col.setHSL(0.24 + rng() * 0.08, 0.5, 0.28 + rng() * 0.1));
-      }
-      q.identity();
+    const kind = (name: string) => WOODLAND.find((k) => k.name === name) as Species;
+    const leafy = [kind('oak'), kind('oak-old'), kind('birch')];
+    const conifers = [kind('spruce'), kind('pine')];
+    for (const s of spots) {
+      const y = this.ground(s.p) - 0.12;
+      const species = s.conifer ? conifers[Math.floor(rng() * 2)] : leafy[Math.floor(rng() * rng() * 3)];
+      const tall = (s.conifer ? 10.5 : 8.8) * s.size * (0.86 + rng() * 0.28);
+      groveIn(this.group, species).plant(placement(s.p.x, y, s.p.z, rng() * Math.PI * 2, tall / species.height));
       this.world.createCollider(RAPIER.ColliderDesc.cylinder(2, 0.3 * s.size).setTranslation(s.p.x, y + 2, s.p.z), this.body);
-    });
-    for (const im of [trunk, crown, cone]) {
-      im.castShadow = true;
-      im.receiveShadow = true;
-      im.computeBoundingSphere();
-      this.group.add(im);
+    }
+    // Scrub: thorn bushes thick along the edges of the woods, and thinner inside them. (You push through these.)
+    for (const a of this.town.areas) {
+      if (a.kind !== 'wood' && a.kind !== 'scrub') continue;
+      const mid = centroid(a.pts);
+      a.pts.forEach((p, i) => {
+        const q = a.pts[(i + 1) % a.pts.length];
+        const len = Math.hypot(q.x - p.x, q.z - p.z);
+        for (let m = 0; m < len; m += 2.6) {
+          if (rng() < 0.3) continue;
+          const inward = rng() * rng() * 9;
+          const at = { x: p.x + ((q.x - p.x) * m) / len, z: p.z + ((q.z - p.z) * m) / len };
+          const toMid = Math.hypot(mid.x - at.x, mid.z - at.z) || 1;
+          const spot = { x: at.x + ((mid.x - at.x) / toMid) * inward + rng() - 0.5, z: at.z + ((mid.z - at.z) / toMid) * inward + rng() - 0.5 };
+          if (this.clear(spot, 1.6)) groveIn(this.group, HEDGEROW[0]).plant(placement(spot.x, this.ground(spot) - 0.1, spot.z, rng() * Math.PI * 2, 1.1 + rng() * 1.5));
+        }
+      });
+    }
+    // Reeds round the pond, thick in some places and none in others, and in the damp bottoms.
+    const plant = (name: string, spot: Pt, size: number) => {
+      const kind = HEDGEROW.find((s) => s.name === name);
+      if (kind) groveIn(this.group, kind).plant(placement(spot.x, this.ground(spot) - 0.05, spot.z, rng() * Math.PI * 2, size));
+    };
+    const ours = mulberry32(5150);
+    for (const a of this.town.areas) {
+      if (a.kind !== 'water' && a.kind !== 'basin') continue;
+      const mid = centroid(a.pts);
+      if (a.kind === 'basin') {
+        for (const p of a.pts) for (let k = 0; k < 9; k++) {
+          const t = ours() * 0.45;
+          plant(ours() < 0.35 ? 'reeds' : 'tussock', { x: mid.x + (p.x - mid.x) * t + (ours() - 0.5) * 5, z: mid.z + (p.z - mid.z) * t + (ours() - 0.5) * 5 }, 0.8 + ours() * 0.6);
+        }
+        continue;
+      }
+      let round = 0;
+      const phase = ours() * 6;
+      a.pts.forEach((p, i) => {
+        const q = a.pts[(i + 1) % a.pts.length];
+        const len = Math.hypot(q.x - p.x, q.z - p.z);
+        for (let m = 0; m < len; m += 0.42) {
+          const along = round + m;
+          const thick = Math.sin(along * 0.17 + phase) + 0.6 * Math.sin(along * 0.41 + phase * 2);
+          const on = { x: p.x + ((q.x - p.x) * m) / len, z: p.z + ((q.z - p.z) * m) / len };
+          const t = 1.01 - ours() * ours() * 0.13;
+          const spot = { x: mid.x + (on.x - mid.x) * t + (ours() - 0.5) * 0.7, z: mid.z + (on.z - mid.z) * t + (ours() - 0.5) * 0.7 };
+          if (thick > 0.35) plant('reeds', spot, (0.6 + ours() * 0.5) * Math.min(1, 0.6 + thick * 0.4));
+          else if (ours() < 0.16) plant('tussock', { x: mid.x + (on.x - mid.x) * 1.04, z: mid.z + (on.z - mid.z) * 1.04 }, 0.7 + ours() * 0.6);
+        }
+        round += len;
+      });
     }
   }
 
@@ -1248,7 +1386,7 @@ export class Buildings {
   /** Hedges, garden walls and fences, as runs of short boxes that follow the ground. */
   private barriers(): void {
     const kinds: Record<string, { h: number; t: number; color: number; solid: boolean }> = {
-      hedge: { h: 1.5, t: 0.9, color: 0x3d6a2a, solid: true },
+      hedge: { h: 1.5, t: 0.9, color: 0x24361a, solid: true },
       wall: { h: 1.1, t: 0.35, color: 0x9c968a, solid: true },
       retaining_wall: { h: 1.0, t: 0.45, color: 0x8e8a80, solid: true },
       fence: { h: 1.15, t: 0.08, color: 0x7a5a3a, solid: false },
@@ -1269,7 +1407,7 @@ export class Buildings {
         }
       }
       if (!pieces.length) continue;
-      const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), snowed(withDetail(new THREE.MeshStandardMaterial({ color: k.color, roughness: kind === 'hedge' ? 1 : 0.9 }), kind === 'hedge' ? 'leaves' : kind === 'fence' || kind === 'garden' ? 'planks' : 'stone')), pieces.length);
+      const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), kind === 'hedge' ? hedgeMass() : snowed(withDetail(new THREE.MeshStandardMaterial({ color: k.color, roughness: 0.9 }), kind === 'fence' || kind === 'garden' ? 'planks' : 'stone')), pieces.length);
       const m = new THREE.Matrix4();
       pieces.forEach((p, i) => {
         const mid = { x: (p.a.x + p.b.x) / 2, z: (p.a.z + p.b.z) / 2 };
@@ -1278,6 +1416,11 @@ export class Buildings {
         const y = Math.min(this.ground(p.a), this.ground(p.b)) - 0.25;
         const top = Math.max(this.ground(p.a), this.ground(p.b)) + k.h;
         m.compose(new THREE.Vector3(mid.x, y, mid.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(len, top - y, k.t));
+        if (kind === 'hedge') {
+          // The box is only the dark inside of it: the leaves are all over that.
+          groveIn(this.group, HEDGE_PIECE).plant(m.clone().scale(new THREE.Vector3(1 / HEDGE.long, 1 / HEDGE.tall, 1 / HEDGE.thick)));
+          m.scale(new THREE.Vector3(Math.max(0.3, 1 - 0.4 / len), 0.87, 0.74));
+        }
         im.setMatrixAt(i, m);
         if (k.solid) {
           const hy = (top - y) / 2;
@@ -1401,7 +1544,7 @@ export class Buildings {
     coil(11.58, 0.42, 0.42, 1.7);
     coil(12, 1.12, 0.38, 3.1);
     const picket = new THREE.BoxGeometry(0.05, 1.5, 0.05);
-    const picketMat = plastic(0x4a4436);
+    const picketMat = timber(0x4a4436);
     const pickets: Pt[] = [];
     for (let s = w0; s <= w1 + 0.01; s += len / Math.max(1, Math.round(len / 2.2))) {
       const g = G(s, 12);
@@ -1418,31 +1561,20 @@ export class Buildings {
     box((w0 + w1) / 2, 12, G((w0 + w1) / 2, 12) + 0.7, len / 2, 0.75, 0.9, yawFacing, WATER_GROUPS);
 
     // 2. Concrete barriers, seven metres out, staggered; the gap is at the -s side.
-    const concrete = plastic(0xb9b7b0);
-    const yellow = plastic(0xe0b020);
-    const black = plastic(0x232323);
-    const base = new THREE.BoxGeometry(1.9, 0.45, 0.72);
-    const top = new THREE.BoxGeometry(1.9, 0.55, 0.34);
-    const stripe = new THREE.BoxGeometry(0.24, 0.22, 0.36);
     let k = 0;
     for (let s = -hw + 2.9; s <= hw - 0.9; s += 2.0, k++) {
       const t = 7 + (k % 2 ? 0.35 : -0.25);
       const yaw = yawFacing + (k % 3 - 1) * 0.06;
       const g = G(s, t);
-      add(base, concrete, s, t, g + 0.22, yaw);
-      add(top, concrete, s, t, g + 0.72, yaw);
-      for (let j = 0; j < 7; j++) {
-        const ds = -0.78 + j * 0.26;
-        const q = P(s + ds * Math.cos(yaw - yawFacing), t);
-        p.add(stripe, j % 2 ? black : yellow, q.x, g + 0.9, q.z, 0, yaw);
-      }
+      const at2 = P(s, t);
+      roadBarrier(p, at2.x, g - 0.03, at2.z, yaw);
       box(s, t, g + 0.5, 0.95, 0.5, 0.36, yaw);
     }
 
     // 3. The sandbag line, bowing toward the attack, with a gap just left of the middle (s about -1.1 to 0).
     const bag = sandbagGeometry();
-    const bagMat = plastic(0xb5a47a);
-    const bagDark = plastic(0xa39368);
+    const bagMat = sacking(0xb5a47a);
+    const bagDark = sacking(0xa39368);
     for (let i = -6; i <= 6; i++) {
       if (i === -1 || i === 0) continue;
       const a = i * 0.16, r = 7;
@@ -1464,27 +1596,19 @@ export class Buildings {
       box(s, t, g + 0.45, 0.5, 0.45, 0.32, yawFacing - a);
     }
     const gun = new THREE.Group();
-    const gp = new PartBuilder();
+    const mount = machineGun(0x4f5a32);
+    mount.position.y = -0.95;
+    gun.add(mount);
     const steel = plastic(0x3a3d40);
-    const olive = plastic(0x4f5a32);
-    gp.add(new THREE.BoxGeometry(0.22, 0.24, 0.7), steel, 0, 0.05, 0);
-    gp.add(new THREE.CylinderGeometry(0.05, 0.05, 1.1, 8).rotateX(Math.PI / 2), steel, 0, 0.08, -0.85);
-    gp.add(new THREE.CylinderGeometry(0.08, 0.08, 0.5, 8).rotateX(Math.PI / 2), steel, 0, 0.08, -0.5);
-    gp.add(new THREE.BoxGeometry(0.3, 0.2, 0.25), olive, 0.24, -0.02, 0.05);
-    for (const a of [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3]) gp.add(new THREE.CylinderGeometry(0.025, 0.025, 1.0, 5), steel, Math.sin(a) * 0.3, -0.4, Math.cos(a) * 0.3, Math.cos(a) * 0.35, 0, -Math.sin(a) * 0.35);
-    gp.buildInto(gun);
     const gq = P(ns, nt + 0.6);
     gun.position.set(gq.x, G(ns, nt + 0.6) + 0.95, gq.z);
     gun.rotation.y = yawFacing;
     this.group.add(gun);
 
     // 5. Behind the line: the sentry box and its barrier pole, a floodlight, drums, crates and a truck.
-    const army = plastic(color);
-    const hut = plastic(0x5d6640);
     const ss = -hw + 1.0, st = -2.6, sg = G(ss, st);
-    add(new THREE.BoxGeometry(1.3, 2.3, 1.3), hut, ss, st, sg + 1.15);
-    add(new THREE.BoxGeometry(1.6, 0.14, 1.6), plastic(0x3e4430), ss, st, sg + 2.38);
-    add(new THREE.BoxGeometry(0.8, 0.5, 0.04), plastic(0x24303a), ss, st + 0.67, sg + 1.55);
+    const boxAt = P(ss, st);
+    sentryBox(p, boxAt.x, sg, boxAt.z, yawFacing + Math.PI, 0x66704a);
     box(ss, st, sg + 1.15, 0.65, 1.15, 0.65);
     // The barrier pole, raised: red and white bands from a post by the sentry box.
     const red = plastic(0xc0392b), white = plastic(0xf2f2ee);
@@ -1502,48 +1626,37 @@ export class Buildings {
     add(new THREE.BoxGeometry(0.6, 0.45, 0.3), steel, fs, ft + 0.15, fg + 5.0, yawFacing, -0.5);
     add(new THREE.BoxGeometry(0.5, 0.36, 0.05), plastic(0xfff4c0), fs, ft + 0.33, fg + 4.92, yawFacing, -0.5);
     // Oil drums.
-    const drum = new THREE.CylinderGeometry(0.29, 0.29, 0.88, 12);
-    const drums = [plastic(0x2f5f8a), plastic(0x8a3a2a), plastic(0x3d5a3a)];
+    const drums = [0x2f5f8a, 0x8a3a2a, 0x3d5a3a];
     [[hw - 0.7, -2.4], [hw - 1.35, -2.6], [hw - 0.95, -3.15], [hw - 0.5, -3.3]].forEach(([s, t], j) => {
-      add(drum, drums[j % 3], s, t, G(s, t) + 0.44);
       const q = P(s, t);
+      drum(p, q.x, G(s, t), q.z, 0.88, drums[j % 3], j * 2.1);
       this.world.createCollider(RAPIER.ColliderDesc.cylinder(0.44, 0.29).setTranslation(q.x, G(s, t) + 0.44, q.z), this.body);
     });
-    // Ammo crates, stacked.
-    const crate = new THREE.BoxGeometry(0.9, 0.55, 0.6);
-    const crateMat = plastic(0x5b6b3a), crateLid = plastic(0x6d7d48);
     // Ammo crates, stacked on the +s side of the lane.
-    for (const [s, t, lvl] of [[0.9, -4.4, 0], [1.9, -4.4, 0], [1.4, -4.4, 1], [1.3, -5.2, 0]]) {
-      const g = G(s, t);
-      add(crate, lvl ? crateLid : crateMat, s, t, g + 0.28 + lvl * 0.56);
-    }
+    [[0.9, -4.4, 0], [1.9, -4.4, 0], [1.4, -4.4, 1], [1.3, -5.2, 0]].forEach(([s, t, lvl], j) => {
+      const q = P(s, t);
+      crate(p, q.x, G(s, t) + lvl * 0.57, q.z, 0.9, 0.53, 0.6, yawFacing, j, lvl ? 0x6d7d48 : 0x5b6b3a);
+    });
     box(1.4, -4.7, G(1.4, -4.7) + 0.55, 1.0, 0.55, 0.7);
     // An army truck parked along the +s side of the road behind it all, where the street is wide enough.
     if (hw >= 4.2) {
       const ts = hw - 1.3, tt = -9.5, tg = G(ts, tt);
-      // Its length along the road: in the facing frame local z runs back down the road (-t).
-      const truck = (dt: number, y: number, geo: THREE.BufferGeometry, mat: THREE.Material) => add(geo, mat, ts, tt - dt, tg + y);
-      truck(-2.1, 1.25, new THREE.BoxGeometry(1.9, 1.9, 2.3), army);
-      truck(-2.1, 1.55, new THREE.BoxGeometry(0.9, 0.6, 2.32).translate(0, 0, -0.01), plastic(0x2a3440));
-      truck(0.8, 1.05, new THREE.BoxGeometry(2.3, 0.35, 3.9), army);
-      truck(0.8, 2.0, new THREE.BoxGeometry(2.25, 1.6, 3.8), plastic(0x8a8060));
-      const wheel = new THREE.CylinderGeometry(0.48, 0.48, 0.32, 12).rotateZ(Math.PI / 2);
-      for (const dt of [-2.3, 0.0, 1.9]) for (const side of [-1, 1]) {
-        const q = P(ts + side * 1.15, tt - dt);
-        p.add(wheel, plastic(0x1e1e1e), q.x, tg + 0.48, q.z, 0, yawFacing);
-      }
+      const at2 = P(ts, tt - 0.4);
+      const truck = buildTruck(color);
+      truck.position.set(at2.x, tg, at2.z);
+      truck.rotation.y = yawFacing + Math.PI;
+      this.group.add(truck);
       box(ts, tt - 0.4, tg + 1.4, 1.2, 1.4, 3.3, yawFacing);
     }
 
     // The flag on a pole behind the bags.
     const px = P(-1.5, -2.5), fgy = G(-1.5, -2.5);
-    p.add(new THREE.CylinderGeometry(0.06, 0.06, 4.5, 8), plastic(0x6b4a2e), px.x, fgy + 2.25, px.z);
-    p.buildInto(this.group);
+    p.add(new THREE.CylinderGeometry(0.06, 0.06, 4.5, 8), timber(0x6b4a2e), px.x, fgy + 2.25, px.z);
+    for (const m of p.buildInto(this.group)) frost(m);
     // Its own copy of the army's plastic: it turns green when the roadblock is taken, and the shared
     // one is the soldiers' own colour (recolouring that turned every soldier of that army green).
-    const flagMaterial = plastic(color).clone();
-    flagMaterial.side = THREE.DoubleSide;
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.9).translate(0.72, 0, 0), flagMaterial);
+    const flag = flyingFlag(1.4, 0.9, { color });
+    const flagMaterial = flag.material;
     flag.position.set(px.x, fgy + 4, px.z);
     flag.rotation.y = yawFacing;
     this.group.add(flag);

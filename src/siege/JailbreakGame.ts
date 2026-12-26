@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
+import { CHRISTMAS } from '../core/season';
 import { initPhysics, createWorld } from '../physics/PhysicsWorld';
 import { InputManager, type InputState } from '../input/InputManager';
 import { HUD, type HUDState, type PrisonHUD } from '../ui/HUD';
@@ -16,10 +17,13 @@ import { Guards, type Guard, type GuardWorld, type Shot } from '../prison/Guards
 import { VisionCones } from '../prison/VisionCones';
 import { FRIEND_SHOTS, ENEMY_SHOTS, WALLS_ONLY } from '../prison/groups';
 import { loadRequest, saveResult, type JailbreakRequest } from '../core/SiegeSave';
-import { Dungeon, START, GATE_HALF, DOOR_Z, YARD_Z, type DungeonCell } from './Dungeon';
+import { moonDisc, starField } from '../look/lights';
+import { builtOver } from '../look/cover';
+import { Dungeon, DUNGEON_GRASS, START, GATE_HALF, DOOR_Z, YARD_Z, type DungeonCell } from './Dungeon';
 
 const SKY = 0x070b18;
-const SHADOW_HALF = 45;
+/** Which way the moon is. */
+const MOON = new THREE.Vector3(-0.56, 0.62, 0.55).normalize();
 const SHOT_RANGE = 220;
 const TRACER_TIME = 0.06;
 const GUARD_DAMAGE = 5;
@@ -115,6 +119,7 @@ export class JailbreakGame {
   private readonly atmosphere: Atmosphere;
   private readonly clock = new THREE.Clock();
   private readonly loadingLabel: HTMLDivElement;
+  private readonly heavens = new THREE.Group();
   private readonly lampLights: THREE.PointLight[] = [];
   private settings: Settings = loadSettings();
   private ready = false;
@@ -160,7 +165,7 @@ export class JailbreakGame {
 
   constructor(container: HTMLElement) {
     this.request = loadRequest() ?? { prison: 0, held: 8 };
-    this.renderer = new THREE.WebGLRenderer({ antialias: this.settings.graphicsQuality !== 'low' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     const graphics = GRAPHICS_QUALITY[this.settings.graphicsQuality];
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, graphics.pixelRatio));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -190,17 +195,17 @@ export class JailbreakGame {
 
     this.scene.background = new THREE.Color(SKY);
     this.scene.fog = new THREE.Fog(SKY, 40, 200);
-    this.scene.add(new THREE.HemisphereLight(0x8aa2d8, 0x3a3c4c, 2.4));
-    this.sun = new THREE.DirectionalLight(0xa8bcff, 1.5);
+    this.scene.add(new THREE.HemisphereLight(0x8aa2d8, 0x3a3c4c, 1.1));
+    this.sun = new THREE.DirectionalLight(0xa8bcff, 2.2);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(graphics.shadowSize || 1024, graphics.shadowSize || 1024);
-    const sh = this.sun.shadow.camera;
-    sh.left = sh.bottom = -SHADOW_HALF;
-    sh.right = sh.top = SHADOW_HALF;
-    sh.far = 200;
-    this.sun.shadow.bias = -0.0008;
     this.scene.add(this.sun, this.sun.target);
-    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { clouds: 0.4 });
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { clouds: 0.4, sky: 1, hills: { tall: 0.05 }, shadows: { near: 24, far: 130 }, reflections: 1, film: { night: CHRISTMAS ? 0.95 : 1.55 } });
+    // The stars, and the moon that the light's coming from.
+    this.heavens.add(starField(3600, 640));
+    const moon = moonDisc(128);
+    moon.position.copy(MOON).multiplyScalar(610);
+    this.heavens.add(moon);
+    this.scene.add(this.heavens);
     for (let i = 0; i < LAMP_LIGHTS; i++) {
       const light = new THREE.PointLight(0xffc890, 0, 36, 2);
       this.scene.add(light);
@@ -220,6 +225,17 @@ export class JailbreakGame {
     // As many cells as it takes at two prisoners to a cell; each figure in a cell stands for a share of those held.
     const cells = Math.min(6, Math.max(1, Math.ceil(this.request.held / 2)));
     this.dungeon = new Dungeon(this.world, cells, this.request.army === 'blue' ? 0x3d6fc4 : 0xc4a468, this.request.royal ? 'royal' : this.request.army === 'blue' ? 'german' : 'welsh');
+    const built = builtOver(this.world);
+    const turf = new THREE.Color(DUNGEON_GRASS);
+    this.atmosphere.sow(
+      this.scene,
+      (x, z, spot) => {
+        spot.y = -0.02;
+        spot.color.copy(turf);
+        spot.grow = Dungeon.turf(x, z) && !built(x, 0, z) ? 0.8 : 0;
+      },
+      { height: 0.42, near: 12, flowers: 0.5 },
+    );
     this.scene.add(this.dungeon.group);
     this.weights = Array.from({ length: cells }, (_, i) => Math.floor(this.request.held / cells) + (i < this.request.held % cells ? 1 : 0));
     this.dungeon.layout.cells.forEach((cell, i) => this.dungeon.fillCell(cell, Math.min(2, this.weights[i])));
@@ -373,23 +389,23 @@ export class JailbreakGame {
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
       this.renderer.setViewport(0, 0, w, h);
-      this.renderer.render(this.scene, this.camera);
+      this.atmosphere.render(this.scene, this.camera);
     } else if (this.settings.splitOrientation === 'vertical') {
       const half = Math.floor(w / 2);
       this.camera.aspect = half / h;
       this.camera2.aspect = (w - half) / h;
       this.camera.updateProjectionMatrix();
       this.camera2.updateProjectionMatrix();
-      this.renderer.setViewport(0, 0, half, h); this.renderer.setScissor(0, 0, half, h); this.renderer.render(this.scene, this.camera);
-      this.renderer.setViewport(half, 0, w - half, h); this.renderer.setScissor(half, 0, w - half, h); this.renderer.render(this.scene, this.camera2);
+      this.renderer.setViewport(0, 0, half, h); this.renderer.setScissor(0, 0, half, h); this.atmosphere.render(this.scene, this.camera);
+      this.renderer.setViewport(half, 0, w - half, h); this.renderer.setScissor(half, 0, w - half, h); this.atmosphere.render(this.scene, this.camera2);
     } else {
       const half = Math.floor(h / 2);
       this.camera.aspect = w / (h - half);
       this.camera2.aspect = w / half;
       this.camera.updateProjectionMatrix();
       this.camera2.updateProjectionMatrix();
-      this.renderer.setViewport(0, half, w, h - half); this.renderer.setScissor(0, half, w, h - half); this.renderer.render(this.scene, this.camera);
-      this.renderer.setViewport(0, 0, w, half); this.renderer.setScissor(0, 0, w, half); this.renderer.render(this.scene, this.camera2);
+      this.renderer.setViewport(0, half, w, h - half); this.renderer.setScissor(0, half, w, h - half); this.atmosphere.render(this.scene, this.camera);
+      this.renderer.setViewport(0, 0, w, half); this.renderer.setScissor(0, 0, w, half); this.atmosphere.render(this.scene, this.camera2);
     }
   }
 
@@ -695,7 +711,8 @@ export class JailbreakGame {
 
   private updateAtmosphere(): void {
     const p = this.player.position;
-    this.sun.position.set(p.x - 28, 60, p.z + 24);
+    this.sun.position.set(p.x, 0, p.z).addScaledVector(MOON, 80);
+    this.heavens.position.copy(this.camera.position);
     this.sun.target.position.set(p.x, 0, p.z);
     this.sun.target.updateMatrixWorld();
     // The few real lights hop between the torches nearest him.
@@ -707,7 +724,7 @@ export class JailbreakGame {
         return;
       }
       l.position.set(t.x, t.y + 1, t.z);
-      l.intensity = 40 + Math.sin(this.time * 9 + i * 2) * 1.5;
+      l.intensity = 44 + Math.sin(this.time * 9 + i * 2) * 3 + Math.sin(this.time * 23.7 + i * 5) * 2.5;
     });
   }
 

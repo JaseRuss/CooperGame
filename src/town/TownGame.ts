@@ -8,12 +8,14 @@ import { Sound } from '../audio/Sound';
 import { ImpactEffects } from '../combat/ImpactEffects';
 import { JamCannon } from '../combat/JamCannon';
 import { loadSettings, saveSettings, AIM_SPEED_SCALE, GRAPHICS_QUALITY, type Settings } from '../core/Settings';
+import { CHRISTMAS } from '../core/season';
 import { Atmosphere } from '../look/Atmosphere';
+import { builtOver } from '../look/cover';
 import { MISSION, levelNumber, nextMission, startMission } from '../core/config';
 import { PlayerSoldier, MAX_HEALTH } from '../prison/PlayerSoldier';
 import { ShoulderCam } from '../prison/ShoulderCam';
 import { FRIEND_SHOTS, ENEMY_SHOTS, WALLS_ONLY } from '../prison/groups';
-import { ARMY_GREEN, ARMY_TAN, ARMY_BLUE, plastic, shade } from '../utils/plastic';
+import { ARMY_GREEN, ARMY_TAN, ARMY_BLUE, shade } from '../utils/plastic';
 import { mulberry32 } from '../utils/rng';
 import { Trooper } from '../jungle/Trooper';
 import { Enemies } from '../jungle/Enemies';
@@ -23,9 +25,12 @@ import { Explosives, type Blast } from '../jungle/Explosives';
 import { TownData, type Pt } from './TownData';
 import { TownTerrain } from './TownTerrain';
 import { TownRoads } from './Roads';
+import { walkOn } from '../world/footing';
 import { Buildings, type Roadblock, type Pen } from './Buildings';
 import { TownMap } from './TownMap';
 import { buildDepot, buildNest, UPGRADE_NAME, type Depot, type Upgrade } from './Depot';
+import { timber } from '../look/aged';
+import { flagCloth, streaming } from '../look/flag';
 
 const TITLE = 'DOWN THE HILL';
 /** The squad starts captured: two of them in each of the enemy's pens, away from the route. */
@@ -44,7 +49,6 @@ const GATE_TIME = 1.5;
 const GATE_REACH = 2.2;
 const SQUAD_HP = 40;
 const ENEMY_HP = 3;
-const SHADOW_HALF = 45;
 const SHOT_RANGE = 160;
 const TRACER_TIME = 0.06;
 const ENEMY_DAMAGE = 7;
@@ -142,16 +146,11 @@ interface Street {
 }
 
 const STREET_POLE_GEO = new THREE.CylinderGeometry(0.08, 0.08, 6.5, 8);
-const STREET_FLAG_GEO = new THREE.PlaneGeometry(2.4, 1.5).translate(1.22, 0, 0);
+const STREET_FLAG_GEO = flagCloth(2.4, 1.5);
 let streetFlag: THREE.Material | null = null;
-/** Our green, both sides of the flag: one copy shared by every street's flag (not the soldiers' own material). */
+/** Our green cloth, shared by every street's flag. */
 function streetFlagMaterial(): THREE.Material {
-  if (!streetFlag) {
-    const m = plastic(ARMY_GREEN).clone();
-    m.side = THREE.DoubleSide;
-    streetFlag = m;
-  }
-  return streetFlag;
+  return (streetFlag ??= streaming(new THREE.MeshStandardMaterial({ color: ARMY_GREEN, roughness: 0.85 }), 2.4));
 }
 
 const NO_MAP: MapView = {
@@ -286,7 +285,7 @@ export class TownGame {
   debugCam: { pos: [number, number, number]; look: [number, number, number] } | null = null;
 
   constructor(container: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: this.settings.graphicsQuality !== 'low' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     const graphics = GRAPHICS_QUALITY[this.settings.graphicsQuality];
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, graphics.pixelRatio));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -314,18 +313,12 @@ export class TownGame {
     // A bright, breezy Midlothian day with a little haze over the Pentlands.
     this.scene.background = new THREE.Color(0xb7cde0);
     this.scene.fog = new THREE.Fog(0xb7cde0, 90, 620);
-    this.hemi = new THREE.HemisphereLight(0xe4eef8, 0x4a5a3a, 1.45);
+    this.hemi = new THREE.HemisphereLight(0xeef2f4, 0x5e5c44, 0.62);
     this.scene.add(this.hemi);
-    this.sun = new THREE.DirectionalLight(0xfff2d8, 1.25);
+    this.sun = new THREE.DirectionalLight(0xfff2d8, 4.4);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(graphics.shadowSize || 1024, graphics.shadowSize || 1024);
-    const sh = this.sun.shadow.camera;
-    sh.left = sh.bottom = -SHADOW_HALF;
-    sh.right = sh.top = SHADOW_HALF;
-    sh.far = 220;
-    this.sun.shadow.bias = -0.0008;
     this.scene.add(this.sun, this.sun.target);
-    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x4a86c8, clouds: 0.6 });
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x4078b8, clouds: 0.5, sky: 2, hills: { tall: 0.1, jagged: 0.8, color: 0x66693f, toward: [-0.45, -0.35] }, plain: { color: 0x7f8745, level: 6, haze: 0.27 }, shadows: { near: 28, far: 200 }, reflections: 1 });
 
     window.addEventListener('resize', () => this.onResize());
     void this.init();
@@ -338,7 +331,7 @@ export class TownGame {
   private async init(): Promise<void> {
     await initPhysics();
     this.world = createWorld();
-    this.impacts = new ImpactEffects(this.scene);
+    this.impacts = new ImpactEffects(this.scene, (x, z) => this.town.heightAt(x, z));
     this.town = await TownData.load();
     this.loadingLabel.textContent = 'Building Penicuik…';
     await new Promise((r) => setTimeout(r, 0));
@@ -346,9 +339,18 @@ export class TownGame {
     Trooper.ground = ground;
     const quality = this.settings.graphicsQuality;
     this.terrain = new TownTerrain(this.world, this.scene, this.town, quality === 'low' ? 2048 : 4096);
-    new TownRoads(this.town, this.scene);
+    walkOn(new TownRoads(this.town, this.scene).group, (x, z) => this.town.heightAt(x, z));
     this.buildings = new Buildings(this.world, this.scene, this.town);
     this.explosives = new Explosives(this.scene, this.world, ground);
+    const built = builtOver(this.world);
+    this.atmosphere.sow(
+      this.scene,
+      (x, z, spot) => {
+        this.terrain.layTurf(x, z, spot);
+        if (spot.grow && built(x, spot.y, z)) spot.grow = 0;
+      },
+      { height: 0.3, near: 9, flowers: 0.6 },
+    );
     this.kit = this.kitOne = this.makeKit();
     this.kit2 = this.makeKit();
     this.map = new TownMap(this.town);
@@ -641,7 +643,7 @@ export class TownGame {
     if (st.flagAt) {
       const q = st.flagAt;
       const g = this.ground(q.x, q.z);
-      const pole = new THREE.Mesh(STREET_POLE_GEO, plastic(0x6b4a2e));
+      const pole = new THREE.Mesh(STREET_POLE_GEO, timber(0x6b4a2e));
       pole.position.set(q.x, g + 3.25, q.z);
       const flag = new THREE.Mesh(STREET_FLAG_GEO, streetFlagMaterial());
       flag.position.set(q.x, g + 0.8, q.z);
@@ -1325,7 +1327,8 @@ export class TownGame {
     this.impacts.update(dt);
     this.updateTracers(dt);
     const p = this.player.position;
-    this.sun.position.set(p.x - 40, p.y + 90, p.z + 30);
+    // Low over the hills in winter, which shows every drift, and halfway up otherwise.
+    this.sun.position.set(p.x - 66, p.y + (CHRISTMAS ? 47 : 84), p.z + 50);
     this.sun.target.position.set(p.x, p.y, p.z);
     this.sun.target.updateMatrixWorld();
     this.mapAge += dt;
@@ -1560,7 +1563,7 @@ export class TownGame {
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
       this.renderer.setViewport(0, 0, w, h);
-      this.renderer.render(this.scene, this.camera);
+      this.atmosphere.render(this.scene, this.camera);
       return;
     }
     const half = Math.floor((this.settings.splitOrientation === 'vertical' ? w : h) / 2);
@@ -1574,7 +1577,7 @@ export class TownGame {
       const bottom = h - v.top - v.height;
       this.renderer.setViewport(v.left, bottom, v.width, v.height);
       this.renderer.setScissor(v.left, bottom, v.width, v.height);
-      this.renderer.render(this.scene, camera);
+      this.atmosphere.render(this.scene, camera);
     }
     this.renderer.setScissorTest(false);
   }

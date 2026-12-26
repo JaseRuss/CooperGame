@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
+import { jet } from '../look/fire';
+import { beamMaterial } from '../look/lights';
 import { PartBuilder } from '../utils/modelKit';
 import { plastic, ARMY_GREEN, ARMY_RED, ARMY_TAN, ARMY_BLUE } from '../utils/plastic';
 
@@ -249,12 +251,12 @@ export class LaunchPad {
     lamp.position.set(-6, 14, 8);
     this.root.add(lamp);
 
-    // The engine: two additive cones of flame and an orange light, off until ignition.
-    const flameMat = (color: number, opacity: number) =>
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
-    const outer = new THREE.Mesh(new THREE.ConeGeometry(2.3, 16, 20, 1, true).rotateX(Math.PI).translate(0, -8, 0), flameMat(0xff7a1c, 0.75));
-    const inner = new THREE.Mesh(new THREE.ConeGeometry(1.3, 9, 16, 1, true).rotateX(Math.PI).translate(0, -4.5, 0), flameMat(0xfff0a8, 0.95));
-    this.flame.add(outer, inner);
+    // The engine: a plume of fire, white-hot inside, and an orange light, off until ignition.
+    for (const [wide, long] of [[5.6, 27], [2.9, 13]]) {
+      const plume = jet(wide, long);
+      plume.rotation.x = -Math.PI / 2;
+      this.flame.add(plume);
+    }
     this.flame.position.y = NOZZLE_Y;
     this.flame.visible = false;
     this.rocket.add(this.flame);
@@ -269,11 +271,13 @@ export class LaunchPad {
     this.rocket.add(this.beacon);
 
     // Two searchlight beams for when it's time to go: "the rocket's here!" from anywhere on the map.
-    const beamGeo = new THREE.CylinderGeometry(9, 0.8, 520, 20, 1, true).translate(0, 260, 0);
+    const beamGeo = new THREE.CylinderGeometry(9, 0.8, 520, 24, 14, true).translate(0, 260, 0);
+    const along = beamGeo.attributes.uv; // (the lamp's at the bottom of these)
+    for (let i = 0; i < along.count; i++) along.setY(i, 1 - along.getY(i));
     for (let i = 0; i < 2; i++) {
       const beam = new THREE.Mesh(
         beamGeo,
-        new THREE.MeshBasicMaterial({ color: 0xcfe4ff, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }),
+        beamMaterial(0xcfe4ff, 0.22, 0.15, true),
       );
       beam.position.set(i ? -7 : 7, 1, i ? 7 : -7);
       beam.visible = false;
@@ -348,9 +352,9 @@ export class LaunchPad {
       }
     }
     if (this.phase === 'burning' || this.phase === 'flying') {
-      const flicker = 0.85 + Math.random() * 0.3;
+      const flicker = 1 + 0.07 * Math.sin(this.clock * 43) + 0.06 * Math.sin(this.clock * 71 + 1);
       const spool = Math.min(1, this.clock / IGNITION_TIME);
-      this.flame.scale.set(flicker * (0.6 + 0.4 * spool), (0.4 + 0.8 * spool) * (0.9 + Math.random() * 0.25), flicker * (0.6 + 0.4 * spool));
+      this.flame.scale.set(flicker * (0.6 + 0.4 * spool), (0.4 + 0.8 * spool) * (1.02 + 0.1 * Math.sin(this.clock * 29)), flicker * (0.6 + 0.4 * spool));
       this.flameLight.intensity = 20000 * spool * flicker;
     }
     if (this.phase === 'burning' && this.clock >= IGNITION_TIME) {

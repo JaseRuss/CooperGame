@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { surfaceHeightAt } from './Terrain';
+import { footingAt } from './footing';
 import { buildPrisonWagon } from './Medieval';
 import { createFigureMesh, createSurrenderedKnightMesh, type Soldier } from '../entities/Soldier';
 import { ARMY_GREEN, ARMY_TAN, ARMY_BLUE } from '../utils/plastic';
@@ -241,11 +241,11 @@ export class PrisonWagon {
   }
 
   private place(moved: number, dt: number): void {
-    this.position.y = surfaceHeightAt(this.position.x, this.position.z);
+    this.position.y = footingAt(this.position.x, this.position.z);
     const fx = -Math.sin(this.heading);
     const fz = -Math.cos(this.heading);
-    const front = surfaceHeightAt(this.position.x + fx * WHEELBASE, this.position.z + fz * WHEELBASE);
-    const back = surfaceHeightAt(this.position.x - fx * WHEELBASE, this.position.z - fz * WHEELBASE);
+    const front = footingAt(this.position.x + fx * WHEELBASE, this.position.z + fz * WHEELBASE);
+    const back = footingAt(this.position.x - fx * WHEELBASE, this.position.z - fz * WHEELBASE);
     this.root.position.copy(this.position);
     this.root.rotation.y = this.heading;
     this.root.rotation.x = Math.atan2(front - back, WHEELBASE * 2);

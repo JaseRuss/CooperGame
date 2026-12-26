@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
+import { stepUp } from '../world/footing';
 import { createFigureMesh, figureGeometry, showDetail, JAM_MATERIAL, type Pose } from '../entities/Soldier';
 import { headOf, wear } from '../entities/armyMen';
 import { plastic } from '../utils/plastic';
@@ -290,7 +291,7 @@ export class Trooper {
     showDetail(this.figure, this.pos);
     this.tip = this.state === 'down' ? Math.min(1, this.tip + dt * 5) : 0;
     this.hop += dt * (this.moving ? 9 : 0);
-    this.root.position.set(this.pos.x, this.pos.y - this.sink, this.pos.z);
+    this.root.position.set(this.pos.x, this.pos.y - this.sink + stepUp(this.pos), this.pos.z);
     this.figure.position.y = this.moving && this.state === 'active' ? Math.abs(Math.sin(this.hop)) * 0.15 : 0;
     this.figure.rotation.set(0, this.yaw, 0);
     if (this.state === 'jammed') this.figure.rotation.z = Math.sin(this.stateTime * 9) * 0.1;

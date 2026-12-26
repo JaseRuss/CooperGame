@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { glare } from '../look/film';
 import type { Trajectory } from '../combat/Projectile';
 
 export type AimTarget = 'enemy' | 'building' | 'ground' | 'none' | 'critical' | 'crack';
@@ -6,7 +7,7 @@ export type AimTarget = 'enemy' | 'building' | 'ground' | 'none' | 'critical' | 
 const DOT_SPACING = 6; // meters of arc between dots
 const TICK_EVERY = 50; // meters of ground range between bigger range ticks
 const MAX_DOTS = 200;
-const DOT_SCREEN_SIZE = 0.0032; // world radius per meter of camera distance
+const DOT_SCREEN_SIZE = 0.0037; // world radius per meter of camera distance
 const NEAR_CAMERA_SKIP = 7;
 
 const TARGET_COLORS: Record<AimTarget, number> = {
@@ -31,7 +32,18 @@ export class AimGuide {
 
   constructor(scene: THREE.Scene) {
     const dotMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false });
-    this.dots = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), dotMaterial, MAX_DOTS);
+    // Beads of light, soft at the rim, and no brighter at night than they need to be.
+    dotMaterial.onBeforeCompile = (shader) => {
+      shader.uniforms.glare = glare;
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vFacing;').replace('#include <project_vertex>', `#include <project_vertex>
+vFacing = dot(normalize((modelViewMatrix * vec4(position, 0.0)).xyz), normalize(-mvPosition.xyz));`);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFacing;\nuniform float glare;').replace('#include <opaque_fragment>', `float bead = max(vFacing, 0.0);
+diffuseColor.a *= smoothstep(0.0, 0.75, bead);
+outgoingLight *= (0.9 + 0.9 * bead * bead * bead) * glare;
+#include <opaque_fragment>`);
+    };
+    dotMaterial.customProgramCacheKey = () => 'aim bead';
+    this.dots = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10), dotMaterial, MAX_DOTS);
     this.dots.frustumCulled = false;
     this.dots.renderOrder = 5;
     this.dots.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_DOTS * 3), 3);

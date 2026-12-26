@@ -4,6 +4,7 @@ import { buildGunner } from './TankerCrew';
 import { PartBuilder, tubeX, tubeZ } from '../utils/modelKit';
 import { plastic, shade, ARMY_GREEN, ARMY_RED } from '../utils/plastic';
 import { clamp, shortestAngleDelta } from '../utils/math';
+import { flame } from '../look/fire';
 
 /** The five parts of the bomb tanker, in the order they're listed on the HUD. */
 export const TANKER_PARTS = ['Armoured Engine', 'Bomb Casing', 'Explosives', 'Detonator', 'Turret Guns'] as const;
@@ -220,12 +221,11 @@ export class TankerRig {
     }
     p.buildInto(g);
     // Engine flames licking out of the stacks.
-    const flameMat = new THREE.MeshBasicMaterial({ color: 0xffa030, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false });
     for (const tip of this.stackTips) {
-      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.0, 8).translate(0, 0.5, 0), flameMat);
-      flame.position.copy(tip).add(new THREE.Vector3(0, 0.05, 0));
-      g.add(flame);
-      this.flames.push(flame);
+      const fire = flame(0.75, 1.5);
+      fire.position.copy(tip).add(new THREE.Vector3(0, -0.05, 0));
+      g.add(fire);
+      this.flames.push(fire);
     }
   }
 
@@ -427,7 +427,6 @@ export class TankerRig {
     this.lamp.emissiveIntensity = Math.sin(this.time * (armed ? 22 : 5)) > 0 ? 2.4 : 0.15;
     this.glow.emissiveIntensity = 0.35 + (armed ? 0.5 : 0.1) * (0.5 + 0.5 * Math.sin(this.time * 9));
     for (const f of this.flames) {
-      f.scale.set(0.8 + Math.random() * 0.5, 0.7 + Math.random() * 1.1, 0.8 + Math.random() * 0.5);
       f.visible = this.stages[0].visible;
     }
   }

@@ -5,6 +5,7 @@ import { HIGHWAY_WIDTH, type Polyline } from '../world/RoadNetwork';
 import { CAUSEWAY_HALF, MOAT_INNER, MOAT_OUTER, MOAT_OUTER_CORE, MOAT_WALL } from '../world/MoatShape';
 import {
   LAKES,
+  lakeReach,
   SITES,
   siteLocalHalf,
   siteRectToWorld,
@@ -169,7 +170,11 @@ export class WorldMap {
     ctx.fillStyle = '#4a93d6';
     for (const lake of LAKES) {
       ctx.beginPath();
-      ctx.arc(lake.cx, lake.cz, lake.radius, 0, Math.PI * 2);
+      for (let i = 0; i < 48; i++) {
+        const a = (i / 48) * Math.PI * 2;
+        const reach = lakeReach(lake, a);
+        ctx.lineTo(lake.cx + Math.cos(a) * reach, lake.cz + Math.sin(a) * reach);
+      }
       ctx.fill();
     }
     // The Fortress's moat: a ring with rounded corners, with gaps for the causeways to the gates.

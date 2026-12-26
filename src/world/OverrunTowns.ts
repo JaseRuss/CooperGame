@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import type { Building } from './Building';
 import { TOWNS, distanceToTown, type Town } from './TownPlan';
-import { surfaceHeightAt } from './Terrain';
+import { footingAt } from './footing';
 import { mulberry32 } from '../utils/rng';
 import { WORLD_SEED } from '../core/config';
+import { flame } from '../look/fire';
 
 /**
  * The zombie mission's overrun towns: some houses already flattened, fires burning in the rubble
@@ -18,10 +19,7 @@ const FIRES_PER_TOWN = 10;
 const SMOKE_RANGE = 900;
 const SMOKE_INTERVAL = 0.55;
 
-const FLAME = new THREE.ConeGeometry(1, 2.4, 7, 1, true).translate(0, 1.2, 0);
-const FLAME_OUTER = new THREE.MeshBasicMaterial({ color: 0xff5a14, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-const FLAME_INNER = new THREE.MeshBasicMaterial({ color: 0xffd04a, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-const EMBERS = new THREE.MeshBasicMaterial({ color: 0x3a1a0a });
+const EMBERS = new THREE.MeshStandardMaterial({ color: 0x17110d, roughness: 1 });
 
 interface Fire {
   group: THREE.Group;
@@ -46,7 +44,7 @@ export class OverrunTowns {
       if (rng() > OVERRUN_SHARE) continue;
       this.centres.push(new THREE.Vector2(town.cx, town.cz));
       const houses = buildings.filter((b) => !b.destroyed && distanceToTown(town, b.center.x, b.center.z) === 0);
-      for (const b of houses) if (rng() < WRECKED_SHARE) b.takeDamage(b.health + 1);
+      for (const b of houses) if (rng() < WRECKED_SHARE) b.ruin();
       this.lightTown(town, houses, rng);
     }
   }
@@ -59,12 +57,12 @@ export class OverrunTowns {
       const size = roof ? 1.8 + rng() * 1.2 : 2.2 + rng() * 1.8;
       const x = b.center.x + (rng() - 0.5) * b.halfExtents.x;
       const z = b.center.z + (rng() - 0.5) * b.halfExtents.z;
-      const y = roof ? b.center.y + b.halfExtents.y * 0.6 : surfaceHeightAt(x, z);
+      const y = roof ? b.center.y + b.halfExtents.y * 0.6 : footingAt(x, z);
       this.fires.push(this.makeFire(x, y, z, size, roof ? b : null, rng));
     }
     // A flickering orange glow over the middle of the town.
-    const light = new THREE.PointLight(0xff7a2a, 0, 110, 1.2);
-    light.position.set(town.cx, surfaceHeightAt(town.cx, town.cz) + 14, town.cz);
+    const light = new THREE.PointLight(0xff8a3c, 0, 100, 1.45);
+    light.position.set(town.cx, footingAt(town.cx, town.cz) + 14, town.cz);
     this.scene.add(light);
     this.glows.push({ light, base: 260, phase: rng() * 10 });
   }
@@ -74,14 +72,11 @@ export class OverrunTowns {
     group.position.set(x, y, z);
     const tongues: THREE.Mesh[] = [];
     for (let i = 0; i < 4; i++) {
-      const outer = new THREE.Mesh(FLAME, FLAME_OUTER);
+      const outer = flame(2.6, 3.4);
       const a = (i / 4) * Math.PI * 2 + rng();
       const r = i === 0 ? 0 : 0.6;
       outer.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
       outer.scale.setScalar(i === 0 ? 1 : 0.65);
-      const inner = new THREE.Mesh(FLAME, FLAME_INNER);
-      inner.scale.set(0.5, 0.6, 0.5);
-      outer.add(inner);
       group.add(outer);
       tongues.push(outer);
     }
@@ -104,14 +99,9 @@ export class OverrunTowns {
     for (const f of this.fires) {
       if (f.on?.destroyed) {
         // The house came down under it: it carries on burning in the rubble.
-        f.group.position.y = surfaceHeightAt(f.group.position.x, f.group.position.z);
+        f.group.position.y = footingAt(f.group.position.x, f.group.position.z);
         f.on = null;
       }
-      f.tongues.forEach((t, i) => {
-        const k = this.time * (7 + i * 1.3) + f.phase + i;
-        t.scale.y = (i === 0 ? 1 : 0.65) * (0.8 + 0.35 * Math.abs(Math.sin(k)) + Math.random() * 0.1);
-        t.rotation.y += dt * (i % 2 ? 2 : -2);
-      });
       f.smoke -= dt;
       if (f.smoke <= 0) {
         f.smoke = SMOKE_INTERVAL;

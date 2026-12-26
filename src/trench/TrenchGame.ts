@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
+import { lightColumn } from '../look/lights';
 import { initPhysics, createWorld } from '../physics/PhysicsWorld';
 import { InputManager, type InputState } from '../input/InputManager';
 import { HUD, type HUDState, type PrisonHUD } from '../ui/HUD';
@@ -23,14 +24,13 @@ import {
   AID_POST, AMMO_DUMP, DUGOUTS, ENEMY_GUN, FRONT, GUN, NESTS, OFFICER_POSTS, PITS, RACK_STEP, RAIDERS, RESPAWN, SCENERY_HALF, SIDE_WALL, TRENCH_HEAD, X_HALF,
   breaches, cleared, grounded, heightAt, ladderNear, ladders, onStep, onto, ourStepNear, posts, route, runs, stepTop, stroll, walkLength, zoneOf, type Ladder, type Spot,
 } from './Plan';
-import { buildBattlefield, MG_AT, MG_STAND } from './Battlefield';
+import { buildBattlefield, MG_AT, MG_STAND, layTrenchTurf } from './Battlefield';
 import { GUN_MUZZLE, GUN_PIVOT_Y } from './Guns';
 import { Troops, type Front, type Man, type Phase, type Place, type Role, type Target } from './Troops';
 import { Medic, officerCap, fallenFigure } from './Figures';
 import { Gas } from './Gas';
 import { Mist } from './Mist';
 
-const SHADOW_HALF = 40;
 /** The level after this one, started this many seconds after the victory screen. */
 const NEXT = nextMission();
 const VICTORY_DELAY = 12;
@@ -288,7 +288,7 @@ export class TrenchGame {
   debugCam: { pos: [number, number, number]; look: [number, number, number] } | null = null;
 
   constructor(container: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: this.settings.graphicsQuality !== 'low' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     const graphics = GRAPHICS_QUALITY[this.settings.graphicsQuality];
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, graphics.pixelRatio));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -322,18 +322,12 @@ export class TrenchGame {
     this.fog = new THREE.Fog(0xa9ada0, 50, 320);
     this.scene.fog = this.fog;
     this.mist = new Mist(this.scene);
-    this.hemi = new THREE.HemisphereLight(0xdfe6d6, 0x3a3524, 1.55);
+    this.hemi = new THREE.HemisphereLight(0xdfe6d6, 0x3a3524, 0.5);
     this.scene.add(this.hemi);
-    this.sun = new THREE.DirectionalLight(0xf2ead8, 1.0);
+    this.sun = new THREE.DirectionalLight(0xf2ead8, 2.4);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(graphics.shadowSize || 1024, graphics.shadowSize || 1024);
-    const sh = this.sun.shadow.camera;
-    sh.left = sh.bottom = -SHADOW_HALF;
-    sh.right = sh.top = SHADOW_HALF;
-    sh.far = 170;
-    this.sun.shadow.bias = -0.0008;
     this.scene.add(this.sun, this.sun.target);
-    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x74808a, clouds: 0.95 });
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x74808a, clouds: 0.95, hills: { tall: 0.03, jagged: 0.6, color: 0x4d5238 }, shadows: { near: 22, far: 130 }, reflections: 1, film: { exposure: 2.2, saturation: 1.28 } });
 
     window.addEventListener('resize', () => this.onResize());
     void this.init();
@@ -375,7 +369,7 @@ export class TrenchGame {
   private async init(): Promise<void> {
     await initPhysics();
     this.world = createWorld();
-    this.impacts = new ImpactEffects(this.scene);
+    this.impacts = new ImpactEffects(this.scene, heightAt, 0x443929);
     this.explosives = new Explosives(this.scene, this.world, heightAt);
     const assets = new AssetLibrary();
     await assets.load((n, total) => (this.loadingLabel.textContent = `Loading the trenches… ${n}/${total}`), ['jungleTree', 'undergrowth']);
@@ -385,6 +379,7 @@ export class TrenchGame {
     this.gunBarrel = built.barrel;
     this.gunRecoil = built.recoil;
     this.forest = new Forest(this.world, this.scene, assets, SCENERY_HALF + 10, [cleared], 19141918, heightAt);
+    this.atmosphere.sow(this.scene, layTrenchTurf, { height: 0.42, near: 9, flowers: 0.25 });
     Trooper.route = route;
     Trooper.ground = heightAt;
     this.gas = new Gas(this.scene);
@@ -392,7 +387,7 @@ export class TrenchGame {
     // Where the gun's aimed: a red ring on the ground with a beam standing up out of it.
     const red = new THREE.MeshBasicMaterial({ color: 0xff4a2a, transparent: true, opacity: 0.85, depthTest: false, fog: false });
     this.aimMarker = new THREE.Mesh(new THREE.RingGeometry(SHELL_RADIUS - 0.8, SHELL_RADIUS, 32).rotateX(-Math.PI / 2), red);
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 14, 8).translate(0, 7, 0), new THREE.MeshBasicMaterial({ color: 0xff4a2a, transparent: true, opacity: 0.35, depthWrite: false, fog: false }));
+    const beam = lightColumn(0.5, 14, 0xff4a2a, 0.8);
     this.aimMarker.add(beam);
     this.aimMarker.renderOrder = 10;
     this.aimMarker.visible = false;
@@ -1532,12 +1527,9 @@ export class TrenchGame {
     this.impacts.update(dt);
     this.updateTracers(dt);
     const at = this.player.position;
-    // Between the players if they're close enough together for the shadows to reach both.
-    const other = this.player2?.position ?? at;
-    const both = Math.hypot(other.x - at.x, other.z - at.z) < SHADOW_HALF * 1.3 ? 0.5 : 0;
-    const [mx, mz] = [at.x + (other.x - at.x) * both, at.z + (other.z - at.z) * both];
-    this.sun.position.set(mx - 30, 70, mz + 25);
-    this.sun.target.position.set(mx, 0, mz);
+    // (Only which way it shines matters: the shadows follow each camera. See Sunlight.)
+    this.sun.position.set(at.x - 30, 70, at.z + 25);
+    this.sun.target.position.set(at.x, 0, at.z);
     this.sun.target.updateMatrixWorld();
     this.hurtFlashLevel = Math.max(0, this.hurtFlashLevel - dt * 1.6);
     this.hurtFlashLevel2 = Math.max(0, this.hurtFlashLevel2 - dt * 1.6);
@@ -1797,7 +1789,7 @@ export class TrenchGame {
       this.camera.fov = this.scoped ? SCOPE_FOV : FOV;
       this.camera.updateProjectionMatrix();
       this.renderer.setViewport(0, 0, w, h);
-      this.renderer.render(this.scene, this.camera);
+      this.atmosphere.render(this.scene, this.camera);
       return;
     }
     const vertical = this.settings.splitOrientation === 'vertical';
@@ -1813,7 +1805,7 @@ export class TrenchGame {
       const bottom = h - v.top - v.height;
       this.renderer.setViewport(v.left, bottom, v.width, v.height);
       this.renderer.setScissor(v.left, bottom, v.width, v.height);
-      this.renderer.render(this.scene, camera);
+      this.atmosphere.render(this.scene, camera);
     }
     this.renderer.setScissorTest(false);
   }

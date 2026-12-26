@@ -4,7 +4,9 @@ import * as THREE from 'three';
  * The town's windows and doors: painted once into a texture atlas (white uPVC frames with glazing
  * bars, opening lights, reflections and what's behind the glass; panelled front doors in their
  * colours with a glazed panel, letterbox and handle; up-and-over garage doors) and laid on thin
- * quads just out from the walls. A matching roughness map keeps the glass glossy and the frames matte.
+ * quads just out from the walls. The shader then sets each one back into its wall, with the sides of
+ * the hole showing as you walk past, and a room behind the glass. A second texture says how rough
+ * things are (green: the glass is nearly 0) and whether you can see in (red).
  */
 
 /** A cell of the atlas, in texture coordinates (v up). */
@@ -41,68 +43,65 @@ function rnd(seed: number): () => number {
   return () => (s = (s * 16807) % 2147483647) / 2147483647;
 }
 
-/** Glass: the sky reflected at the top fading to a dark room, a soft diagonal sheen, and sometimes curtains or a blind. */
+/** Glass, with sometimes curtains, a blind or nets behind it. (The room and what's reflected are the shader's.) */
 function glass(g: G, r: G, x: number, y: number, w: number, h: number, behind: 'none' | 'curtains' | 'blind' | 'nets', seed: number): void {
   const rand = rnd(seed);
-  const grad = g.createLinearGradient(x, y, x + w * 0.3, y + h);
-  grad.addColorStop(0, '#9fb6c8');
-  grad.addColorStop(0.35, '#55697a');
-  grad.addColorStop(1, '#1f2a33');
-  g.fillStyle = grad;
+  g.fillStyle = '#101417';
   g.fillRect(x, y, w, h);
+  r.fillStyle = 'rgb(255,10,0)';
+  r.fillRect(x, y, w, h);
+  const shut = 'rgb(0,10,0)';
   if (behind === 'curtains') {
-    const cw = w * (0.18 + rand() * 0.12);
-    const col = ['#8a5a4a', '#5a6a8a', '#b8a47a', '#6a7a5a'][Math.floor(rand() * 4)];
+    const cw = w * (0.17 + rand() * 0.1);
+    const [cr, cg, cb] = [[126, 74, 58], [74, 90, 124], [172, 152, 112], [92, 110, 78]][Math.floor(rand() * 4)];
     for (const cx of [x, x + w - cw]) {
-      g.fillStyle = col;
-      g.globalAlpha = 0.75;
-      g.fillRect(cx, y, cw, h);
-      g.globalAlpha = 0.25;
-      g.fillStyle = '#000';
-      for (let k = 1; k < 4; k++) g.fillRect(cx + (cw * k) / 4, y, 2, h);
-      g.globalAlpha = 1;
+      // Hanging in folds.
+      for (let k = 0; k < cw; k++) {
+        const v = 0.42 + 0.24 * Math.sin((k / cw) * 19 + seed) + 0.06 * Math.sin((k / cw) * 47);
+        g.fillStyle = `rgb(${cr * v},${cg * v},${cb * v})`;
+        g.fillRect(cx + k, y, 1.5, h);
+      }
+      r.fillStyle = shut;
+      r.fillRect(cx, y, cw, h);
     }
   } else if (behind === 'blind') {
     const bh = h * (0.25 + rand() * 0.35);
-    g.fillStyle = 'rgba(225,220,205,0.85)';
-    g.fillRect(x, y, w, bh);
-    g.fillStyle = 'rgba(0,0,0,0.12)';
-    for (let k = 6; k < bh; k += 7) g.fillRect(x, y + k, w, 1);
+    for (let k = 0; k < bh; k += 7) {
+      const slat = g.createLinearGradient(0, y + k, 0, y + k + 7);
+      slat.addColorStop(0, '#8f8c82');
+      slat.addColorStop(0.8, '#6f6c64');
+      slat.addColorStop(1, '#35342f');
+      g.fillStyle = slat;
+      g.fillRect(x, y + k, w, 7);
+    }
+    r.fillStyle = shut;
+    r.fillRect(x, y, w, bh);
   } else if (behind === 'nets') {
-    g.fillStyle = 'rgba(235,235,230,0.45)';
-    g.fillRect(x, y + h * 0.45, w, h * 0.55);
+    for (let k = 0; k < w; k++) {
+      const v = 96 + 16 * Math.sin(k * 0.33 + seed) + 10 * Math.sin(k * 0.81);
+      g.fillStyle = `rgb(${v},${v},${v - 3})`;
+      g.fillRect(x + k, y + h * 0.45, 1.5, h * 0.55);
+    }
+    r.fillStyle = 'rgb(70,10,0)';
+    r.fillRect(x, y + h * 0.45, w, h * 0.55);
   }
-  // A sheen across it.
-  g.save();
-  g.beginPath();
-  g.rect(x, y, w, h);
-  g.clip();
-  g.fillStyle = 'rgba(255,255,255,0.13)';
-  g.beginPath();
-  g.moveTo(x + w * 0.15, y + h);
-  g.lineTo(x + w * 0.45, y + h);
-  g.lineTo(x + w * 0.95, y);
-  g.lineTo(x + w * 0.65, y);
-  g.fill();
-  g.restore();
-  // The frame's shadow on the glass along the top and left.
-  g.fillStyle = 'rgba(0,0,0,0.3)';
+  // The frame's shadow on what's behind, along the top and left.
+  g.fillStyle = 'rgba(0,0,0,0.35)';
   g.fillRect(x, y, w, 4);
   g.fillRect(x, y, 3, h);
-  r.fillStyle = '#262626';
-  r.fillRect(x, y, w, h);
 }
 
 /** A window frame `fw` wide round (x, y, w, h), with its panes split into columns and an optional top light. */
 function windowCell(g: G, r: G, x: number, y: number, w: number, h: number, o: { frame: string; cols: number[]; transom?: number; bars?: [number, number]; behind: 'none' | 'curtains' | 'blind' | 'nets'; seed: number }): void {
   const fw = 14;
-  // A dark reveal round the outside where the window sits back in the wall.
-  g.fillStyle = '#3a3a38';
-  g.fillRect(x, y, w, h);
-  r.fillStyle = '#d0d0d0';
+  r.fillStyle = 'rgb(0,96,0)'; // (uPVC has a bit of a shine)
   r.fillRect(x, y, w, h);
   g.fillStyle = o.frame;
-  g.fillRect(x + 6, y + 6, w - 12, h - 12);
+  g.fillRect(x, y, w, h);
+  // Where the opening part shuts into the frame.
+  g.strokeStyle = 'rgba(0,0,0,0.28)';
+  g.lineWidth = 1.5;
+  g.strokeRect(x + 11, y + 11, w - 22, h - 22);
   const ix = x + 6 + fw, iy = y + 6 + fw, iw = w - 12 - 2 * fw, ih = h - 12 - 2 * fw;
   glass(g, r, ix, iy, iw, ih, o.behind, o.seed);
   // Mullions between the columns (fractions across), and transom bars over the opening lights.
@@ -134,16 +133,16 @@ function windowCell(g: G, r: G, x: number, y: number, w: number, h: number, o: {
   }
   // Highlight on the frame's top edge and shade under it.
   g.fillStyle = 'rgba(255,255,255,0.25)';
-  g.fillRect(x + 6, y + 6, w - 12, 3);
+  g.fillRect(x, y + h - 18, w, 3);
   g.fillStyle = 'rgba(0,0,0,0.25)';
-  g.fillRect(x + 6, y + h - 9, w - 12, 3);
+  g.fillRect(x, y + h - 5, w, 5);
 }
 
 /** A front door: a white frame, the door in `paint`, raised panels, a glazed panel, letterbox, handle and knocker. */
 function doorCell(g: G, r: G, x: number, y: number, w: number, h: number, paint: string, style: number, seed: number): void {
-  g.fillStyle = '#2a2a28';
+  g.fillStyle = '#f2f2ee';
   g.fillRect(x, y, w, h);
-  r.fillStyle = '#c8c8c8';
+  r.fillStyle = 'rgb(0,150,0)';
   r.fillRect(x, y, w, h);
   // Frame, with a fanlight over the door.
   g.fillStyle = '#f2f2ee';
@@ -155,7 +154,7 @@ function doorCell(g: G, r: G, x: number, y: number, w: number, h: number, paint:
   const dx = x + 22, dy = y + fan + 12, dw = w - 44, dh = h - fan - 12;
   g.fillStyle = paint;
   g.fillRect(dx, dy, dw, dh);
-  r.fillStyle = '#909090';
+  r.fillStyle = 'rgb(0,110,0)';
   r.fillRect(dx, dy, dw, dh);
   /** A raised (or sunk) panel. */
   const panel = (px: number, py: number, pw: number, ph: number) => {
@@ -224,9 +223,9 @@ function doorCell(g: G, r: G, x: number, y: number, w: number, h: number, paint:
 
 /** An up-and-over garage door: vertical ribs in a frame, with a handle at the bottom. */
 function garageCell(g: G, r: G, x: number, y: number, w: number, h: number, paint: string, rib: string): void {
-  g.fillStyle = '#2a2a28';
+  g.fillStyle = '#e8e8e4';
   g.fillRect(x, y, w, h);
-  r.fillStyle = '#b0b0b0';
+  r.fillStyle = 'rgb(0,130,0)';
   r.fillRect(x, y, w, h);
   g.fillStyle = '#e8e8e4';
   g.fillRect(x + 6, y + 6, w - 12, h - 6);
@@ -251,6 +250,101 @@ export const DOOR_PAINT = ['#7a2a2a', '#2a4a7a', '#2f5a35', '#e8e8e0', '#3a3a3a'
 
 let material: THREE.MeshStandardMaterial | null = null;
 
+/** How far back in the wall they're set, in metres. */
+const SET_BACK = 0.11;
+
+/**
+ * Sets the windows and doors back into the wall: what's seen of each is worked out from where the line
+ * of sight comes out at the back of the hole, or which of its sides it hits on the way. Behind the
+ * glass there's a room, and on it the sky.
+ */
+function setBack(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+attribute vec4 cell;
+attribute vec4 hole; // metres from its left and up from its foot, and its width and height
+varying vec4 vCell;
+varying vec4 vHole;
+varying vec3 vSeed;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vCell = cell;
+vHole = hole;
+vSeed = position - vec3(normal.z, 0.0, -normal.x) * hole.x - vec3(0.0, hole.y, 0.0);`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec4 vCell;
+varying vec4 vHole;
+varying vec3 vSeed;
+float holeHash(float n) { return fract(sin(n) * 43758.5453); }`)
+      .replace('#include <map_fragment>', `
+vec3 outward = normalize(vNormal);
+vec3 upward = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+vec3 across = cross(upward, outward);
+vec3 sight = -normalize(vViewPosition);
+vec3 into = vec3(dot(sight, across), dot(sight, upward), max(-dot(sight, outward), 0.02));
+vec2 slip = into.xy / into.z;
+vec2 size = vHole.zw;
+// How deep it goes before it hits a side.
+vec2 toSide = (step(vec2(0.0), slip) * size - vHole.xy) / (abs(slip) + 1e-4) * (step(vec2(0.0), slip) * 2.0 - 1.0);
+float deep = min(${SET_BACK.toFixed(3)}, min(toSide.x, toSide.y));
+bool side = deep < ${SET_BACK.toFixed(3)};
+vec2 onIt = clamp(vHole.xy + slip * deep, vec2(0.0), size);
+vec2 uvAt = mix(vCell.xy, vCell.zw, onIt / size);
+vec2 du = dFdx(vMapUv);
+vec2 dv = dFdy(vMapUv);
+vec4 kind = textureGrad(roughnessMap, uvAt, du, dv);
+diffuseColor *= textureGrad(map, uvAt, du, dv);
+bool pane = !side && kind.g < 0.2;
+if (side) diffuseColor.rgb = vec3(0.62, 0.61, 0.58) * (toSide.x < toSide.y ? 0.92 : slip.y > 0.0 ? 0.7 : 1.0);
+#if NUM_DIR_LIGHTS > 0
+{
+  // The edge of the hole throws its shadow across the frame.
+  vec3 sun = vec3(dot(directionalLights[0].direction, across), dot(directionalLights[0].direction, upward), dot(directionalLights[0].direction, outward));
+  vec2 from = onIt + sun.xy / max(sun.z, 0.02) * deep;
+  vec2 past = max(-from, from - size);
+  diffuseColor.rgb *= mix(1.0, 0.36, smoothstep(-0.004, 0.012, max(past.x, past.y)) * step(0.0, sun.z));
+}
+#endif
+diffuseColor.rgb *= 0.72 + 0.28 * smoothstep(0.0, 0.14, min(min(onIt.x, size.x - onIt.x), min(onIt.y + 0.06, size.y - onIt.y)) + (side ? 0.12 - deep : 0.0));`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = side ? 0.95 : pane ? 0.035 : kind.g;')
+      .replace('#include <normal_fragment_maps>', `
+float who = holeHash(dot(floor(vSeed * 9.0), vec3(12.99, 37.72, 78.23)));
+if (side) normal = toSide.x < toSide.y ? -across * sign(slip.x) : -upward * sign(slip.y);
+else if (pane) {
+  // No two panes hang quite true, and none's quite flat.
+  float leaf = step(0.5, onIt.x / size.x) + 2.0 * step(0.7, onIt.y / size.y);
+  vec2 lean = vec2(holeHash(who * 91.0 + leaf), holeHash(who * 57.0 + leaf + 5.0)) - 0.5;
+  lean = lean * 0.03 + 0.006 * vec2(sin(onIt.y * 7.0 + who * 40.0), sin(onIt.x * 8.0 + who * 60.0));
+  normal = normalize(normal + across * lean.x + upward * lean.y);
+}`)
+      .replace('#include <emissivemap_fragment>', `
+if (pane) {
+  // The room: as deep as it's wide or so, lit only by the window.
+  vec3 room = vec3(size.x + 1.7, 2.4, 3.0 + who * 1.6);
+  vec3 at = vec3(onIt.x + 0.5 + 0.7 * who, onIt.y + (size.y > 1.6 ? 0.0 : 0.85), 0.0);
+  vec3 dir = vec3(into.xy, into.z);
+  vec3 far = (step(vec3(0.0), dir) * room - at) / (dir + vec3(1e-5));
+  float t = min(far.x, min(far.y, far.z));
+  vec3 hit = at + dir * t;
+  vec3 paint = mix(vec3(0.75, 0.7, 0.6), mix(vec3(0.55, 0.63, 0.66), vec3(0.72, 0.62, 0.55), holeHash(who * 7.0)), holeHash(who * 3.0));
+  vec3 seen2 = t == far.y ? (dir.y > 0.0 ? vec3(0.85) : vec3(0.33, 0.25, 0.19)) : paint;
+  // Something on the back wall: a picture, a door or a dark dresser.
+  if (t == far.z) {
+    vec2 thing = abs(hit.xy - vec2(room.x * (0.3 + 0.4 * holeHash(who * 11.0)), who < 0.5 ? 1.0 : 1.5)) - (who < 0.5 ? vec2(0.42, 1.0) : vec2(0.35, 0.26));
+    seen2 *= mix(0.34, 1.0, step(0.0, max(thing.x, thing.y)));
+  }
+  float faint = (0.05 + 0.24 / (1.0 + hit.z * hit.z * 0.9)) * (t == far.y && dir.y < 0.0 ? 1.5 : 1.0);
+  totalEmissiveRadiance = seen2 * faint * 0.34 * kind.r;
+  diffuseColor.rgb *= 0.6 * (1.0 - kind.r);
+}`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+if (pane) material.specularColor = material.specularColorBlended = vec3(0.13);`);
+  };
+  mat.customProgramCacheKey = () => 'set back';
+  return mat;
+}
+
 /** The one material all the windows and doors share. */
 export function openingsMaterial(): THREE.MeshStandardMaterial {
   if (material) return material;
@@ -264,7 +358,7 @@ export function openingsMaterial(): THREE.MeshStandardMaterial {
     return [c, g];
   };
   const [cc, g] = make('#808080');
-  const [rc, r] = make('#c0c0c0');
+  const [rc, r] = make('rgb(0,192,0)');
   const white = '#f3f3ef', grey = '#3d4145';
   windowCell(g, r, 0, 0, 256, 256, { frame: white, cols: [0.5], transom: 0.3, behind: 'none', seed: 11 });
   windowCell(g, r, 256, 0, 256, 256, { frame: white, cols: [0.5], transom: 0.3, behind: 'curtains', seed: 12 });
@@ -289,7 +383,7 @@ export function openingsMaterial(): THREE.MeshStandardMaterial {
   map.anisotropy = 8;
   const roughnessMap = new THREE.CanvasTexture(rc);
   roughnessMap.anisotropy = 8;
-  material = new THREE.MeshStandardMaterial({ map, roughnessMap, roughness: 1, metalness: 0.05 });
+  material = setBack(new THREE.MeshStandardMaterial({ map, roughnessMap, roughness: 1 }));
   return material;
 }
 
@@ -298,14 +392,20 @@ export class OpeningWriter {
   private readonly pos: number[] = [];
   private readonly norm: number[] = [];
   private readonly uv: number[] = [];
+  private readonly cell: number[] = [];
+  private readonly hole: number[] = [];
 
   /** A quad a-b-c-d (bottom left, bottom right, top right, top left seen from outside) showing `c`. */
   quad(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, cl: Cell): void {
     const n = b.clone().sub(a).cross(d.clone().sub(a)).normalize();
+    const wide = a.distanceTo(b);
+    const tall = a.distanceTo(d);
     const put = (p: THREE.Vector3, u: number, v: number) => {
       this.pos.push(p.x, p.y, p.z);
       this.norm.push(n.x, n.y, n.z);
       this.uv.push(u, v);
+      this.cell.push(cl.u0, cl.v0, cl.u1, cl.v1);
+      this.hole.push(u === cl.u0 ? 0 : wide, v === cl.v0 ? 0 : tall, wide, tall);
     };
     put(a, cl.u0, cl.v0);
     put(b, cl.u1, cl.v0);
@@ -324,6 +424,8 @@ export class OpeningWriter {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.norm, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setAttribute('cell', new THREE.Float32BufferAttribute(this.cell, 4));
+    g.setAttribute('hole', new THREE.Float32BufferAttribute(this.hole, 4));
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, openingsMaterial());
     m.receiveShadow = true;

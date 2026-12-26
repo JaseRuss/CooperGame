@@ -16,7 +16,8 @@ import { ShoulderCam } from '../prison/ShoulderCam';
 import { FRIEND_SHOTS, ENEMY_SHOTS, WALLS_ONLY } from '../prison/groups';
 import { ARMY_GREEN, ARMY_TAN, ARMY_BLUE } from '../utils/plastic';
 import { mulberry32 } from '../utils/rng';
-import { Forest, type Clearing } from './Forest';
+import { Forest, type Clearing, inside } from './Forest';
+import { Floor } from './Floor';
 import { Terrain, type Zone } from './Terrain';
 import { Roads } from './Roads';
 import { Weather } from './Weather';
@@ -29,10 +30,12 @@ import { Drops } from './Drops';
 import { CookOff } from './CookOff';
 import { JungleMap } from './JungleMap';
 import { Solids, Lookout, Target, buildOutpost, buildAirbase, buildCamp, type Outpost, type Airbase, type Camp } from './Props';
-import { groundMaterial } from '../look/ground';
+import { builtOver } from '../look/cover';
+import { wornAt } from '../look/ground';
 import { CHRISTMAS } from '../core/season';
 
 /** The jungle is a square this many metres either side of the middle. */
+/** Leaf mould with a green cast: the ground's half litter and half low growth. */
 const HALF = 230;
 /** He starts a few steps off the road, facing across it (yaw -90 degrees: east). */
 const START = { x: -10, z: 205, yaw: -Math.PI / 2 };
@@ -71,7 +74,6 @@ const SQUAD_HP = 40;
 const ENEMY_HP = 3;
 const MAX_SQUAD = 8;
 
-const SHADOW_HALF = 38;
 const SHOT_RANGE = 120;
 const TRACER_TIME = 0.06;
 /** What an enemy hit takes off the player or a squad mate, and a rifle hit off an enemy. */
@@ -238,7 +240,7 @@ export class JungleGame {
   debugCam: { pos: [number, number, number]; look: [number, number, number] } | null = null;
 
   constructor(container: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: this.settings.graphicsQuality !== 'low' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     const graphics = GRAPHICS_QUALITY[this.settings.graphicsQuality];
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, graphics.pixelRatio));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -263,20 +265,14 @@ export class JungleGame {
     this.loadingLabel.textContent = 'Loading jungle…';
     container.appendChild(this.loadingLabel);
 
-    this.fog = new THREE.Fog(0x9fbfa4, 28, 235);
+    this.fog = new THREE.Fog(0xb3c8c4, 28, 235);
     this.scene.fog = this.fog;
-    this.hemi = new THREE.HemisphereLight(0xd6f0d0, 0x2c3b24, 1.5);
+    this.hemi = new THREE.HemisphereLight(0xd4e4d2, 0x4d4a2e, 0.85);
     this.scene.add(this.hemi);
-    this.sun = new THREE.DirectionalLight(0xfff0cc, 1.15);
+    this.sun = new THREE.DirectionalLight(0xfff1d8, 4.2);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(graphics.shadowSize || 1024, graphics.shadowSize || 1024);
-    const sh = this.sun.shadow.camera;
-    sh.left = sh.bottom = -SHADOW_HALF;
-    sh.right = sh.top = SHADOW_HALF;
-    sh.far = 160;
-    this.sun.shadow.bias = -0.0008;
     this.scene.add(this.sun, this.sun.target);
-    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x6f9fb0, clouds: 0.75 });
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x4f8ec4, clouds: 0.6, hills: { tall: 0.11, jagged: 1.6, color: 0x2f4a2a }, shadows: { near: 24, far: 130 }, reflections: 1 });
 
     window.addEventListener('resize', () => this.onResize());
     void this.init();
@@ -291,7 +287,7 @@ export class JungleGame {
     this.explosives = new Explosives(this.scene, this.world);
     this.drops = new Drops(this.scene, (kind, at) => this.landed(kind, at));
     const assets = new AssetLibrary();
-    await assets.load((n, total) => (this.loadingLabel.textContent = `Loading jungle… ${n}/${total}`), ['jungleTree', 'undergrowth', 'hut', 'bigHut']);
+    await assets.load((n, total) => (this.loadingLabel.textContent = `Loading jungle… ${n}/${total}`), ['jungleTree', 'undergrowth']);
     this.solids = new Solids(this.world);
     this.cookOff = new CookOff(
       this.scene,
@@ -310,15 +306,12 @@ export class JungleGame {
     );
 
     // The ground, and the edge of the map.
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), groundMaterial('grass', { color: 0x3c5a2c }));
-    floor.receiveShadow = true;
-    this.scene.add(floor);
     this.solids.box(0, -0.5, 0, 450, 0.5, 450);
     for (const [x, z, hx, hz] of [[0, -HALF - 1, HALF + 4, 1], [0, HALF + 1, HALF + 4, 1], [-HALF - 1, 0, 1, HALF + 4], [HALF + 1, 0, 1, HALF + 4]]) this.solids.box(x, 15, z, hx, 15, hz);
 
     // Where things stand, and the clearings the forest leaves for them.
     this.lookouts = LOOKOUTS.map((l) => new Lookout(this.solids, this.scene, l.x, l.z));
-    this.outposts = OUTPOSTS.map((o) => buildOutpost(assets, this.scene, this.solids, o.name, o.army, o.army === 'tan' ? ARMY_TAN : ARMY_BLUE, o.x, o.z));
+    this.outposts = OUTPOSTS.map((o) => buildOutpost(this.scene, this.solids, o.name, o.army, o.army === 'tan' ? ARMY_TAN : ARMY_BLUE, o.x, o.z));
     this.airbase = buildAirbase(this.scene, this.solids, AIRBASE_AT.x, AIRBASE_AT.z, ARMY_TAN);
     this.roads = new Roads(this.scene, ROADS);
     this.camps = CAMPS.map((c) => {
@@ -333,7 +326,7 @@ export class JungleGame {
       ...this.lookouts.map((l) => ({ x: l.x, z: l.z, r: 12 })),
       ...this.outposts.map((o) => ({ x: o.x, z: o.z, r: o.r + 4 })),
     ];
-    this.terrain = new Terrain(this.world, this.scene, HALF, BRIDGES, avoid, 5150);
+    this.terrain = new Terrain(this.world, this.scene, HALF, BRIDGES, avoid, 5150, (x, z) => this.roads.has(x, z));
     Trooper.route = (fx, fz, tx, tz) => this.terrain.route(fx, fz, tx, tz);
     this.map.setTerrain({ isWater: (x, z) => this.terrain.isWater(x, z), bridges: this.terrain.bridges, roads: this.roads.paths });
     const clearings: Clearing[] = [
@@ -346,6 +339,23 @@ export class JungleGame {
       this.airbase.clearing,
     ];
     this.forest = new Forest(this.world, this.scene, assets, HALF, clearings, 20241011);
+    const built = builtOver(this.world);
+    const floor = new Floor(clearings);
+    this.scene.add(floor.mesh);
+    const { strip } = this.airbase;
+    const worn = [...this.outposts, ...this.camps].map((c) => ({ x: c.x, z: c.z, r: c.r + 4, places: c.worn }));
+    this.atmosphere.sow(
+      this.scene,
+      (x, z, spot) => {
+        floor.color(x, z, spot.color);
+        // Rank out in the light, thin and patchy in under the trees.
+        const shade = floor.shade(x, z);
+        const patch = Math.sin(x * 0.31 + Math.sin(z * 0.23) * 2) * Math.sin(z * 0.37 + Math.sin(x * 0.19) * 2);
+        const thick = (0.75 * (1 - shade) + Math.max(0, patch - 0.25) * 0.55 * shade) * (this.roads.has(x, z) ? 0.3 : 1);
+        spot.grow = this.terrain.isWater(x, z) || this.terrain.onBridge(x, z, 0.6) || inside(strip, x, z, -0.4) || worn.some((w) => inside(w, x, z, 0) && wornAt(w.places, x, z) < 0.3) || built(x, 0, z) ? 0 : thick;
+      },
+      { height: 0.5, near: 9, flowers: 0.15 },
+    );
 
     this.weather = new Weather(this.scene, this.fog, this.hemi, this.sun);
     this.scene.background = this.weather.skyColor;
@@ -376,7 +386,7 @@ export class JungleGame {
       const camp = this.camps[k];
       const color = cfg.army === 'tan' ? ARMY_TAN : ARMY_BLUE;
       for (let i = 0; i < 2; i++) this.addEnemy(camp.fire.x + (i ? 1.8 : -1.8), camp.fire.z + (i ? 0.8 : -0.4), color, 6);
-      for (const g of camp.guns) this.addEnemy(g.x + (rng() - 0.5), g.z + 1.2 + rng(), color, 1.5);
+      for (const g of camp.guns) this.addEnemy(g.x + (rng() - 0.5) * 0.5, g.z + (rng() - 0.5) * 0.5, color, 1.5);
       this.addEnemy(camp.x + (rng() - 0.5) * 6, camp.z + (rng() - 0.5) * 6, color, 9);
     });
     // A few at the north end of the main bridge.
@@ -1063,7 +1073,7 @@ export class JungleGame {
 
   private updateAtmosphere(): void {
     const p = this.player.position;
-    this.sun.position.set(p.x - 30, 70, p.z + 25);
+    this.sun.position.set(p.x - 45, CHRISTMAS ? 38 : 70, p.z + 37);
     this.sun.target.position.set(p.x, 0, p.z);
     this.sun.target.updateMatrixWorld();
   }
@@ -1283,7 +1293,7 @@ export class JungleGame {
     if (!this.player2) {
       this.hud.setViewport({ left: 0, top: 0, width: w, height: h });
       this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
-      this.renderer.setViewport(0, 0, w, h); this.renderer.render(this.scene, this.camera);
+      this.renderer.setViewport(0, 0, w, h); this.atmosphere.render(this.scene, this.camera);
       return;
     }
     const half = Math.floor((this.settings.splitOrientation === 'vertical' ? w : h) / 2);
@@ -1294,7 +1304,7 @@ export class JungleGame {
       camera.aspect = v.width / v.height; camera.updateProjectionMatrix();
       const bottom = h - v.top - v.height;
       this.renderer.setViewport(v.left, bottom, v.width, v.height); this.renderer.setScissor(v.left, bottom, v.width, v.height);
-      this.renderer.render(this.scene, camera);
+      this.atmosphere.render(this.scene, camera);
     }
     this.renderer.setScissorTest(false);
   }

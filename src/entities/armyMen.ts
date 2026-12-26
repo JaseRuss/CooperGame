@@ -32,21 +32,21 @@ export function plainly<T>(make: () => T): T {
   }
 }
 /** Parts that only a figure seen close to has. */
-const detail = (make: () => THREE.BufferGeometry[]): THREE.BufferGeometry[] => (fine ? make() : []);
+export const detail = (make: () => THREE.BufferGeometry[]): THREE.BufferGeometry[] => (fine ? make() : []);
 
-type V = THREE.Vector3;
+export type V = THREE.Vector3;
 export const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 // ---------- clay ----------
 
 /** One ring of a swept shape: its middle, and its half-width and half-depth. */
-type Ring = [at: V, w: number, d?: number];
+export type Ring = [at: V, w: number, d?: number];
 
 /**
  * A soft shape swept through a line of rings, with rounded ends (or flat: `ends` is how far each
  * end bulges, as a share of its radius). `side` is roughly which way the rings' width runs.
  */
-function sweep(rings: Ring[], segs = 8, side = v3(1, 0, 0), ends: [number, number] = [1, 1], square = 2): THREE.BufferGeometry {
+export function sweep(rings: Ring[], segs = 8, side = v3(1, 0, 0), ends: [number, number] = [1, 1], square = 2): THREE.BufferGeometry {
   if (!fine) segs = Math.max(4, Math.round(segs * 0.7));
   const n = rings.length;
   const pos: number[] = [];
@@ -100,7 +100,7 @@ function sweep(rings: Ring[], segs = 8, side = v3(1, 0, 0), ends: [number, numbe
   return shape(pos, index);
 }
 
-function shape(pos: number[], index: number[]): THREE.BufferGeometry {
+export function shape(pos: number[], index: number[]): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
@@ -170,7 +170,7 @@ function block(w: number, h: number, d: number, round = 0.35): THREE.BufferGeome
 }
 
 /** A rounded block, turned and put in its place. */
-function pad(w: number, h: number, d: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, round = 0.35): THREE.BufferGeometry {
+export function pad(w: number, h: number, d: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, round = 0.35): THREE.BufferGeometry {
   return block(w, h, d, round).rotateZ(rz).rotateX(rx).rotateY(ry).translate(x, y, z);
 }
 
@@ -188,7 +188,7 @@ export function limb(a: V, b: V, r: number, taper = 0.9): THREE.BufferGeometry {
 }
 
 /** A flat outline (in the ZY plane: `[z, y]`) given a thickness along X, with its edges softened. */
-function cutout(points: [number, number][], width: number, bevel = 0.008): THREE.BufferGeometry {
+export function cutout(points: [number, number][], width: number, bevel = 0.008): THREE.BufferGeometry {
   const s = new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(z, y)));
   const g = new THREE.ExtrudeGeometry(s, { depth: width - bevel * 2, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1, steps: 1, curveSegments: 4 });
   g.translate(0, 0, -width / 2 + bevel).rotateY(-Math.PI / 2);
@@ -196,7 +196,7 @@ function cutout(points: [number, number][], width: number, bevel = 0.008): THREE
 }
 
 /** A sleeve or a trouser leg round a bend: thickness at the top, the joint and the end, with the cloth rucked up at the joint. */
-function cloth(a: V, joint: V, b: V, top: number, mid: number, end: number, folds = 0.07, steps = 9): THREE.BufferGeometry {
+export function cloth(a: V, joint: V, b: V, top: number, mid: number, end: number, folds = 0.07, steps = 11): THREE.BufferGeometry {
   // Rounds the bend without letting it cut the corner.
   const near = (p: V, q: V, k: number) => p.clone().lerp(q, k);
   const path = new THREE.CatmullRomCurve3([a, near(joint, a, 0.35), near(joint, near(a, b, 0.5), 0.05), near(joint, b, 0.35), b], false, 'catmullrom', 0.35);
@@ -206,16 +206,51 @@ function cloth(a: V, joint: V, b: V, top: number, mid: number, end: number, fold
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     const r = t < bend ? THREE.MathUtils.lerp(top, mid, t / bend) : THREE.MathUtils.lerp(mid, end, (t - bend) / (1 - bend));
-    const ruck = folds * (i % 2 ? 1 : -1) * (0.35 + 0.65 * Math.max(0, 1 - Math.abs(t - bend) * 3.2));
+    // Creased where it bends, and hanging smoother between.
+    const ruck = folds * (i % 2 ? 1 : -1) * (0.3 + 1.1 * Math.max(0, 1 - Math.abs(t - bend) * 3.4));
     rings.push([path.getPoint(t), r * (1 + ruck), r * (1 - ruck * 0.4)]);
   }
   const along = b.clone().sub(a).normalize();
-  return sweep(rings, 8, Math.abs(along.x) > 0.75 ? v3(0, 0, 1) : v3(1, 0, 0), [0.6, 0.35]);
+  return sweep(rings, 10, Math.abs(along.x) > 0.75 ? v3(0, 0, 1) : v3(1, 0, 0), [0.6, 0.35]);
 }
 
-/** Two-segment arm or leg with a rounded joint (the knights and the zombies are made of these). */
-export function jointed(a: V, joint: V, b: V, r: number): THREE.BufferGeometry[] {
-  return [cloth(a, joint, b, r, r * 0.95, r * 0.82, 0.05, 8)];
+/**
+ * Something hanging in folds: rings going down it (height, half-width, half-depth, how far back its
+ * middle is, and how deep the folds are there), open underneath. `ragged` tears its hem, that much
+ * of its length at the most.
+ */
+export function drape(rings: [y: number, w: number, d: number, z: number, fold: number][], folds = 9, ragged = 0, square = 2.3): THREE.BufferGeometry {
+  const segs = fine ? folds * 4 : 12;
+  const pos: number[] = [];
+  const index: number[] = [];
+  const power = 2 / square;
+  const [top, hem] = [rings[0][0], rings[rings.length - 1][0]];
+  const lay = (y: number, w: number, d: number, z: number, fold: number) => {
+    for (let j = 0; j < segs; j++) {
+      const a = (j / segs) * Math.PI * 2;
+      const c = Math.cos(a);
+      const k = Math.sin(a);
+      // No two folds quite the same, and they wander on the way down.
+      const crease = fine ? 1 + fold * (Math.sin(a * folds + Math.sin(a * 2 + 1) * 1.1 + y * 2.2) * 0.75 + Math.sin(a * (folds - 4) + 2) * 0.4) : 1;
+      const tear = ragged * (0.5 + 0.5 * Math.sin(j * 2.4 + Math.sin(j * 0.9) * 2)) * (y === hem ? 1 : 0) * (top - hem);
+      pos.push(Math.sign(c) * Math.abs(c) ** power * w * crease, y + tear, z + Math.sign(k) * Math.abs(k) ** power * d * crease);
+    }
+  };
+  for (const [y, w, d, z, fold] of rings) lay(y, w, d, z, fold);
+  // The hem has a thickness, and there's a dark inside.
+  const [y, w, d, z, fold] = rings[rings.length - 1];
+  lay(y, w * 0.93, d * 0.93, z, fold);
+  const count = rings.length + 1;
+  for (let i = 0; i < count - 1; i++) for (let j = 0; j < segs; j++) {
+    const j1 = (j + 1) % segs;
+    const a = i * segs + j;
+    const b = i * segs + j1;
+    index.push(a, b, a + segs, b, b + segs, a + segs);
+  }
+  const middle = pos.length / 3;
+  pos.push(0, hem + (top - hem) * 0.7, z);
+  for (let j = 0; j < segs; j++) index.push(middle, (count - 1) * segs + j, (count - 1) * segs + ((j + 1) % segs));
+  return shape(pos, index);
 }
 
 // ---------- boots and trousers ----------
@@ -246,7 +281,7 @@ export function boot(ankle: V, yaw = 0, pitch = 0): THREE.BufferGeometry[] {
 }
 
 /** A whole leg: trousers rucked at the knee, bloused over a laced canvas gaiter, and the boot. */
-function leg(hip: V, knee: V, ankle: V, yaw = 0, pitch = 0, fat = 1): THREE.BufferGeometry[] {
+export function leg(hip: V, knee: V, ankle: V, yaw = 0, pitch = 0, fat = 1): THREE.BufferGeometry[] {
   const shin = (k: number) => ankle.clone().lerp(knee, k);
   const side = v3(1, 0, 0);
   const laces = v3(Math.sign(ankle.x || 1), 0, 0);
@@ -499,7 +534,7 @@ function head(hat: Hat): THREE.BufferGeometry[] {
 // ---------- hands and weapons ----------
 
 /** A fist closed on something at `at`, on the end of an arm coming from `elbow`: palm, knuckles and a thumb. `along` is the way the thing it's holding runs. */
-function fist(at: V, elbow: V, along = v3(0, 0, -1)): THREE.BufferGeometry[] {
+export function fist(at: V, elbow: V, along = v3(0, 0, -1)): THREE.BufferGeometry[] {
   const arm = at.clone().sub(elbow).normalize();
   const grip = along.clone().normalize();
   const out = arm.clone().cross(grip);
@@ -559,7 +594,7 @@ function garand(bayonet = false): THREE.BufferGeometry[] {
 }
 
 /** Lays a rifle along `dir` with its trigger at `at`; `roll` tips it over. */
-function laid(parts: THREE.BufferGeometry[], at: V, dir: V, roll = 0): THREE.BufferGeometry[] {
+export function laid(parts: THREE.BufferGeometry[], at: V, dir: V, roll = 0): THREE.BufferGeometry[] {
   const m = new THREE.Matrix4().lookAt(v3(0, 0, 0), dir, v3(0, 1, 0)).multiply(new THREE.Matrix4().makeRotationZ(roll)).setPosition(at);
   return parts.map((g) => g.applyMatrix4(m));
 }
@@ -570,7 +605,7 @@ function laid(parts: THREE.BufferGeometry[], at: V, dir: V, roll = 0): THREE.Buf
 export type Arms = 'rifle' | 'cheer' | 'launcher' | 'wave' | 'salute' | 'carry' | 'point' | 'flag' | 'charge' | 'throw' | 'pistol';
 
 /** How he holds himself: his shoulders turned from his hips (positive: left shoulder forward), and bent forward at the waist. */
-interface Stance {
+export interface Stance {
   hips: V;
   twist?: number;
   lean?: number;
@@ -581,10 +616,10 @@ interface Stance {
   tilt?: number;
 }
 
-const SHOULDER = v3(0.205, 0.488, 0.004);
+export const SHOULDER = v3(0.205, 0.488, 0.004);
 
 /** Turns and bends whatever's in the trunk's own space with the body: the higher up, the more. */
-function posture(s: Stance): (p: V) => V {
+export function posture(s: Stance): (p: V) => V {
   const twist = s.twist ?? 0;
   const lean = s.lean ?? 0;
   return (p) => {
@@ -597,7 +632,7 @@ function posture(s: Stance): (p: V) => V {
   };
 }
 
-function bent(geos: THREE.BufferGeometry[], pose: (p: V) => V): THREE.BufferGeometry[] {
+export function bent(geos: THREE.BufferGeometry[], pose: (p: V) => V): THREE.BufferGeometry[] {
   const p = v3(0, 0, 0);
   const q = v3(0, 0, 0);
   const o = v3(0, 0, 0);
@@ -636,11 +671,11 @@ function arms(kind: Arms, hips: V, R: V, L: V, suit: boolean): THREE.BufferGeome
   const slung = () => laid(garand(), v(0.02, 0.2, 0.33), v3(-0.38, 1, 0.02), 0);
   switch (kind) {
     case 'rifle': {
-      // The elbow stuck right out, the butt in the shoulder, and the left hand well forward under the stock.
+      // The elbow well out, the butt in the shoulder, and the left hand well forward under the stock.
       const at = v(AIM_X, AIM_Y - 0.024, -0.17);
       return [
         ...laid(garand(), at, v3(0, 0, -1)),
-        ...right(v(0.4, 0.4, -0.1), v(AIM_X + 0.012, AIM_Y - 0.062, -0.12), v3(0, 0.5, -1)),
+        ...right(v(0.355, 0.315, -0.13), v(AIM_X + 0.012, AIM_Y - 0.062, -0.12), v3(0, 0.5, -1)),
         ...left(v(-0.09, 0.27, -0.36), v(AIM_X - 0.012, AIM_Y - 0.068, -0.5), v3(0.2, 0, -1)),
       ];
     }
@@ -760,7 +795,7 @@ function upper(kind: Arms, s: Stance): THREE.BufferGeometry[] {
 }
 
 /** Where the middle of his head is, and which way it's facing. */
-function headAt(s: Stance): THREE.Matrix4 {
+export function headAt(s: Stance): THREE.Matrix4 {
   const neck = posture(s)(v3(0, 0.6, 0.005));
   return new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, s.look ?? 0, -(s.tilt ?? 0), 'YXZ')).setPosition(neck.x, neck.y + 0.085, neck.z);
 }
@@ -775,7 +810,7 @@ function chestAt(s: Stance): THREE.Matrix4 {
 }
 
 /** Casts him in one piece, with a note of where his head and chest are, for whatever gets put on him. */
-function cast(parts: THREE.BufferGeometry[], s: Stance): THREE.BufferGeometry {
+export function cast(parts: THREE.BufferGeometry[], s: Stance): THREE.BufferGeometry {
   const g = mergeGeometries(parts) as THREE.BufferGeometry;
   for (const p of parts) p.dispose();
   g.userData.head = headAt(s);
@@ -811,8 +846,8 @@ export function stand(halfWidth = 0.31, halfLength = 0.47, z = 0): THREE.BufferG
     if (i) outline.lineTo(x, y);
     else outline.moveTo(x, y);
   }
-  const g = new THREE.ExtrudeGeometry(outline, { depth: 0.036, bevelEnabled: true, bevelSize: 0.014, bevelThickness: 0.012, bevelSegments: 1, steps: 1 });
-  g.rotateX(-Math.PI / 2).translate(0, 0.012, z);
+  const g = new THREE.ExtrudeGeometry(outline, { depth: 0.066, bevelEnabled: true, bevelSize: 0.014, bevelThickness: 0.012, bevelSegments: 1, steps: 1 });
+  g.rotateX(-Math.PI / 2).translate(0, -0.018, z); // (its foot is a little under the ground, or you would see the shadow in beneath it)
   return mergeGeometries([mergeVertices(g), pad(0.05, 0.03, 0.04, halfWidth + 0.004, 0.03, z + 0.1)]);
 }
 

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Tank, HULL_HALF_EXTENTS } from './Tank';
 import { buildJeepParts } from '../world/Vehicles';
-import { heightAt } from '../world/Terrain';
+import { footingAt } from '../world/footing';
 
 /** Any hit kills it: one shell, rocket blast or rifle round. */
 const JEEP_HEALTH = 1;
@@ -34,7 +34,7 @@ export class EnemyJeep extends Tank {
 
   /** Puts the jeep on the ground at (x, z), heading `yaw`, and works out how fast that is. */
   place(x: number, z: number, yaw: number, dt: number): void {
-    const y = heightAt(x, z) + HULL_HALF_EXTENTS.y + 0.05;
+    const y = footingAt(x, z) + HULL_HALF_EXTENTS.y;
     this.last.copy(this.root.position);
     this.teleportTo(x, y, z, yaw);
     if (dt > 0) this.velocity.copy(this.root.position).sub(this.last).divideScalar(dt);

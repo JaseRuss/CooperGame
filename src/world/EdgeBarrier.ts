@@ -3,6 +3,7 @@ import { EDGE_WALL } from '../core/config';
 import { PartBuilder } from '../utils/modelKit';
 import { plastic } from '../utils/plastic';
 import { surfaceHeightAt, waterDepthAt } from './Terrain';
+import { litByNight } from '../look/lights';
 
 /** Each block of the barrier: yellow and black in turn, like a toy road-works barricade. */
 const BLOCK_LENGTH = 6;
@@ -14,7 +15,7 @@ const BLOCK_SINK = 1.5;
 const POST_EVERY = 10;
 const POST_HEIGHT = 14;
 
-const lampMaterial = new THREE.MeshBasicMaterial({ color: 0xff3b2f });
+const LAMP = 0xff3b2f;
 
 /**
  * The barrier round the edge of the map. Only a marker: vehicles are held inside by EDGE_LIMIT
@@ -29,6 +30,7 @@ export function buildEdgeBarrier(): THREE.Group {
   const lamp = new THREE.SphereGeometry(0.9, 12, 8);
   const p = new PartBuilder();
   const lamps = new PartBuilder();
+  const lampMaterial = plastic(LAMP);
   const count = Math.ceil((EDGE_WALL * 2) / BLOCK_LENGTH);
   const length = (EDGE_WALL * 2) / count;
   // Four sides: along X at z = ±EDGE_WALL, and along Z at x = ±EDGE_WALL.
@@ -52,6 +54,6 @@ export function buildEdgeBarrier(): THREE.Group {
   const group = new THREE.Group();
   group.name = 'edge-barrier';
   p.buildInto(group, false, true);
-  lamps.buildInto(group, false, false);
+  for (const mesh of lamps.buildInto(group, false, false)) litByNight(mesh, LAMP);
   return group;
 }

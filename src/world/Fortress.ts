@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { spire } from './roofs';
+import { underfoot } from './footing';
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { AssetLibrary } from './AssetLibrary';
 import type { Building } from './Building';
@@ -28,7 +30,9 @@ import {
   GOLD,
 } from './StirlingCastle';
 import { buildKeep, buildGreatHall, buildPowderStore, buildBombard, buildWizardTower, buildHayCart, STONE, STONE_DARK, WOOD } from './Medieval';
-import { groundMaterial } from '../look/ground';
+import { frost, yardGround, pavedMaterial } from '../look/ground';
+import { ironwork, masonry, sacking, timber } from '../look/aged';
+import { flyingFlag } from '../look/flag';
 
 const WALL = 100; // wall line, local
 const WALL_HEIGHT = 7;
@@ -37,7 +41,7 @@ const GATE_HALF = 12;
 const DOOR_OPEN_TIME = 5;
 const CONCRETE = SIEGE ? BUFF : KNIGHTS ? STONE : 0xa99f86;
 /** The Great Castle's royal purple (its keep's roofs and flag on the HUD). */
-const ROYAL = 0x7a4aa8;
+const ROYAL = 0x69518c;
 /** Kenney colormap textures multiplied by these give tan and blue buildings. */
 const TINT: Record<EnemyArmy, number> = { tan: 0xf0d7a6, blue: 0xa9c4f5 };
 
@@ -90,7 +94,7 @@ function tint(model: THREE.Object3D, color: number): THREE.Object3D {
     if (!mesh.isMesh) return;
     const mats = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map((m) => {
       const c = (m as THREE.MeshStandardMaterial).clone();
-      c.color.setHex(color);
+      c.color.multiply(new THREE.Color(color));
       return c;
     });
     mesh.material = Array.isArray(mesh.material) ? mats : mats[0];
@@ -134,9 +138,9 @@ function buildHQ(): THREE.Group {
   for (const x of [-4, -1.3, 1.3, 4]) p.add(new THREE.CylinderGeometry(0.35, 0.4, 5, 10), trim, x, 2.5, 12.5);
   p.add(new THREE.BoxGeometry(5, 3.6, 0.2), dark, 0, 1.8, 9.1);
   for (let i = 0; i < 3; i++) p.add(new THREE.BoxGeometry(10 - i, 0.25, 1.2), trim, 0, 0.12 + i * 0.25, 14.2 - i * 0.6);
-  p.buildInto(g);
+  for (const m of p.buildInto(g)) frost(m);
   for (const [s, army] of [[-1, 'tan'], [1, 'blue']] as const) {
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.9).translate(1.5, 0, 0), new THREE.MeshStandardMaterial({ map: flagTexture(army), side: THREE.DoubleSide }));
+    const flag = flyingFlag(3, 1.9, { map: flagTexture(army) });
     flag.position.set(s * 15, 16.2, 5);
     g.add(flag);
   }
@@ -149,7 +153,7 @@ function buildBigGun(color: number): THREE.Group {
   const p = new PartBuilder();
   const body = plastic(color);
   const dark = plastic(shade(color, 0.55));
-  const bag = plastic(shade(color, 0.8));
+  const bag = sacking(shade(color, 0.8));
   p.add(new THREE.CylinderGeometry(3.4, 3.8, 0.8, 24), dark, 0, 0.4, 0);
   p.add(new THREE.BoxGeometry(3.4, 2.2, 3.8), body, 0, 1.9, 0.4);
   p.add(new THREE.BoxGeometry(3.8, 0.4, 4.2), dark, 0, 3.1, 0.4);
@@ -174,7 +178,7 @@ function buildBigGun(color: number): THREE.Group {
     }
   }
   for (let i = 0; i < 6; i++) p.add(new THREE.CylinderGeometry(0.18, 0.18, 1.1, 10), plastic(0xc9a13a), 2.4 + (i % 3) * 0.4, 0.55, 3.6 + Math.floor(i / 3) * 0.4);
-  p.buildInto(g);
+  for (const m of p.buildInto(g)) frost(m);
   return g;
 }
 
@@ -204,8 +208,8 @@ function buildCommsTower(): THREE.Group {
   }
   p.add(new THREE.CylinderGeometry(0.06, 0.08, 6, 6), steel, 0, 25, 0);
   p.add(new THREE.SphereGeometry(0.3, 8, 6), plastic(0xd0463a), 0, 28.1, 0);
-  p.add(new THREE.BoxGeometry(5, 3, 4), plastic(0x8a8f86), 4.5, 1.5, 0); // equipment hut
-  p.buildInto(g);
+  p.add(new THREE.BoxGeometry(5, 3, 4), masonry(0x8a8f86), 4.5, 1.5, 0); // equipment hut
+  for (const m of p.buildInto(g)) frost(m);
   return g;
 }
 
@@ -427,20 +431,17 @@ export class Fortress {
     g.position.set(this.site.cx, ground, this.site.cz);
     g.rotation.y = yaw;
     this.scene.add(g);
+    const under = (offset: number) => ({ polygonOffset: true, polygonOffsetFactor: offset * 0.15, polygonOffsetUnits: offset });
     const flat = (w: number, d: number, color: number, x: number, z: number, offset: number) => {
-      const m = new THREE.Mesh(
-        new THREE.PlaneGeometry(w, d),
-        groundMaterial('mud', { color, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset }),
-      );
-      m.rotation.x = -Math.PI / 2;
+      const m = KNIGHTS ? yardGround(w, d, color, offset) : new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), pavedMaterial(4, { color, ...under(offset) }, offset < -3 ? 0x45484d : undefined));
       m.position.set(x, 0.05, z);
       m.receiveShadow = true;
-      g.add(m);
+      g.add(underfoot(m));
     };
     // Tan and blue halves of the parade ground, and the road between the two gates.
-    flat(WALL, WALL * 2, 0xb8a47c, -WALL / 2, 0, -2);
-    flat(WALL, WALL * 2, 0x8e9ab4, WALL / 2, 0, -2);
-    flat(16, WALL * 2 + 40, KNIGHTS ? 0x9a7c52 : 0x45484d, 0, 0, -3);
+    flat(WALL, WALL * 2, KNIGHTS ? 0x7d7260 : 0x9c8d70, -WALL / 2, 0, -2);
+    flat(WALL, WALL * 2, KNIGHTS ? 0x7a7365 : 0x7c8596, WALL / 2, 0, -2);
+    flat(16, WALL * 2 + 40, KNIGHTS ? 0x7b6c54 : 0x45484d, 0, 0, -3);
     if (!KNIGHTS) for (let z = -WALL; z < WALL; z += 10) flat(0.4, 5, 0xe8d36a, 0, z + 2.5, -4);
   }
 
@@ -450,8 +451,8 @@ export class Fortress {
     g.position.set(this.site.cx, ground, this.site.cz);
     g.rotation.y = yaw;
     this.scene.add(g);
-    const concrete = plastic(CONCRETE);
-    const cap = plastic(shade(CONCRETE, 0.85));
+    const concrete = masonry(CONCRETE, KNIGHTS ? 0.7 : 0);
+    const cap = masonry(shade(CONCRETE, 0.85), KNIGHTS ? 0.7 : 0);
     const tan = plastic(ARMY_TAN);
     const blue = plastic(ARMY_BLUE);
     const dark = plastic(0x2e3036);
@@ -509,11 +510,12 @@ export class Fortress {
           p.add(new THREE.CylinderGeometry(6.9, 6.9, 1.2, 20), x < 0 ? tan : blue, x, 10.5, z);
           // The Great Castle's towers wear tall pointed roofs.
           const roof = KNIGHTS ? 12 : 0;
-          if (KNIGHTS) p.add(new THREE.ConeGeometry(7.4, roof, 20), plastic(ROYAL), x, 14 + roof / 2, z);
-          p.add(new THREE.CylinderGeometry(0.12, 0.15, 8, 6), dark, x, 17.6 + roof, z);
+          if (KNIGHTS) spire(p, ROYAL, 7.7, roof, x, 14.9, z, { course: 0.6 });
+          if (KNIGHTS) p.add(new THREE.CylinderGeometry(5.4, 5.4, 1.6, 24), concrete, x, 14.2, z);
+          p.add(new THREE.CylinderGeometry(0.12, 0.15, 8, 6), dark, x, 17.6 + roof + (KNIGHTS ? 0.6 : 0), z);
           flagY = 20 + roof;
         }
-        const flag = new THREE.Mesh(new THREE.PlaneGeometry(4, 2.5).translate(2, 0, 0), new THREE.MeshStandardMaterial({ map: flagTexture(sideArmy(x)), side: THREE.DoubleSide }));
+        const flag = flyingFlag(4, 2.5, { map: flagTexture(sideArmy(x)) });
         flag.position.set(x, flagY, z);
         g.add(flag);
         const c = world(x, z);
@@ -554,7 +556,7 @@ export class Fortress {
       // Two door leaves meeting in the middle; they slide into the gatehouse towers when unlocked.
       for (const s of [-1, 1]) {
         const leaf = new PartBuilder();
-        leaf.add(new THREE.BoxGeometry(GATE_HALF, 8.5, 1), plastic(KNIGHTS ? WOOD : 0x5b5f58), 0, 4.25, 0);
+        leaf.add(new THREE.BoxGeometry(GATE_HALF, 8.5, 1), (KNIGHTS ? timber(WOOD) : ironwork(0x5b5f58, 0.7)), 0, 4.25, 0);
         for (let i = 0; i < 4; i++) leaf.add(new THREE.BoxGeometry(GATE_HALF - 0.4, 0.3, 1.2), dark, 0, 1 + i * 2.2, 0);
         for (let i = 0; i < 5; i++) leaf.add(new THREE.BoxGeometry(0.2, 8.2, 1.15), dark, -GATE_HALF / 2 + 1 + i * 2.5, 4.25, 0);
         leaf.add(new THREE.BoxGeometry(GATE_HALF - 1, 1.4, 1.1), s < 0 ? tan : blue, 0, 6.6, 0);
@@ -584,7 +586,7 @@ export class Fortress {
       g.add(padlock);
       this.padlocks.push(padlock);
     }
-    p.buildInto(g);
+    for (const m of p.buildInto(g)) frost(m);
   }
 
   /** Opens the gates and makes everything inside destructible. */

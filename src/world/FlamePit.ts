@@ -6,6 +6,8 @@ import { surfaceHeightAt } from './Terrain';
 import { PartBuilder, sandbagGeometry, tubeZ } from '../utils/modelKit';
 import { plastic, shade, ARMY_GREEN } from '../utils/plastic';
 import { createFigureMesh } from '../entities/Soldier';
+import { shining } from '../look/lights';
+import { Specks, type Speck } from '../look/smoke';
 
 /**
  * A flamethrower pit (zombie mission): a sandbagged hole with a big flame projector on a post
@@ -19,13 +21,9 @@ export const FLAME_HALF_ANGLE = 0.42;
 const PIT_HEALTH = 200;
 const BURST_TIME = 1.6;
 const PAUSE_TIME = 0.6;
-const PARTICLES = 16;
+const PARTICLES = 26;
 const JET_SPEED = 1.8; // loops of the jet per second
 
-const FIRE = new THREE.IcosahedronGeometry(1, 1);
-const FIRE_HOT = new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending });
-const FIRE_MID = new THREE.MeshBasicMaterial({ color: 0xff8a1e, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending });
-const FIRE_OUT = new THREE.MeshBasicMaterial({ color: 0xd8401a, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending });
 
 let pitShapes: Map<THREE.Material, THREE.BufferGeometry> | null = null;
 
@@ -75,7 +73,7 @@ function buildProjector(): THREE.Group {
   p.add(tubeZ(0.3, 0.18, 0.3, 12), metal, 0, 0.12, -1.65); // nozzle
   p.add(new THREE.BoxGeometry(1.2, 0.8, 0.06), plastic(ARMY_GREEN), 0, 0.2, -0.2); // shield
   p.add(new THREE.BoxGeometry(0.1, 0.3, 0.35), dark, 0, -0.1, 0.35); // grip
-  p.add(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: 0x66ccff }), 0, -0.05, -1.82); // pilot light
+  p.add(new THREE.SphereGeometry(0.09, 8, 6), shining(0x66ccff), 0, -0.05, -1.82); // pilot light
   p.buildInto(g);
   return g;
 }
@@ -83,8 +81,8 @@ function buildProjector(): THREE.Group {
 export class FlamePit {
   readonly building: Building;
   private readonly projector: THREE.Group;
-  private readonly jet = new THREE.Group();
-  private readonly flames: THREE.Mesh[] = [];
+  private readonly jet: Specks;
+  private readonly flames: Speck[] = [];
   /** Which way the fire goes (on the ground plane). */
   readonly direction: THREE.Vector3;
   readonly nozzle: THREE.Vector3;
@@ -118,12 +116,9 @@ export class FlamePit {
     this.nozzle = root.localToWorld(new THREE.Vector3(0, 1.67, -3));
 
     for (let i = 0; i < PARTICLES; i++) {
-      const m = new THREE.Mesh(FIRE, FIRE_HOT);
-      this.jet.add(m);
-      this.flames.push(m);
+      this.flames.push({ kind: 'puff', at: new THREE.Vector3(), size: 1, color: new THREE.Color(0x1c1815), opacity: 1, heat: 1, torn: 0, seed: i * 1.7, turn: i * 2.4, along: new THREE.Vector3() });
     }
-    this.jet.visible = false;
-    scene.add(this.jet);
+    this.jet = new Specks(scene, PARTICLES);
   }
 
   get alive(): boolean {
@@ -140,7 +135,7 @@ export class FlamePit {
    */
   update(dt: number, zombies: THREE.Vector3[]): THREE.Vector3 | null {
     if (!this.alive) {
-      this.jet.visible = false;
+      this.jet.mesh.visible = false;
       return null;
     }
     let best: THREE.Vector3 | null = null;
@@ -175,20 +170,24 @@ export class FlamePit {
 
   /** Balls of fire streaming out along the jet: hot and small at the nozzle, big and red at the end. */
   private animateJet(dt: number, firing: boolean, dir: THREE.Vector3): void {
-    this.jet.visible = firing;
+    this.jet.mesh.visible = firing;
     if (!firing) return;
     this.jetTime += dt * JET_SPEED;
     this.flames.forEach((m, i) => {
       const t = (this.jetTime + i / PARTICLES) % 1;
       const along = t * FLAME_RANGE;
       const wobble = Math.sin(i * 12.9 + this.jetTime * 20) * t * 1.6;
-      m.position.set(
+      m.at.set(
         this.nozzle.x + dir.x * along - dir.z * wobble,
         this.nozzle.y + Math.sin(t * Math.PI) * 1.2 - t * 1.2 + t * t * 1.5,
         this.nozzle.z + dir.z * along + dir.x * wobble,
       );
-      m.scale.setScalar(0.35 + t * 2.4);
-      m.material = t < 0.25 ? FIRE_HOT : t < 0.65 ? FIRE_MID : FIRE_OUT;
+      // Burning fuel: white hot as it leaves, then billowing, and black smoke at the end of it.
+      m.size = 0.3 + t * 2.3;
+      m.heat = 1.1 - t * 0.95;
+      m.torn = t * 0.75;
+      m.opacity = (1 - t) ** 0.5;
     });
+    this.jet.show(this.flames, null);
   }
 }

@@ -1,7 +1,9 @@
 import * as THREE from 'three';
+import { pyramidRoof } from '../world/roofs';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { PartBuilder } from '../utils/modelKit';
 import { plastic } from '../utils/plastic';
+import { timber } from '../look/aged';
 
 const WOOD = 0x7a5a32;
 const WOOD_DARK = 0x5e4526;
@@ -30,8 +32,8 @@ let geos: Map<THREE.Material, THREE.BufferGeometry> | null = null;
 /** A wooden guard tower: four braced legs, a railed platform at TOWER_TOP, and a little roof on posts. */
 function towerGeometry(): Map<THREE.Material, THREE.BufferGeometry> {
   const b = new PartBuilder();
-  const wood = plastic(WOOD);
-  const dark = plastic(WOOD_DARK);
+  const wood = timber(WOOD);
+  const dark = timber(WOOD_DARK);
   const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   const s = LEG_SPREAD;
   for (const [x, z] of [[-s, -s], [s, -s], [s, s], [-s, s]]) {
@@ -52,7 +54,7 @@ function towerGeometry(): Map<THREE.Material, THREE.BufferGeometry> {
     b.add(box, dark, x, TOWER_TOP + 1, z, 0, 0, 0, w, 0.08, d);
     b.add(box, wood, x, TOWER_TOP + 0.35, z, 0, 0, 0, w, 0.7, d); // a solid half wall to hide behind
   }
-  b.add(new THREE.ConeGeometry(2.3, 0.9, 4), plastic(ROOF), 0, TOWER_TOP + 2.85, 0, 0, Math.PI / 4);
+  b.add(pyramidRoof(2.3, 0.9), plastic(ROOF), 0, TOWER_TOP + 2.85, 0);
   // A searchlight on the railing (switched off: no stealth in this prison).
   b.add(new THREE.CylinderGeometry(0.18, 0.24, 0.35, 10), plastic(0x30343a), 1.2, TOWER_TOP + 1.2, -1.2, Math.PI / 2);
   box.dispose();

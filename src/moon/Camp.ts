@@ -8,6 +8,7 @@ import { makeCrate, MOON_G } from './Buggy';
 import { approach, DROP_DISTANCE, DROP_RADIUS, CRATES_NEEDED, type Faction } from './Layout';
 import { CHRISTMAS } from '../core/season';
 import { christmasTree, festiveMesh, presents, put } from '../look/festive';
+import { lightColumn } from '../look/lights';
 
 /** What a camp's building sequence can ask of the game around it. */
 export interface BuildFx {
@@ -165,9 +166,8 @@ export class Camp {
     this.group.add(this.tents);
 
     // The signal: a beam of the army's colour that can be seen from the main base, and a ring on the ground.
-    const beamMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
-    this.beacon = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 2.4, 170, 14, 1, true), beamMat);
-    this.beacon.position.set(pallet.x, 85, pallet.z);
+    this.beacon = lightColumn(1.9, 170, color, 0.35);
+    this.beacon.position.set(pallet.x, 0, pallet.z);
     this.group.add(this.beacon);
     this.ring = new THREE.Mesh(
       new THREE.RingGeometry(DROP_RADIUS - 0.7, DROP_RADIUS, 48).rotateX(-Math.PI / 2),

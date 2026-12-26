@@ -3,12 +3,49 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const tmp = new THREE.Object3D();
 
+/** The width of a board in the timber's texture (see `agedDetail`). */
+const BOARD = 0.18;
+
+/**
+ * Texture coordinates for a piece of wood, in metres: across the grain, and along it, which is
+ * down the longest way of the piece. One narrower than a couple of boards is all one board.
+ */
+export function grainOf(g: THREE.BufferGeometry, matrix: THREE.Matrix4, seed: number): Float32Array {
+  const scale = new THREE.Vector3().setFromMatrixScale(matrix).toArray();
+  if (!g.boundingBox) g.computeBoundingBox();
+  const box = g.boundingBox as THREE.Box3;
+  const low = box.min.toArray();
+  const size = box.getSize(new THREE.Vector3()).toArray().map((v, i) => v * scale[i]);
+  const long = size.indexOf(Math.max(...size));
+  const at = g.attributes.position;
+  const normal = g.attributes.normal;
+  const uv = new Float32Array(at.count * 2);
+  const read = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, i: number, k: number) => (k === 0 ? a.getX(i) : k === 1 ? a.getY(i) : a.getZ(i));
+  const board = ((seed * 7) % 23) + 1;
+  for (let i = 0; i < at.count; i += 3) {
+    // Which way each triangle faces, and so which way is across it.
+    const facing = [0, 1, 2].map((k) => Math.abs(read(normal, i, k) + read(normal, i + 1, k) + read(normal, i + 2, k)));
+    const others = [0, 1, 2].filter((k) => k !== long);
+    const across = facing[others[0]] < facing[others[1]] ? others[0] : others[1];
+    const wide = size[across];
+    for (let j = i; j < i + 3; j++) {
+      const a = (read(at, j, across) - low[across]) * scale[across];
+      uv[j * 2] = wide < BOARD * 1.9 ? BOARD * (board + 0.08 + (0.84 * a) / Math.max(wide, BOARD)) : BOARD * board + (a * (Math.round(wide / BOARD) * BOARD)) / wide;
+      uv[j * 2 + 1] = (read(at, j, long) - low[long]) * scale[long] + seed * 1.37;
+    }
+  }
+  return uv;
+}
+
 /**
  * Collects many small parts and merges them into one mesh per material, so a detailed toy
  * (hundreds of rivets, track links and sandbags) still draws in a handful of calls.
  */
 export class PartBuilder {
   private readonly parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  /** What the parts that have one look like from far away (see `sandbagGeometry`), and where in the list each is. */
+  private readonly coarse = new Map<THREE.Material, Map<number, THREE.BufferGeometry>>();
+  private count = 0;
 
   /** Adds `geo` (not modified) at a position, with optional Euler rotation and scale. */
   add(
@@ -32,20 +69,31 @@ export class PartBuilder {
   }
 
   addMatrix(geo: THREE.BufferGeometry, mat: THREE.Material, matrix: THREE.Matrix4): this {
-    // Normalise so everything merges: non-indexed, position/normal/uv only.
-    const g = (geo.index ? geo.toNonIndexed() : geo.clone()).applyMatrix4(matrix);
-    for (const name of Object.keys(g.attributes)) {
-      if (name !== 'position' && name !== 'normal' && name !== 'uv') g.deleteAttribute(name);
-    }
-    if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
-    g.clearGroups();
+    const g = this.placed(geo, mat, matrix);
     let list = this.parts.get(mat);
     if (!list) {
       list = [];
       this.parts.set(mat, list);
     }
     list.push(g);
+    if (geo.userData.coarse) {
+      const some = this.coarse.get(mat) ?? new Map<number, THREE.BufferGeometry>();
+      this.coarse.set(mat, some.set(list.length - 1, this.placed(geo.userData.coarse as THREE.BufferGeometry, mat, matrix)));
+    }
     return this;
+  }
+
+  private placed(geo: THREE.BufferGeometry, mat: THREE.Material, matrix: THREE.Matrix4): THREE.BufferGeometry {
+    // Normalise so everything merges: non-indexed, position/normal/uv only.
+    const g = geo.index ? geo.toNonIndexed() : geo.clone();
+    if (mat.userData.grain) g.setAttribute('uv', new THREE.BufferAttribute(grainOf(g, matrix, this.count++), 2));
+    g.applyMatrix4(matrix);
+    for (const name of Object.keys(g.attributes)) {
+      if (name !== 'position' && name !== 'normal' && name !== 'uv') g.deleteAttribute(name);
+    }
+    if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    g.clearGroups();
+    return g;
   }
 
   /** Adds a box spanning two points in the XZ plane at height y (for rails, braces, ropes). */
@@ -69,10 +117,21 @@ export class PartBuilder {
       mesh.receiveShadow = receiveShadow;
       parent.add(mesh);
       meshes.push(mesh);
+      this.addCoarse(mat, geos, merged);
     }
     for (const geos of this.parts.values()) for (const g of geos) g.dispose();
     this.parts.clear();
+    this.coarse.clear();
     return meshes;
+  }
+
+  /** If some of the parts have a coarser version, `merged` gets one too, for `viewers.ts` to draw it with from far away. */
+  private addCoarse(mat: THREE.Material, geos: THREE.BufferGeometry[], merged: THREE.BufferGeometry): void {
+    const some = this.coarse.get(mat);
+    const far = some && mergeGeometries(geos.map((g, i) => some.get(i) ?? g), false);
+    if (!far) return;
+    far.boundingSphere = merged.boundingSphere;
+    merged.userData.coarse = far;
   }
 
   /** Merges into one geometry per material without making meshes (for sharing between copies). */
@@ -82,10 +141,12 @@ export class PartBuilder {
       const merged = mergeGeometries(geos, false);
       if (!merged) continue;
       merged.computeBoundingSphere();
+      this.addCoarse(mat, geos, merged);
       out.set(mat, merged);
       for (const g of geos) g.dispose();
     }
     this.parts.clear();
+    this.coarse.clear();
     return out;
   }
 
@@ -95,6 +156,7 @@ export class PartBuilder {
     const merged = mergeGeometries(all, false) as THREE.BufferGeometry;
     for (const g of all) g.dispose();
     this.parts.clear();
+    this.coarse.clear();
     return merged;
   }
 }
@@ -180,7 +242,47 @@ export function tubeX(radius: number, length: number, segments = 14): THREE.Buff
   return new THREE.CylinderGeometry(radius, radius, length, segments).rotateZ(Math.PI / 2);
 }
 
-/** A sandbag: a squashed capsule along X. */
+/**
+ * A sandbag along X, `length` + 2 `radius` long: full in the middle, settled flat underneath, and
+ * sewn flat at the ends. A wall of them is a lot of triangles, so it brings a plainer one with it
+ * (`userData.coarse`) that a PartBuilder's mesh is drawn with from far away.
+ */
 export function sandbagGeometry(length = 0.75, radius = 0.3): THREE.BufferGeometry {
-  return new THREE.CapsuleGeometry(radius, length, 3, 8).rotateZ(Math.PI / 2).scale(1, 0.72, 1);
+  const bag = (sides: number, rings: number[]) => sack(length + radius * 2, radius * 1.44, radius * 2, sides, rings);
+  const g = bag(12, [0, 0.3, 0.6, 0.8, 0.93, 1]);
+  g.userData.coarse = bag(6, [0, 0.72, 1]);
+  return g;
+}
+
+/** A filled sack along X, this long, tall and wide. `rings`: where along it (0 the middle, 1 the end) to put its points. */
+export function sack(long: number, tall: number, wide: number, sides: number, rings: number[]): THREE.BufferGeometry {
+  const along = [...rings.filter((t) => t > 0).reverse().map((t) => -t), ...rings];
+  const positions: number[] = [];
+  const index: number[] = [];
+  for (const t of along) {
+    const end = Math.abs(t);
+    const body = Math.pow(1 - Math.pow(end, 3.4), 0.55);
+    const high = Math.max(body, 0.13);
+    const across = 0.8 + 0.2 * Math.sqrt(1 - end * end) - 0.1 * Math.pow(end, 6) + (end === 1 ? 0.06 : 0);
+    for (let i = 0; i < sides; i++) {
+      const a = ((i + 0.5) / sides) * Math.PI * 2;
+      const [s, c] = [Math.sin(a), Math.cos(a)];
+      // A squarish oval, and squarer below, where it's resting on something.
+      const round = s < 0 ? 0.62 : 0.8;
+      const y = Math.sign(s) * Math.pow(Math.abs(s), round) * high - (1 - high) * 0.22;
+      positions.push(t * long * 0.5, y * tall * 0.5, Math.sign(c) * Math.pow(Math.abs(c), 0.8) * across * wide * 0.5);
+    }
+  }
+  const last = (along.length - 1) * sides;
+  for (let r = 0; r < last; r += sides) for (let i = 0; i < sides; i++) {
+    const next = (i + 1) % sides;
+    index.push(r + i, r + i + sides, r + next, r + next, r + i + sides, r + next + sides);
+  }
+  for (let i = 1; i + 1 < sides; i++) index.push(0, i, i + 1, last, last + i + 1, last + i);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((positions.length / 3) * 2), 2));
+  return g;
 }
