@@ -232,7 +232,14 @@ function palm(g: Grower, o: Palmy, detail: Detail): void {
     return;
   }
   const near = detail === 'near';
-  g.stem([0, 0.25, 0.5, 0.75, 1].map(at), (t) => o.radius * (1.12 - t * 0.38 + 0.25 * Math.pow(t, 14)), 'palm', { sides: near ? 9 : 5, round: 1, repeat: 2.6, flare: 0.75 });
+  g.stem([0, 0.25, 0.5, 0.75, 1].map(at), (t) => o.radius * (1.12 - t * 0.38 + 0.25 * Math.pow(t, 14)), 'palm', { sides: near ? 14 : 6, round: 1, repeat: 2.6, flare: 0.62, lobes: near ? 0.12 : 0 });
+  // The mat of thin roots it stands on.
+  if (near) for (let k = 0; k < 30; k++) {
+    const a = ((k + g.r(-0.4, 0.4)) / 30) * Math.PI * 2;
+    const out = v3(Math.cos(a), 0, Math.sin(a));
+    const high = g.r(0.05, 0.3);
+    g.stem([out.clone().multiplyScalar(o.radius * 1.6).add(v3(0, high, 0)), out.clone().multiplyScalar(o.radius * g.r(1.95, 2.5)).add(v3(0, -0.08, 0))], (t) => 0.022 - t * 0.006, 'palm', { sides: 3, repeat: 1, shade: () => g.r(0.5, 0.8) });
+  }
   const count = near ? o.fronds : Math.round(o.fronds * 0.62);
   for (let k = 0; k < count; k++) {
     // Youngest in the middle, standing up; each older one lower.

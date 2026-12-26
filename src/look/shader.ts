@@ -902,14 +902,16 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
       vec3 soilColor = mix(diffuseColor.rgb, vec3(0.15, 0.118, 0.062), grassy);
       float tone = (lush - 0.5) * 0.5;
       vec3 turfColor = toyTurf(diffuseColor.rgb, lush);
-      turfColor *= 1.0 - toyMeadow.z * smoothstep(0.25, 0.45, lush) * (1.0 - smoothstep(toyMeadow.x * 0.7, toyMeadow.y * 0.85, toyFar));
+      // (Dark down among the blades: as many as the ground's picture says stand on it, if it has one that does.)
+      float standing = diffuseColor.a;
+      turfColor *= 1.0 - toyMeadow.z * standing * smoothstep(0.25, 0.45, lush) * (1.0 - smoothstep(toyMeadow.x * 0.7, toyMeadow.y * 0.85, toyFar));
       // Seen from further off the blades run together, and what's left is tussocks and the dark between them (again at two sizes and angles).
       vec2 rough = mat2(0.94, 0.342, -0.342, 0.94) * at * 0.047;
       vec2 rougher = mat2(0.5, -0.866, 0.866, 0.5) * at * 0.031 + 0.21;
       float swap = smoothstep(0.35, 0.65, toyNoise(at * 0.06 + 17.0).x);
       vec4 sward = mix(texture(toySoil.look, vec3(rough, 4.0)), texture(toySoil.look, vec3(rougher, 4.0)), swap);
       vec4 swell = mix(texture(toySoil.shape, vec3(rough, 4.0)), texture(toySoil.shape, vec3(rougher, 4.0)), swap);
-      float tussocky = mix(0.62, 1.0, 1.0 - toyNear) * smoothstep(0.1, 0.3, lush);
+      float tussocky = mix(0.62, 1.0, 1.0 - toyNear) * smoothstep(0.1, 0.3, lush) * mix(0.3, 1.0, standing);
       vec3 tufts = sward.rgb * 2.5 * mix(1.0, swell.b, 0.5);
       tufts = mix(vec3(dot(tufts, vec3(0.3, 0.6, 0.1))), tufts, 0.5);
       turfColor *= mix(vec3(1.0), max(tufts + (tufts - 0.93) * 0.75, 0.1), tussocky);

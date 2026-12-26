@@ -99,13 +99,21 @@ const KINDS: Record<Bark, (u: number, v: number) => { h: number; c: Rgb }> = {
     return { h, c: mix([88, 63, 50], plateColor, Math.min(1, h * (0.8 + fine * 0.4))) };
   },
   palm: (u, v) => {
-    const rings = 15;
-    const y = v * rings + Math.sin(u * Math.PI * 2) * 0.22 + (noise(u, v, 8, 15, 1) - 0.5) * 0.3;
+    // Grey, and ringed with the scars of the leaves it's dropped: no two the same way apart, each a shallow lip with a
+    // dark line under it that comes and goes round the trunk. Upright cracks run through them.
+    const rings = 17;
+    const y = v * rings + 0.32 * Math.sin(v * Math.PI * 4 + 1) + 0.24 * Math.sin(v * Math.PI * 10) + Math.sin(u * Math.PI * 2) * 0.25 + (noise(u, v, 9, 17, 1) - 0.5) * 0.34;
+    const which = ((Math.floor(y) % rings) + rings) % rings;
     const f = y - Math.floor(y);
-    const lip = step(0, 0.14, f) * (1 - step(0.82, 1, f) * 0.6);
-    const fibre = noise(u, v, 70, 26, 2);
-    const h = lip * 0.7 + fibre * 0.3;
-    return { h, c: mix([70, 58, 46], [158, 142, 120], h * (0.75 + noise(u, v, 6, 9, 5) * 0.4)) };
+    const own = noise((which * 0.37) % 1, 0.5, 31, 7, 9);
+    const line = (1 - step(0.02, 0.1 + own * 0.05, f)) * (0.35 + 0.65 * step(0.3, 0.6, noise(u, v, 7, 17, 4)));
+    const wu = u + (noise(u, v, 12, 14, 6) - 0.5) * 0.03;
+    const crack = step(0.84, 1, 1 - Math.abs(2 * noise(wu, v, 34, 9, 3) - 1)) * step(0.4, 0.68, noise(u, v, 11, 13, 8));
+    const fibre = noise(u, v, 90, 30, 2) * 0.6 + noise(u, v, 150, 90, 12) * 0.4;
+    const h = Math.max(0, 0.72 - f * 0.26 - line * 0.5 - crack * 0.42 + (fibre - 0.5) * 0.26);
+    const pale = step(0.56, 0.72, noise(u, v, 8, 13, 5) * 0.7 + fibre * 0.3);
+    const wood = mix(mix([122, 106, 88], [150, 138, 120], own), [178, 174, 160], pale * 0.7);
+    return { h, c: mix([62, 51, 41], wood, Math.min(1, 0.22 + h * (0.95 + fibre * 0.3))) };
   },
   bamboo: (u, v) => {
     const f = v * 3 - Math.floor(v * 3);

@@ -58,8 +58,8 @@ export class Grower {
     return this.pos.length / 3 - 1;
   }
 
-  /** A stem through these points. `repeat` is how many metres of it one length of the bark texture covers. */
-  stem(points: THREE.Vector3[], radius: (t: number) => number, bark: Bark, options: { sides?: number; repeat?: number; round?: number; shade?: (t: number) => number; tint?: THREE.Color; flare?: number } = {}): void {
+  /** A stem through these points. `repeat` is how many metres of it one length of the bark texture covers, and `lobes` how far the `flare` at its foot gathers into roots. */
+  stem(points: THREE.Vector3[], radius: (t: number) => number, bark: Bark, options: { sides?: number; repeat?: number; round?: number; shade?: (t: number) => number; tint?: THREE.Color; flare?: number; lobes?: number } = {}): void {
     const sides = options.sides ?? 7;
     const layer = 1 + BARKS.indexOf(bark);
     const curve = points.length > 2 ? new THREE.CatmullRomCurve3(points) : new THREE.LineCurve3(points[0], points[1]);
@@ -88,7 +88,7 @@ export class Grower {
           const a = (k / sides) * Math.PI * 2;
           n.copy(side).multiplyScalar(Math.cos(a)).addScaledVector(other, Math.sin(a));
           // Roots spread where the trunk meets the ground.
-          const flare = 1 + (options.flare ?? 0) * Math.pow(1 - t, 9) * (1 + 0.5 * Math.sin(a * 4 + 1.3));
+          const flare = 1 + (options.flare ?? 0) * Math.pow(1 - t, 9) * (1 + (options.lobes ?? 0.5) * Math.sin(a * 4 + 1.3));
           const r = radius(t) * flare;
           this.point(at.clone().addScaledVector(n, r).addScaledVector(along, -under), n.clone(), (k / sides) * (options.round ?? 1), (t * length - under) / repeat, tint, options.shade?.(t) ?? 1, 0, 0, layer);
         }
