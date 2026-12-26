@@ -111,28 +111,41 @@ export class Grower {
     const way = v3(Math.cos(a), 0, Math.sin(a));
     const side = v3(-way.z, 0, way.x);
     const bend = (this.rng() - 0.5) * 0.7;
-    const N = 7;
+    const wave = this.rng() * 6;
+    // Across it, from the ground on one side up over the top and down the other: how far up, and how thick there.
+    const half = [[0, 2.5], [0.07, 1.7], [0.24, 1.12], [0.5, 0.88], [0.76, 0.74], [0.92, 0.56], [0.985, 0.3]];
+    const across = [...half.map(([y, w]) => [y, -w]), [1, 0], ...[...half].reverse().map(([y, w]) => [y, w])];
+    const [N, M] = [11, across.length];
+    const at: THREE.Vector3[][] = [];
+    for (let i = 0; i <= N; i++) {
+      const t = (i / N) ** 1.25;
+      // It leaves the trunk almost upright and ends almost flat, snaking a little, thick where it joins and thin further out.
+      const top = (tall * Math.pow(1 - t, 2.3) + 0.09 * (1 - t)) * (1 + 0.07 * Math.sin(t * 11 + wave) * t);
+      const foot2 = foot.clone().addScaledVector(way, r * 0.55 + out * t).addScaledVector(side, (bend * t * t + 0.05 * Math.sin(t * 8 + wave) * t) * out * 0.5);
+      // Its end goes down into the ground, or it'd stop in mid-air wherever that falls away.
+      const dive = 0.45 * t ** 4;
+      const thick = r * (0.11 * (1 - 0.45 * t) + 0.2 * (1 - t) ** 5);
+      at.push(across.map(([y, w]) => foot2.clone().addScaledVector(side, w * thick * (y < 0.1 ? 1 : 1 + 0.12 * Math.sin(y * 7 + t * 5 + wave))).setY(foot.y - dive + (y === 0 ? -0.5 : top * y))));
+    }
+    const [e1, e2] = [v3(0, 0, 0), v3(0, 0, 0)];
+    const middle = (M - 1) / 2;
+    // The bark runs along it as it does up the trunk, so its cracks follow the edge down and out.
+    let run = 0;
     let before = -1;
     for (let i = 0; i <= N; i++) {
-      const t = i / N;
-      // It leaves the trunk almost upright and ends almost flat, snaking a little.
-      const top = tall * Math.pow(1 - t, 2.3) + 0.05 * (1 - t);
-      const at = foot.clone().addScaledVector(way, r * 0.55 + out * t).addScaledVector(side, bend * t * t * out * 0.5);
-      const thick = r * (0.2 - 0.1 * t);
-      const lean = v3(0, 0, 0).addScaledVector(way, tall / out).addScaledVector(UP, 0.8 + t).normalize();
       const first = this.pos.length / 3;
-      const shade = 0.72 + 0.2 * t;
-      for (const [s, y, n] of [
-        [-1.5, -0.5, side.clone().negate()],
-        [-1, top * 0.72, side.clone().negate().addScaledVector(lean, 0.25).normalize()],
-        [-0.45, top * 0.97, lean.clone().addScaledVector(side, -0.6).normalize()],
-        [0.45, top * 0.97, lean.clone().addScaledVector(side, 0.6).normalize()],
-        [1, top * 0.72, side.clone().addScaledVector(lean, 0.25).normalize()],
-        [1.5, -0.5, side.clone()],
-      ] as [number, number, THREE.Vector3][]) {
-        this.point(at.clone().addScaledVector(side, s * thick).setY(foot.y + y), n, (out * t) / repeat + 0.13 * a, y / repeat, WHITE, y < 0 ? shade * 0.8 : shade, 0, 0, layer);
+      if (i) run += at[i][middle].distanceTo(at[i - 1][middle]);
+      const down = at[i].map(() => 0);
+      for (let k = middle + 1; k < M; k++) down[k] = down[k - 1] + at[i][k].distanceTo(at[i][k - 1]);
+      for (let k = middle - 1; k >= 0; k--) down[k] = down[k + 1] - at[i][k].distanceTo(at[i][k + 1]);
+      for (let k = 0; k < M; k++) {
+        e1.copy(at[Math.min(i + 1, N)][k]).sub(at[Math.max(i - 1, 0)][k]);
+        e2.copy(at[i][Math.min(k + 1, M - 1)]).sub(at[i][Math.max(k - 1, 0)]);
+        const n = e1.clone().cross(e2).normalize().negate();
+        const shade = (0.74 + 0.18 * (i / N)) * (across[k][0] < 0.1 ? 0.72 : 1);
+        this.point(at[i][k], n, down[k] / (Math.PI * r) + 0.37 * a, -run / repeat, WHITE, shade, 0, 0, layer);
       }
-      if (before >= 0) for (let k = 0; k < 5; k++) {
+      if (before >= 0) for (let k = 0; k < M - 1; k++) {
         const p = before + k;
         const q = first + k;
         this.index.push(p, p + 1, q, q, p + 1, q + 1);

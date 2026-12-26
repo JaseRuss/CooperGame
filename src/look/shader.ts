@@ -361,8 +361,12 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
       float knot = length(vec2((within - 0.3 - 0.4 * toyHash(cell + 3.0)) * 0.18, (run / 0.8 - cell.y - 0.5) * 0.34));
       float knotty = step(0.6, toyHash(cell));
       float rings = toyNoise(vec2(within * 6.0 + bend * 3.0 + id * 20.0 + knotty * 2.2 * exp(-knot * 30.0), run * 0.6)).x;
-      float fibre = toyNoise(vec2(vRoad.x * 140.0, run * 4.0)).x;
-      float gap = (1.0 - smoothstep(0.02, 0.05 + px * 5.0, min(within, 1.0 - within))) / (1.0 + px * 40.0);
+      // (Fibres finer than a couple of pixels would come out as rows of dots, so they fade away before that.)
+      float fine = 1.0 - smoothstep(0.22, 0.5, fwidth(vRoad.x) * 140.0);
+      float fibre = mix(0.5, toyNoise(vec2(vRoad.x * 140.0, run * 4.0)).x, fine);
+      // (Never drawn thinner than a pixel, or it'd be a row of dashes: fainter instead.)
+      float seen = fwidth(at);
+      float gap = (1.0 - smoothstep(0.02, 0.05 + seen * 1.3, min(within, 1.0 - within))) * 0.07 / (0.07 + seen * 1.3);
       c *= 0.72 + 0.36 * id + (rings - 0.5) * 0.36 + (fibre - 0.5) * 0.3 * close;
       c *= 1.0 - knotty * smoothstep(0.034, 0.012, knot) * 0.55 * close;
       // The weather turns it silver.
@@ -743,7 +747,17 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
     float pits = TOY_ALL(9.5, 9.0);
     float specks = TOY_ALL(34.0, 13.0);
     float layers = toyNoise(vec2(dot(toyAt, vec3(0.5, 3.4, 0.35)) + lumps * 0.8, 7.0)).x;
-    float crack = smoothstep(0.0, 0.035, abs(TOY_ALL(1.15, 21.0) - 0.5)) * mix(1.0, smoothstep(0.0, 0.05, abs(TOY_ALL(3.4, 33.0) - 0.5)), 0.6);
+    // It splits along planes: the beds it was laid down in, and joints across them, that open and close along their length.
+    // (Lines drawn where some noise crosses a level would do for a map, or a jigsaw. Stone doesn't break like that.)
+    float wob = (broad - 0.5) * 0.5 + (lumps - 0.5) * 0.3 + (pits - 0.5) * 0.07;
+    float open1 = smoothstep(0.42, 0.66, TOY_ALL(0.9, 21.0));
+    float open2 = smoothstep(0.46, 0.7, TOY_ALL(1.3, 33.0));
+    float bed = dot(toyAt, vec3(0.34, 0.92, 0.19)) + wob;
+    float joint = dot(toyAt, vec3(0.78, -0.2, 0.59)) + wob * 1.3;
+    float gap1 = abs(fract(bed / 0.74 + 0.3 * toyHash(vec2(floor(bed / 0.74), 3.0))) - 0.5) * 0.74;
+    float gap2 = abs(fract(joint / 1.18) - 0.5) * 1.18;
+    float px2 = toyFar * 0.0016;
+    float crack = (1.0 - open1 * (1.0 - smoothstep(0.006 * open1, 0.02 + px2, gap1)) / (1.0 + px2 * 40.0)) * (1.0 - open2 * (1.0 - smoothstep(0.004 * open2, 0.016 + px2, gap2)) / (1.0 + px2 * 40.0));
     float fineShow = 1.0 - smoothstep(8.0, 40.0, toyFar);
     float tall = broad * 0.05 + lumps * 0.03 + layers * 0.018 + (pits * 0.012 + specks * 0.003) * fineShow + crack * 0.02;
     diffuseColor.rgb *= (0.55 + broad * 0.4 + layers * 0.3 + lumps * 0.2) * mix(1.0, 0.72 + pits * 0.36 + specks * 0.24, fineShow) * mix(0.5, 1.0, crack);
