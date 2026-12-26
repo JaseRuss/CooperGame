@@ -20,7 +20,7 @@ import { MotorbikeRamp } from '../world/MotorbikeRamp';
 import type { Building } from '../world/Building';
 import { Bunker } from '../world/Bunker';
 import type { EnemyBase } from '../world/EnemyBase';
-import type { Fortress } from '../world/Fortress';
+import { onGateRoad, type Fortress } from '../world/Fortress';
 import { ENEMY_BASE_HALF, SITES, siteToWorld, siteYaw, isInLandmark, enemyArmyAt } from '../world/Landmarks';
 import { LaunchPad } from '../world/MoonRocket';
 import { MoonBase } from '../world/MoonBase';
@@ -702,7 +702,7 @@ export class Game {
       this.scene,
       (x, z, spot) => {
         layTurf(x, z, spot);
-        if (spot.grow && (isOnRoad(x, z) || isPaved(x, z) || isInLandmark(x, z, 2) || distanceToFriendlyBase(x, z) < BASE_RADIUS + 8 || built(x, spot.y, z))) spot.grow = 0;
+        if (spot.grow && (isOnRoad(x, z) || isPaved(x, z) || onGateRoad(x, z) || isInLandmark(x, z, 2) || distanceToFriendlyBase(x, z) < BASE_RADIUS + 8 || built(x, spot.y, z))) spot.grow = 0;
       },
       JUNGLE ? { height: 0.55, near: 14, flowers: 0.2 } : { height: 0.42, near: 14, flowers: ZOMBIES ? 0.15 : 1 },
     );

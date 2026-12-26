@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drumDish, equipmentHut, latticeMast, turningDish } from './mast';
 import { spire } from './roofs';
 import { underfoot } from './footing';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -13,7 +14,7 @@ import { plantBuilding } from './placeModel';
 import { buildJeep, buildTruck } from './Vehicles';
 import { PartBuilder, tubeX, tubeZ } from '../utils/modelKit';
 import { plastic, shade, ARMY_TAN, ARMY_BLUE, ENEMY_ARMY_COLOR, type EnemyArmy } from '../utils/plastic';
-import { KNIGHTS, ZOMBIES, SIEGE } from '../core/config';
+import { FORTRESS_CENTER, KNIGHTS, ZOMBIES, SIEGE } from '../core/config';
 import {
   buildStirlingPalace,
   buildStirlingGreatHall,
@@ -38,6 +39,12 @@ const WALL = 100; // wall line, local
 const WALL_HEIGHT = 7;
 const WALL_THICK = 3;
 const GATE_HALF = 12;
+/** The road between the two gates, which goes on a little way outside them. */
+const GATE_ROAD = { wide: 16, long: WALL * 2 + 40 };
+
+/** Whether (x, z) is on it, so that no grass grows through. */
+export const onGateRoad = (x: number, z: number): boolean =>
+  Math.abs(x - FORTRESS_CENTER.x) < GATE_ROAD.wide / 2 + 0.15 && Math.abs(z - FORTRESS_CENTER.z) < GATE_ROAD.long / 2 + 0.15;
 const DOOR_OPEN_TIME = 5;
 const CONCRETE = SIEGE ? BUFF : KNIGHTS ? STONE : 0xa99f86;
 /** The Great Castle's royal purple (its keep's roofs and flag on the HUD). */
@@ -132,7 +139,7 @@ function buildHQ(): THREE.Group {
   for (const z of [-4.55, 4.55]) for (const x of [-3, 0, 3]) p.add(new THREE.BoxGeometry(1.6, 2.2, 0.1), dark, x, 14.5, z);
   p.add(new THREE.CylinderGeometry(0.15, 0.2, 6, 8), dark, 2.5, 21.5, 2.5);
   p.add(new THREE.CylinderGeometry(0.08, 0.1, 4, 6), dark, -2.5, 20.5, 2.5);
-  p.add(new THREE.SphereGeometry(2.2, 16, 8, 0, Math.PI * 2, 0, Math.PI / 3), trim, -1.5, 20, -2, -1.1);
+  turningDish(p, 1.9, trim, dark, -1.2, 18.5, -1.4, 0.5, 0.5);
   // Grand entrance: columns, canopy, steps and sandbagged guard posts.
   p.add(new THREE.BoxGeometry(10, 0.6, 4), trim, 0, 5.2, 11);
   for (const x of [-4, -1.3, 1.3, 4]) p.add(new THREE.CylinderGeometry(0.35, 0.4, 5, 10), trim, x, 2.5, 12.5);
@@ -182,33 +189,24 @@ function buildBigGun(color: number): THREE.Group {
   return g;
 }
 
-/** Steel lattice tower with dishes and whip antennas. */
+/** Steel lattice tower with microwave dishes, aerials and a whip at the top. */
 function buildCommsTower(): THREE.Group {
   const g = new THREE.Group();
   const p = new PartBuilder();
-  const steel = plastic(0x6b7166);
-  const white = plastic(0xe8e4d8);
-  const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
-  for (let i = 0; i < 4; i++) {
-    const [ax, az] = corners[i];
-    const [bx, bz] = corners[(i + 1) % 4];
-    p.beam(v(ax * 2.4, 0, az * 2.4), v(ax * 0.8, 22, az * 0.8), 0.3, steel);
-    for (let k = 0; k < 6; k++) {
-      const y0 = (k / 6) * 22;
-      const y1 = ((k + 1) / 6) * 22;
-      const w0 = 2.4 - (1.6 * y0) / 22;
-      const w1 = 2.4 - (1.6 * y1) / 22;
-      p.beam(v(ax * w0, y0, az * w0), v(bx * w1, y1, bz * w1), 0.12, steel);
-      p.beam(v(ax * w1, y1, az * w1), v(bx * w1, y1, bz * w1), 0.14, steel);
-    }
+  const steel = ironwork(0x757c74, 0.35);
+  const wide = latticeMast(p, steel, 2.4, 0.8, 22);
+  for (const [y, turn, r] of [[12.4, 4.1, 0.95], [15.3, 0, 1.1], [16.2, 2.2, 0.8], [18.6, 5.2, 0.7], [19.4, 1.3, 0.6]]) {
+    drumDish(p, 0xe8e4d8, r, Math.sin(turn) * (wide(y) + 0.5), y, Math.cos(turn) * (wide(y) + 0.5), turn);
   }
-  for (const [y, a] of [[15, 0], [18, 2.1], [12, 4.2]]) {
-    p.add(new THREE.SphereGeometry(1.4, 14, 6, 0, Math.PI * 2, 0, Math.PI / 3), white, Math.cos(a) * 1.3, y, Math.sin(a) * 1.3, 0, -a, Math.PI / 2);
+  // Tall aerials in threes round the top.
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + 0.5;
+    p.add(new THREE.BoxGeometry(0.24, 1.7, 0.12), plastic(0xd8dad4), Math.sin(a) * 1.35, 21, Math.cos(a) * 1.35, 0, a, 0);
+    p.beam(new THREE.Vector3(0, 21, 0), new THREE.Vector3(Math.sin(a) * 1.35, 21, Math.cos(a) * 1.35), 0.08, steel);
   }
   p.add(new THREE.CylinderGeometry(0.06, 0.08, 6, 6), steel, 0, 25, 0);
   p.add(new THREE.SphereGeometry(0.3, 8, 6), plastic(0xd0463a), 0, 28.1, 0);
-  p.add(new THREE.BoxGeometry(5, 3, 4), masonry(0x8a8f86), 4.5, 1.5, 0); // equipment hut
+  equipmentHut(p, 4.5, 0, 0, 4.1, 2.7, 3.3, masonry(0x8a8f86), ironwork(0x4d5850, 0.4));
   for (const m of p.buildInto(g)) frost(m);
   return g;
 }
@@ -441,7 +439,7 @@ export class Fortress {
     // Tan and blue halves of the parade ground, and the road between the two gates.
     flat(WALL, WALL * 2, KNIGHTS ? 0x7d7260 : 0x9c8d70, -WALL / 2, 0, -2);
     flat(WALL, WALL * 2, KNIGHTS ? 0x7a7365 : 0x7c8596, WALL / 2, 0, -2);
-    flat(16, WALL * 2 + 40, KNIGHTS ? 0x7b6c54 : 0x45484d, 0, 0, -3);
+    flat(GATE_ROAD.wide, GATE_ROAD.long, KNIGHTS ? 0x7b6c54 : 0x45484d, 0, 0, -3);
     if (!KNIGHTS) for (let z = -WALL; z < WALL; z += 10) flat(0.4, 5, 0xe8d36a, 0, z + 2.5, -4);
   }
 

@@ -532,12 +532,12 @@ export class Facility {
     const g = GROUND;
     const edge = COMPOUND.minZ - WALL - 1.5;
     const gw = g.maxX - g.minX;
-    const grass = new THREE.Mesh(new THREE.PlaneGeometry(gw, g.maxZ - edge).rotateX(-Math.PI / 2), groundMaterial('grass', { color: 0x4f6a36 }));
-    grass.position.set((g.minX + g.maxX) / 2, -0.03, (edge + g.maxZ) / 2);
+    const grass = new THREE.Mesh(new THREE.PlaneGeometry(gw, g.maxZ - edge + 8).rotateX(-Math.PI / 2), groundMaterial('grass', { color: 0x4f6a36 }));
+    grass.position.set((g.minX + g.maxX) / 2, -0.03, (edge - 8 + g.maxZ) / 2);
     grass.receiveShadow = true;
     const sandMaterial = beachSand(0xb5a27a, g.minZ - 4, 1);
-    const sand = new THREE.Mesh(new THREE.PlaneGeometry(gw, edge - g.minZ).rotateX(-Math.PI / 2), sandMaterial);
-    sand.position.set((g.minX + g.maxX) / 2, -0.03, (edge + g.minZ) / 2);
+    const sand = new THREE.Mesh(new THREE.PlaneGeometry(gw, edge + 8 - g.minZ).rotateX(-Math.PI / 2), beachSand(0xb5a27a, g.minZ - 4, 1, edge - g.minZ + 4));
+    sand.position.set((g.minX + g.maxX) / 2, -0.02, (edge + 8 + g.minZ) / 2);
     sand.receiveShadow = true;
     this.group.add(grass, sand, seabed({ minX: g.minX - 3, maxX: g.maxX + 3, minZ: g.minZ, maxZ: g.maxZ + 3 }, sandMaterial));
     this.world.createCollider(RAPIER.ColliderDesc.cuboid(gw / 2, 0.5, (g.maxZ - g.minZ) / 2).setTranslation((g.minX + g.maxX) / 2, -0.5, (g.minZ + g.maxZ) / 2), this.body);

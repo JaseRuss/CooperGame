@@ -562,7 +562,7 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
       #if TOY_THATCH > 0
         // Straw running down the slope, combed smooth, in coats a couple of hands deep whose cut ends just show.
         // (Each size of straw goes before it's finer than a pixel, or it would sparkle.)
-        vec3 seenAt = 1.0 - smoothstep(vec3(0.22), vec3(0.7), fwidth(on.x) * vec3(13.0, 46.0, 118.0));
+        vec3 seenAt = 1.0 - smoothstep(vec3(0.35), vec3(1.1), fwidth(on.x) * vec3(13.0, 46.0, 118.0));
         float across = on.x + (toyNoise(on * 0.8).x - 0.5) * 0.09;
         float ends = (toyNoise(vec2(on.x * 0.7, 3.0)).x - 0.5) * 0.35 + (toyNoise(vec2(on.x * 34.0, 9.0)).x - 0.5) * 0.24 * seenAt.y;
         float layer = on.y / 0.62 + ends;
@@ -570,8 +570,8 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
         float soft = clamp(fwidth(on.y) / 0.62 * 2.0, 0.09, 0.5);
         float lapped = mix(1.0, smoothstep(0.0, soft, lap) * mix(1.0, 0.92, smoothstep(1.0 - soft, 1.0, lap)), 0.75 * 0.09 / soft);
         float coat = floor(layer) * 9.0;
-        float straw = 0.5 + (toyNoise(vec2(across * 46.0, on.y * 1.7 + coat)).x - 0.5) * 0.55 * seenAt.y + (toyNoise(vec2(across * 118.0, on.y * 3.6 + coat)).x - 0.5) * 0.45 * seenAt.z;
-        float bundle = 0.5 + (toyNoise(vec2(across * 13.0, on.y * 0.8 + coat)).x - 0.5) * 0.6 * seenAt.x + (toyNoise(vec2(across * 4.0, on.y * 0.5)).x - 0.5) * 0.4;
+        float straw = 0.5 + (toyNoise(vec2(across * 46.0, on.y * 1.7 + coat)).x - 0.5) * 0.8 * seenAt.y + (toyNoise(vec2(across * 118.0, on.y * 3.6 + coat)).x - 0.5) * 0.7 * seenAt.z;
+        float bundle = 0.5 + (toyNoise(vec2(across * 13.0, on.y * 0.8 + coat)).x - 0.5) * 0.9 * seenAt.x + (toyNoise(vec2(across * 4.0, on.y * 0.4)).x - 0.5) * 0.7;
       #else
         // A bale: stalks lying all ways, but mostly along it.
         float lapped = 1.0;
@@ -610,6 +610,8 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
     #ifdef TOY_SAND
       // A beach, wet and smooth by the sea (which is at z = TOY_SAND.x, with the land TOY_SAND.y ways from it), dry and trodden above.
       float inland = (toyAt.z - TOY_SAND.x) * TOY_SAND.y + (toyNoise(toyAt.xz * 0.16).x - 0.5) * 5.0;
+      // The turf's edge, in bays and tongues, with loose tufts of it further down.
+      if (inland + (toyNoise(toyAt.xz * 0.31 + 3.0).x - 0.5) * 6.0 + (toyNoise(toyAt.xz * 1.7).x - 0.5) * 3.4 + (toyNoise(toyAt.xz * 7.0).x - 0.5) * 2.2 > TOY_SAND.z) discard;
       float dry = (smoothstep(3.6, 4.7, inland) * 0.72 + 0.28 * smoothstep(3.0, 11.0, inland)) * smoothstep(-0.55, -0.12, toyAt.y);
       float ripple = sin(toyAt.z * 38.0 + toyAt.x * 6.0 + (toyNoise(toyAt.xz * 0.6).x - 0.5) * 24.0 + (toyNoise(toyAt.xz * 2.1).x - 0.5) * 7.0) * 0.5 + 0.5;
       float trodden = toyNoise(toyAt.xz * 1.7).x * 0.55 + toyNoise(toyAt.xz * 4.3).x * 0.3 + toyNoise(toyAt.xz * 11.0).x * 0.15;
@@ -1492,7 +1494,7 @@ export type Stuff =
   | { tiles: number; laid?: boolean }
   | { hedge: true }
   /** A beach: the z of the water's edge, and which way (1 or -1 along z) the land is. */
-  | { sand: [number, number] }
+  | { sand: [number, number, number] }
   /** Cloth with this many threads to the metre. */
   | { cloth: number }
   /** Matting woven from split bamboo. */
@@ -1507,7 +1509,7 @@ export function agedDetail<T extends THREE.Material>(mat: T, stuff: Stuff): T {
     : 'bark' in stuff ? { TOY_BARK: '' }
     : 'masonry' in stuff ? { TOY_MASONRY: stuff.masonry.toFixed(3), ...(stuff.foot === undefined ? {} : { TOY_MASONRY_FOOT: stuff.foot.toFixed(3) }) }
     : 'thatch' in stuff ? { TOY_THATCH: stuff.thatch ? '1' : '0' }
-    : 'sand' in stuff ? { TOY_SAND: `vec2(${stuff.sand[0].toFixed(2)}, ${stuff.sand[1].toFixed(1)})` }
+    : 'sand' in stuff ? { TOY_SAND: `vec3(${stuff.sand[0].toFixed(2)}, ${stuff.sand[1].toFixed(1)}, ${stuff.sand[2].toFixed(1)})` }
     : 'hedge' in stuff ? { TOY_HEDGE: '' }
     : 'tiles' in stuff ? { TOY_TILES: stuff.tiles.toFixed(3), ...(stuff.laid ? { TOY_TILES_LAID: '' } : {}) }
     : 'matting' in stuff ? { TOY_MATTING: '' }

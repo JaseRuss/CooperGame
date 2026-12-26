@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { dish, facing } from '../world/mast';
 import { PartBuilder, loftGeometry, tubeX, tubeZ } from '../utils/modelKit';
 import { plastic, shade, ARMY_GREEN } from '../utils/plastic';
 import { createCheeringFigure } from '../entities/Soldier';
@@ -229,8 +230,7 @@ export class Buggy {
 
     // A dish with a feed horn on a mast at one back corner, and a whip aerial with a pennant at the other.
     p.add(new THREE.CylinderGeometry(0.05, 0.06, 1.4, 8), steel, 0.86, 1.1, -2.72);
-    p.add(new THREE.SphereGeometry(0.46, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2.4), white, 0.86, 1.86, -2.72, -1.0, 0.3);
-    p.add(new THREE.SphereGeometry(0.07, 8, 6), orange, 0.86, 1.86, -2.72);
+    dish(p, 0.46, white, steel, facing(0.86, 1.86, -2.74, Math.PI - 0.5, 0.85), 8);
     p.add(new THREE.CylinderGeometry(0.015, 0.02, 2.3, 4), steel, -0.86, 1.6, -2.72);
     p.add(new THREE.SphereGeometry(0.06, 6, 5), plastic(0xe0503f), -0.86, 2.76, -2.72);
     p.add(new THREE.BoxGeometry(0.02, 0.24, 0.42), orange, -0.86, 2.5, -2.94);

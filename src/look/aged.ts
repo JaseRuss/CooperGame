@@ -40,8 +40,12 @@ export const tiles = (color: number, row = 0.32): THREE.MeshStandardMaterial => 
 /** The same for a roof whose geometry says where each tile goes (`uv`: metres round it, and up it). */
 export const laidTiles = (color: number, row: number): THREE.MeshStandardMaterial => made(color, { tiles: row, laid: true });
 
-/** A beach: `edge` is the z of the water's edge, and `land` which way (1 or -1 along z) it goes up. */
-export const beachSand = (color: number, edge: number, land: 1 | -1): THREE.MeshStandardMaterial => made(CHRISTMAS ? SLUSH : color, { sand: [edge, land] });
+/**
+ * A beach: `edge` is the z of the water's edge, and `land` which way (1 or -1 along z) it goes up. About `turf`
+ * metres from the water it gives out, raggedly, among whatever's drawn beneath it (which has to go on 8 m under it,
+ * and it as far over that).
+ */
+export const beachSand = (color: number, edge: number, land: 1 | -1, turf = 1e4): THREE.MeshStandardMaterial => made(CHRISTMAS ? SLUSH : color, { sand: [edge, land, turf] }, turf < 1e4 ? { polygonOffset: true, polygonOffsetFactor: -0.3, polygonOffsetUnits: -2 } : {});
 
 /** The inside of a hedge, under its leaves (see HEDGE_PIECE), and all there is of it from a long way off. */
 export const hedgeMass = (): THREE.MeshStandardMaterial => made(CHRISTMAS ? 0x8d9a94 : 0x617a38, { hedge: true });

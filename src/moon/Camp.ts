@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { solarPanel, turningDish } from '../world/mast';
 import { PartBuilder } from '../utils/modelKit';
 import { plastic, shade } from '../utils/plastic';
 import { createPoseFigure, CARRY_CRATE_AT, type Pose } from '../entities/Soldier';
@@ -292,7 +293,6 @@ export class Camp {
     const accent = plastic(color);
     const steel = plastic(STEEL);
     const dark = plastic(DARK);
-    const panelMat = plastic(0x1f3a78);
 
     const add = (obj: THREE.Object3D, t0: number, t1: number, kind: Kind, dustSize = 0, height = 0): void => {
       obj.visible = false;
@@ -347,11 +347,7 @@ export class Camp {
       const x = -34 + (i % 3) * 7;
       const z = 14 + Math.floor(i / 3) * 8;
       add(
-        piece((p) => {
-          p.add(new THREE.CylinderGeometry(0.2, 0.2, 2.4, 6), steel, 0, 1.2, 0);
-          p.add(new THREE.BoxGeometry(6, 0.2, 4), panelMat, 0, 2.5, 0, -0.5);
-          for (let k = -1; k <= 1; k++) p.add(new THREE.BoxGeometry(0.08, 0.25, 4), steel, k * 2, 2.55, 0, -0.5);
-        }, x, z),
+        piece((p) => solarPanel(p, 0, 0, 0), x, z),
         7.6 + i * 0.35,
         8.4 + i * 0.35,
         'rise',
@@ -362,8 +358,7 @@ export class Camp {
     add(
       piece((p) => {
         p.add(new THREE.CylinderGeometry(0.4, 0.6, 10, 10), steel, 0, 5, 0);
-        p.add(new THREE.SphereGeometry(4.6, 24, 10, 0, Math.PI * 2, 0, Math.PI / 3), plastic(WHITE), 0, 10.4, 0, -0.9, 0.5);
-        p.add(new THREE.CylinderGeometry(0.1, 0.1, 4, 6), steel, 0, 11.8, 1.4, -0.9, 0.5);
+        turningDish(p, 4, plastic(WHITE), steel, 0, 9.9, 0, 0.5, 0.6);
       }, 24, -14),
       9.0,
       10.0,

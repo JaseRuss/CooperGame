@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { solarPanel, turningDish } from '../world/mast';
 import { PartBuilder } from '../utils/modelKit';
 import { plastic, ARMY_GREEN, ARMY_RED, ARMY_TAN, ARMY_BLUE } from '../utils/plastic';
 import { mulberry32 } from '../utils/rng';
@@ -73,18 +74,15 @@ export class MainBase {
     terrain.solids.add({ x: 33, z: -54, r: 11, h: 20 });
 
     // Solar panels and a dish.
-    const panel = plastic(0x1f3a78);
     for (let i = 0; i < 4; i++) {
       for (const row of [0, 1]) {
         const x = 56 + i * 7;
         const z = -34 + row * 9;
-        p.add(new THREE.CylinderGeometry(0.2, 0.2, 2.4, 6), steel, x, 1.2, z);
-        p.add(new THREE.BoxGeometry(6, 0.2, 4), panel, x, 2.5, z, -0.5);
-        for (let k = -1; k <= 1; k++) p.add(new THREE.BoxGeometry(0.08, 0.25, 4), steel, x + k * 2, 2.55, z, -0.5);
+        solarPanel(p, x, 0, z);
       }
     }
     p.add(new THREE.CylinderGeometry(0.4, 0.6, 10, 10), steel, -62, 5, -38);
-    p.add(new THREE.SphereGeometry(5, 24, 10, 0, Math.PI * 2, 0, Math.PI / 3), plastic(WHITE), -62, 10.5, -38, -0.9, 0.6);
+    turningDish(p, 4.3, plastic(WHITE), steel, -62, 9.9, -38, 1.5, 0.6);
     terrain.solids.add({ x: -62, z: -38, r: 1.2, h: 12 });
 
     // The rocket's pad, and the stage with its banner in front of the main dome.

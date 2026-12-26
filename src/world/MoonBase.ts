@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { solarPanel, turningDish } from './mast';
 import { PartBuilder } from '../utils/modelKit';
 import { plastic, shade, ARMY_GREEN, ARMY_RED, ARMY_TAN, ARMY_BLUE } from '../utils/plastic';
 import { mulberry32 } from '../utils/rng';
@@ -225,20 +226,16 @@ export class MoonBase {
     dome(p, 32, -54, 10, -Math.PI * 0.3);
     tube(p, new THREE.Vector2(-12, -44), new THREE.Vector2(-23, -48));
     tube(p, new THREE.Vector2(13, -44), new THREE.Vector2(24, -49));
-    const panel = plastic(0x1f3a78);
     const steel = plastic(STEEL);
     for (let i = 0; i < 4; i++) {
       for (const row of [0, 1]) {
         const x = 52 + i * 7;
         const z = -30 + row * 9;
-        p.add(new THREE.CylinderGeometry(0.2, 0.2, 2.4, 6), steel, x, 1.2, z);
-        p.add(new THREE.BoxGeometry(6, 0.2, 4), panel, x, 2.5, z, -0.5);
-        for (let k = -1; k <= 1; k++) p.add(new THREE.BoxGeometry(0.08, 0.25, 4), steel, x + k * 2, 2.55, z, -0.5);
+        solarPanel(p, x, 0, z);
       }
     }
     p.add(new THREE.CylinderGeometry(0.4, 0.6, 10, 10), steel, -58, 5, -34);
-    p.add(new THREE.SphereGeometry(5, 24, 10, 0, Math.PI * 2, 0, Math.PI / 3), plastic(WHITE), -58, 10.5, -34, -0.9, 0.6);
-    p.add(new THREE.CylinderGeometry(0.1, 0.1, 4, 6), steel, -58, 12, -32.5, -0.9, 0.6);
+    turningDish(p, 4.3, plastic(WHITE), steel, -58, 9.9, -34, 1.5, 0.6);
 
     // Landing pad under the rocket, and a helipad for the chopper.
     const concrete = plastic(0x8d8a82);
