@@ -11,6 +11,7 @@ import { addShelter } from '../look/Snowfall';
 import { seabed } from './Sea';
 import { beachSand, ironwork, masonry, tiles, timber, windowGlass } from '../look/aged';
 import { shining } from '../look/lights';
+import { crate, drum } from '../world/stores';
 
 const CONCRETE = 0x9c988c;
 const CONCRETE_DARK = 0x7d7a70;
@@ -754,13 +755,13 @@ export class Facility {
       boulder(g.maxX + 1 + rng() * 3, z + rng() * 2);
     }
     // A few crates for cover in the new parts.
-    const crate = (x: number, z: number, stack = 1) => {
+    const boxes = (x: number, z: number, stack = 1) => {
       for (let i = 0; i < stack; i++) {
-        this.solid(x - 0.6, i * 1.2, z - 0.6, x + 0.6, (i + 1) * 1.2, z + 0.6, WOOD);
-        this.solid(x - 0.62, i * 1.2 + 0.5, z - 0.62, x + 0.62, i * 1.2 + 0.7, z + 0.62, 0x6e5230, false);
+        crate(this.parts, x, i * 1.2, z, 1.18, 1.17, 1.18, i ? 0.06 : 0, Math.abs(Math.round(x)) + i, WOOD);
+        this.blocker(x - 0.6, i * 1.2, z - 0.6, x + 0.6, (i + 1) * 1.2, z + 0.6);
       }
     };
-    for (const [x, z, n] of [[-8, -30, 2], [-6.7, -30.3, 1], [10, -32, 2], [-74, -5, 2], [-75.2, -4.6, 1], [74, 12, 2], [75.3, 12.4, 1], [-30, 58, 2], [-28.8, 58.4, 1], [30, 60, 2], [60, 58, 1], [-60, 60, 2], [-96, 12, 1], [90, 14, 2]] as [number, number, number][]) crate(x, z, n);
+    for (const [x, z, n] of [[-8, -30, 2], [-6.7, -30.3, 1], [10, -32, 2], [-74, -5, 2], [-75.2, -4.6, 1], [74, 12, 2], [75.3, 12.4, 1], [-30, 58, 2], [-28.8, 58.4, 1], [30, 60, 2], [60, 58, 1], [-60, 60, 2], [-96, 12, 1], [90, 14, 2]] as [number, number, number][]) boxes(x, z, n);
   }
 
   /**
@@ -815,40 +816,40 @@ export class Facility {
 
   /** Crates for cover round the yard and the wings, and a low wall in the yard to run along. */
   private buildCrates(): void {
-    const crate = (x: number, z: number, stack = 1) => {
+    const boxes = (x: number, z: number, stack = 1) => {
       const s = 1.2;
       for (let i = 0; i < stack; i++) {
-        this.solid(x - s / 2, i * s, z - s / 2, x + s / 2, (i + 1) * s, z + s / 2, WOOD);
-        this.solid(x - s / 2 - 0.02, i * s + s * 0.42, z - s / 2 - 0.02, x + s / 2 + 0.02, i * s + s * 0.58, z + s / 2 + 0.02, 0x6e5230, false);
+        crate(this.parts, x, i * s, z, s - 0.02, s - 0.03, s - 0.02, i ? 0.06 : 0, Math.abs(Math.round(x)) + i, WOOD);
+        this.blocker(x - s / 2, i * s, z - s / 2, x + s / 2, (i + 1) * s, z + s / 2);
       }
     };
     // The yard.
-    crate(-12, -8, 2);
-    crate(-10.6, -8);
-    crate(5, -6);
-    crate(6.3, -6.2, 2);
-    crate(14, -14);
-    crate(-20, 4, 2);
-    crate(20, 0);
-    crate(-24, -14);
+    boxes(-12, -8, 2);
+    boxes(-10.6, -8);
+    boxes(5, -6);
+    boxes(6.3, -6.2, 2);
+    boxes(14, -14);
+    boxes(-20, 4, 2);
+    boxes(20, 0);
+    boxes(-24, -14);
     this.solid(-4, 0, -2, 4, 1.1, -1.4, CONCRETE_DARK);
     // By the bakery, where the pipe comes down.
-    crate(-27.6, 17, 2);
-    crate(-26.2, 17.2);
+    boxes(-27.6, 17, 2);
+    boxes(-26.2, 17.2);
     // The east wing.
-    crate(42, -4, 2);
-    crate(43.3, -4.2);
-    crate(56, -12);
-    crate(50, -19, 2);
-    crate(36, 30);
-    crate(34.6, 30.4, 2);
-    crate(64, -2);
+    boxes(42, -4, 2);
+    boxes(43.3, -4.2);
+    boxes(56, -12);
+    boxes(50, -19, 2);
+    boxes(36, 30);
+    boxes(34.6, 30.4, 2);
+    boxes(64, -2);
     // The west wing.
-    crate(-37, -10, 2);
-    crate(-37, -8.6);
-    crate(-38, 5);
-    crate(-50, 2, 2);
-    crate(-56, -21);
+    boxes(-37, -10, 2);
+    boxes(-37, -8.6);
+    boxes(-38, 5);
+    boxes(-50, 2, 2);
+    boxes(-56, -21);
   }
 
   /**
@@ -1074,7 +1075,7 @@ export class Facility {
     this.solid(l.gateX1 + 1, 1.4, l.minZ - 0.12, l.gateX1 + 4.4, 2.2, l.minZ - 0.05, SIGN, false);
     // Oil drums and a fuel pump.
     for (const [x, z] of [[69.5, 29.5], [70.3, 30.4], [69.6, 31.3]]) {
-      this.parts.add(new THREE.CylinderGeometry(0.32, 0.32, 0.9, 12), plastic(0x3a5a8a), x, 0.45, z);
+      drum(this.parts, x, 0, z, 0.9, 0x3a5a8a, x * 5);
     }
     this.solid(46.8, 0, 39.6, 47.6, 1.8, 40.4, 0xc0392b);
   }

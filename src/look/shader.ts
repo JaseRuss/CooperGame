@@ -556,7 +556,7 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
     #ifdef TOY_CLOTH
       // Woven, creased and none too clean.
       vec2 thread = on * TOY_CLOTH;
-      float weave = 1.0 - smoothstep(0.25, 0.6, px * TOY_CLOTH);
+      float weave = 1.0 - smoothstep(0.1, 0.27, px * TOY_CLOTH); // (any later and it beats against the pixels)
       float woven = (sin(thread.x * 6.2832) * sin(thread.y * 6.2832) * 0.5 + 0.5) * weave + 0.5 * (1.0 - weave);
       float crease = toyNoise(on * vec2(2.7, 1.3) + 9.0).x * 0.6 + toyNoise(on * 6.0).x * 0.4;
       c *= (0.72 + 0.3 * woven + 0.18 * crease) * (0.72 + 0.5 * cloudy);

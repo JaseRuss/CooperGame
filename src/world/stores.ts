@@ -45,7 +45,7 @@ function labels(): THREE.MeshStandardMaterial {
   return marks;
 }
 
-/** A box of boards standing on the ground at (x, y, z): battens round every side, a brace, a lid, and what's in it stencilled on two sides. */
+/** A box of boards standing on the ground at (x, y, z): battens round every side, a brace, a lid, and what's in it stencilled on two sides (`which`, or -1 for a plain box). */
 export function crate(p: PartBuilder, x: number, y: number, z: number, w: number, h: number, d: number, yaw = 0, which = 0, color = PINE): void {
   const board = timber(color);
   const batten = timber(shade(color, 0.82));
@@ -63,7 +63,7 @@ export function crate(p: PartBuilder, x: number, y: number, z: number, w: number
       face(new THREE.BoxGeometry(long, B, T), 0, h / 2 + s * (h / 2 - B / 2));
       face(new THREE.BoxGeometry(B, h - B * 2, T), s * (long / 2 - B / 2), h / 2);
     }
-    const label = ry === 0 || ry === Math.PI;
+    const label = which >= 0 && (ry === 0 || ry === Math.PI);
     if (!label) {
       // The brace, corner to corner on the ends.
       const run = long - B * 2;

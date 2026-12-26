@@ -16,6 +16,11 @@ import { frost } from '../look/ground';
 import { placement } from '../utils/instancing';
 import { paint, snowy, twinkle } from '../look/shader';
 import { hedgeMass, ironwork, masonry, sacking, timber } from '../look/aged';
+import { flyingFlag } from '../look/flag';
+import { crate, drum } from '../world/stores';
+import { machineGun } from '../trench/Guns';
+import { buildTruck } from '../world/Vehicles';
+import { roadBarrier, sentryBox } from '../world/checkpoint';
 
 /** White and pale grey render on most of the new houses (as in a drone shot of the estate), some buff, a few rows of red brick. */
 const WALLS = [0xf4f3ef, 0xefeee9, 0xe9e8e3, 0xf6f4ee, 0xe3e2dd, 0xdcdbd6, 0xece6d8, 0xd9c7a8, 0xf1f0ec, 0xa9654e, 0xb5765c];
@@ -265,7 +270,7 @@ export interface Roadblock {
   at: Pt;
   /** Uphill, the way the attack comes from. */
   facing: Pt;
-  flagMaterial: THREE.MeshPhysicalMaterial;
+  flagMaterial: THREE.MeshStandardMaterial;
   posts: Pt[];
   /** The machine-gun nest: where its gunner stands, and the gun (it turns to follow his aim). */
   gunner: Pt;
@@ -685,7 +690,7 @@ export class Buildings {
       const t = { x: poleAt.x + ((cc.x - c.x) / d) * 5, z: poleAt.z + ((cc.z - c.z) / d) * 5 };
       this.group.add(festiveMesh(put(christmasTree(9, 9), t.x, this.ground(t), t.z)));
     }
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.4).translate(1.15, 0, 0), new THREE.MeshStandardMaterial({ color: 0x4b7a2e, side: THREE.DoubleSide }));
+    const flag = flyingFlag(2.2, 1.4, { color: 0x4b7a2e });
     flag.position.set(poleAt.x, py + 1.2, poleAt.z);
     flag.rotation.y = Math.atan2(cc.z - c.z, c.x - cc.x);
     this.group.add(flag);
@@ -1006,7 +1011,7 @@ export class Buildings {
     sign.position.copy(W(-GATE - 1.9, H + 0.55, 1.35));
     sign.rotation.y = yaw + Math.PI;
     this.group.add(sign);
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.9).translate(0.72, 0, 0), new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide }));
+    const flag = flyingFlag(1.4, 0.9, { color });
     flag.position.set(fq.x, G(H + 0.8, -H) + 4, fq.z);
     flag.rotation.y = yaw;
     this.group.add(flag);
@@ -1430,24 +1435,13 @@ export class Buildings {
     box((w0 + w1) / 2, 12, G((w0 + w1) / 2, 12) + 0.7, len / 2, 0.75, 0.9, yawFacing, WATER_GROUPS);
 
     // 2. Concrete barriers, seven metres out, staggered; the gap is at the -s side.
-    const concrete = masonry(0xb9b7b0);
-    const yellow = plastic(0xe0b020);
-    const black = plastic(0x232323);
-    const base = new THREE.BoxGeometry(1.9, 0.45, 0.72);
-    const top = new THREE.BoxGeometry(1.9, 0.55, 0.34);
-    const stripe = new THREE.BoxGeometry(0.24, 0.22, 0.36);
     let k = 0;
     for (let s = -hw + 2.9; s <= hw - 0.9; s += 2.0, k++) {
       const t = 7 + (k % 2 ? 0.35 : -0.25);
       const yaw = yawFacing + (k % 3 - 1) * 0.06;
       const g = G(s, t);
-      add(base, concrete, s, t, g + 0.22, yaw);
-      add(top, concrete, s, t, g + 0.72, yaw);
-      for (let j = 0; j < 7; j++) {
-        const ds = -0.78 + j * 0.26;
-        const q = P(s + ds * Math.cos(yaw - yawFacing), t);
-        p.add(stripe, j % 2 ? black : yellow, q.x, g + 0.9, q.z, 0, yaw);
-      }
+      const at2 = P(s, t);
+      roadBarrier(p, at2.x, g - 0.03, at2.z, yaw);
       box(s, t, g + 0.5, 0.95, 0.5, 0.36, yaw);
     }
 
@@ -1476,27 +1470,19 @@ export class Buildings {
       box(s, t, g + 0.45, 0.5, 0.45, 0.32, yawFacing - a);
     }
     const gun = new THREE.Group();
-    const gp = new PartBuilder();
+    const mount = machineGun(0x4f5a32);
+    mount.position.y = -0.95;
+    gun.add(mount);
     const steel = plastic(0x3a3d40);
-    const olive = plastic(0x4f5a32);
-    gp.add(new THREE.BoxGeometry(0.22, 0.24, 0.7), steel, 0, 0.05, 0);
-    gp.add(new THREE.CylinderGeometry(0.05, 0.05, 1.1, 8).rotateX(Math.PI / 2), steel, 0, 0.08, -0.85);
-    gp.add(new THREE.CylinderGeometry(0.08, 0.08, 0.5, 8).rotateX(Math.PI / 2), steel, 0, 0.08, -0.5);
-    gp.add(new THREE.BoxGeometry(0.3, 0.2, 0.25), olive, 0.24, -0.02, 0.05);
-    for (const a of [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3]) gp.add(new THREE.CylinderGeometry(0.025, 0.025, 1.0, 5), steel, Math.sin(a) * 0.3, -0.4, Math.cos(a) * 0.3, Math.cos(a) * 0.35, 0, -Math.sin(a) * 0.35);
-    gp.buildInto(gun);
     const gq = P(ns, nt + 0.6);
     gun.position.set(gq.x, G(ns, nt + 0.6) + 0.95, gq.z);
     gun.rotation.y = yawFacing;
     this.group.add(gun);
 
     // 5. Behind the line: the sentry box and its barrier pole, a floodlight, drums, crates and a truck.
-    const army = plastic(color);
-    const hut = plastic(0x5d6640);
     const ss = -hw + 1.0, st = -2.6, sg = G(ss, st);
-    add(new THREE.BoxGeometry(1.3, 2.3, 1.3), hut, ss, st, sg + 1.15);
-    add(new THREE.BoxGeometry(1.6, 0.14, 1.6), plastic(0x3e4430), ss, st, sg + 2.38);
-    add(new THREE.BoxGeometry(0.8, 0.5, 0.04), plastic(0x24303a), ss, st + 0.67, sg + 1.55);
+    const boxAt = P(ss, st);
+    sentryBox(p, boxAt.x, sg, boxAt.z, yawFacing + Math.PI, 0x66704a);
     box(ss, st, sg + 1.15, 0.65, 1.15, 0.65);
     // The barrier pole, raised: red and white bands from a post by the sentry box.
     const red = plastic(0xc0392b), white = plastic(0xf2f2ee);
@@ -1514,36 +1500,26 @@ export class Buildings {
     add(new THREE.BoxGeometry(0.6, 0.45, 0.3), steel, fs, ft + 0.15, fg + 5.0, yawFacing, -0.5);
     add(new THREE.BoxGeometry(0.5, 0.36, 0.05), plastic(0xfff4c0), fs, ft + 0.33, fg + 4.92, yawFacing, -0.5);
     // Oil drums.
-    const drum = new THREE.CylinderGeometry(0.29, 0.29, 0.88, 12);
-    const drums = [plastic(0x2f5f8a), plastic(0x8a3a2a), plastic(0x3d5a3a)];
+    const drums = [0x2f5f8a, 0x8a3a2a, 0x3d5a3a];
     [[hw - 0.7, -2.4], [hw - 1.35, -2.6], [hw - 0.95, -3.15], [hw - 0.5, -3.3]].forEach(([s, t], j) => {
-      add(drum, drums[j % 3], s, t, G(s, t) + 0.44);
       const q = P(s, t);
+      drum(p, q.x, G(s, t), q.z, 0.88, drums[j % 3], j * 2.1);
       this.world.createCollider(RAPIER.ColliderDesc.cylinder(0.44, 0.29).setTranslation(q.x, G(s, t) + 0.44, q.z), this.body);
     });
-    // Ammo crates, stacked.
-    const crate = new THREE.BoxGeometry(0.9, 0.55, 0.6);
-    const crateMat = plastic(0x5b6b3a), crateLid = plastic(0x6d7d48);
     // Ammo crates, stacked on the +s side of the lane.
-    for (const [s, t, lvl] of [[0.9, -4.4, 0], [1.9, -4.4, 0], [1.4, -4.4, 1], [1.3, -5.2, 0]]) {
-      const g = G(s, t);
-      add(crate, lvl ? crateLid : crateMat, s, t, g + 0.28 + lvl * 0.56);
-    }
+    [[0.9, -4.4, 0], [1.9, -4.4, 0], [1.4, -4.4, 1], [1.3, -5.2, 0]].forEach(([s, t, lvl], j) => {
+      const q = P(s, t);
+      crate(p, q.x, G(s, t) + lvl * 0.57, q.z, 0.9, 0.53, 0.6, yawFacing, j, lvl ? 0x6d7d48 : 0x5b6b3a);
+    });
     box(1.4, -4.7, G(1.4, -4.7) + 0.55, 1.0, 0.55, 0.7);
     // An army truck parked along the +s side of the road behind it all, where the street is wide enough.
     if (hw >= 4.2) {
       const ts = hw - 1.3, tt = -9.5, tg = G(ts, tt);
-      // Its length along the road: in the facing frame local z runs back down the road (-t).
-      const truck = (dt: number, y: number, geo: THREE.BufferGeometry, mat: THREE.Material) => add(geo, mat, ts, tt - dt, tg + y);
-      truck(-2.1, 1.25, new THREE.BoxGeometry(1.9, 1.9, 2.3), army);
-      truck(-2.1, 1.55, new THREE.BoxGeometry(0.9, 0.6, 2.32).translate(0, 0, -0.01), plastic(0x2a3440));
-      truck(0.8, 1.05, new THREE.BoxGeometry(2.3, 0.35, 3.9), army);
-      truck(0.8, 2.0, new THREE.BoxGeometry(2.25, 1.6, 3.8), plastic(0x8a8060));
-      const wheel = new THREE.CylinderGeometry(0.48, 0.48, 0.32, 12).rotateZ(Math.PI / 2);
-      for (const dt of [-2.3, 0.0, 1.9]) for (const side of [-1, 1]) {
-        const q = P(ts + side * 1.15, tt - dt);
-        p.add(wheel, plastic(0x1e1e1e), q.x, tg + 0.48, q.z, 0, yawFacing);
-      }
+      const at2 = P(ts, tt - 0.4);
+      const truck = buildTruck(color);
+      truck.position.set(at2.x, tg, at2.z);
+      truck.rotation.y = yawFacing + Math.PI;
+      this.group.add(truck);
       box(ts, tt - 0.4, tg + 1.4, 1.2, 1.4, 3.3, yawFacing);
     }
 
@@ -1553,9 +1529,8 @@ export class Buildings {
     p.buildInto(this.group);
     // Its own copy of the army's plastic: it turns green when the roadblock is taken, and the shared
     // one is the soldiers' own colour (recolouring that turned every soldier of that army green).
-    const flagMaterial = plastic(color).clone();
-    flagMaterial.side = THREE.DoubleSide;
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.9).translate(0.72, 0, 0), flagMaterial);
+    const flag = flyingFlag(1.4, 0.9, { color });
+    const flagMaterial = flag.material;
     flag.position.set(px.x, fgy + 4, px.z);
     flag.rotation.y = yawFacing;
     this.group.add(flag);

@@ -32,6 +32,7 @@ import {
 import { buildKeep, buildGreatHall, buildPowderStore, buildBombard, buildWizardTower, buildHayCart, STONE, STONE_DARK, WOOD } from './Medieval';
 import { groundMaterial, pavedMaterial } from '../look/ground';
 import { ironwork, masonry, sacking, timber } from '../look/aged';
+import { flyingFlag } from '../look/flag';
 
 const WALL = 100; // wall line, local
 const WALL_HEIGHT = 7;
@@ -139,7 +140,7 @@ function buildHQ(): THREE.Group {
   for (let i = 0; i < 3; i++) p.add(new THREE.BoxGeometry(10 - i, 0.25, 1.2), trim, 0, 0.12 + i * 0.25, 14.2 - i * 0.6);
   p.buildInto(g);
   for (const [s, army] of [[-1, 'tan'], [1, 'blue']] as const) {
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.9).translate(1.5, 0, 0), new THREE.MeshStandardMaterial({ map: flagTexture(army), side: THREE.DoubleSide }));
+    const flag = flyingFlag(3, 1.9, { map: flagTexture(army) });
     flag.position.set(s * 15, 16.2, 5);
     g.add(flag);
   }
@@ -518,7 +519,7 @@ export class Fortress {
           p.add(new THREE.CylinderGeometry(0.12, 0.15, 8, 6), dark, x, 17.6 + roof + (KNIGHTS ? 0.6 : 0), z);
           flagY = 20 + roof;
         }
-        const flag = new THREE.Mesh(new THREE.PlaneGeometry(4, 2.5).translate(2, 0, 0), new THREE.MeshStandardMaterial({ map: flagTexture(sideArmy(x)), side: THREE.DoubleSide }));
+        const flag = flyingFlag(4, 2.5, { map: flagTexture(sideArmy(x)) });
         flag.position.set(x, flagY, z);
         g.add(flag);
         const c = world(x, z);

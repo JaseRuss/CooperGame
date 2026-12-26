@@ -34,6 +34,7 @@ import {
 } from './Medieval';
 import { groundMaterial, pavedMaterial } from '../look/ground';
 import { canvasCloth, masonry, thatch, timber } from '../look/aged';
+import { flyingFlag } from '../look/flag';
 
 export interface Objective {
   label: string;
@@ -172,11 +173,10 @@ export class EnemyBase {
     pole.position.set(fp.x, fy + 6, fp.z);
     pole.castShadow = true;
     scene.add(pole);
-    this.flagMaterial = new THREE.MeshStandardMaterial({ map: flagTexture(this.army), side: THREE.DoubleSide });
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(4, 2.5).translate(2, 0, 0), this.flagMaterial);
+    const flag = flyingFlag(4, 2.5, { map: flagTexture(this.army) });
+    this.flagMaterial = flag.material;
     flag.position.set(fp.x + 0.15, fy + 10.6, fp.z);
     flag.rotation.y = yaw;
-    flag.castShadow = true;
     scene.add(flag);
   }
 

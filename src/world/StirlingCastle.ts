@@ -3,6 +3,7 @@ import { PartBuilder, tubeZ } from '../utils/modelKit';
 import { plastic, shade } from '../utils/plastic';
 import { ironwork, masonry, tiles, timber } from '../look/aged';
 import { model, prism, gableRoof, gableRoofAlongX, merlonRing, pennant, WOOD, WOOD_DARK } from './Medieval';
+import { flagCloth, streaming } from '../look/flag';
 
 /**
  * The Great Castle on the siege bonus level, after Stirling Castle: the Palace of James V with its
@@ -125,8 +126,8 @@ export function saltire(): THREE.MeshStandardMaterial {
 }
 
 /** A flag on a pole at the top of a model: `material` on a plane `w` by `h`, hung from `y`. */
-function addFlag(group: THREE.Group, material: THREE.Material, x: number, y: number, z: number, w = 4, h = 2.6): void {
-  const flag = new THREE.Mesh(new THREE.PlaneGeometry(w, h).translate(w / 2, 0, 0), material);
+function addFlag(group: THREE.Group, material: THREE.MeshStandardMaterial, x: number, y: number, z: number, w = 4, h = 2.6): void {
+  const flag = new THREE.Mesh(flagCloth(w, h), streaming(material, w));
   flag.position.set(x + 0.1, y, z);
   group.add(flag);
 }

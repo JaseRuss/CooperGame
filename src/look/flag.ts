@@ -35,6 +35,13 @@ export function streaming<T extends THREE.MeshStandardMaterial>(material: T, lon
   return material;
 }
 
+/** A flag flying from a pole at its x 0, along +X: `long` by `tall`, hung about its middle. */
+export function flyingFlag(long: number, tall: number, params: THREE.MeshStandardMaterialParameters): THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial> {
+  const flag = new THREE.Mesh(flagCloth(long, tall), streaming(new THREE.MeshStandardMaterial({ roughness: 0.85, ...params }), long));
+  flag.castShadow = true;
+  return flag;
+}
+
 /** The cloth itself: `long` by `tall`, hanging from a pole at its x 0. */
 export function flagCloth(long: number, tall: number): THREE.PlaneGeometry {
   return new THREE.PlaneGeometry(long, tall, 22, 6).translate(long / 2, 0, 0) as THREE.PlaneGeometry;

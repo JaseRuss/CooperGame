@@ -15,7 +15,7 @@ import { MISSION, levelNumber, nextMission, startMission } from '../core/config'
 import { PlayerSoldier, MAX_HEALTH } from '../prison/PlayerSoldier';
 import { ShoulderCam } from '../prison/ShoulderCam';
 import { FRIEND_SHOTS, ENEMY_SHOTS, WALLS_ONLY } from '../prison/groups';
-import { ARMY_GREEN, ARMY_TAN, ARMY_BLUE, plastic, shade } from '../utils/plastic';
+import { ARMY_GREEN, ARMY_TAN, ARMY_BLUE, shade } from '../utils/plastic';
 import { mulberry32 } from '../utils/rng';
 import { Trooper } from '../jungle/Trooper';
 import { Enemies } from '../jungle/Enemies';
@@ -29,6 +29,7 @@ import { Buildings, type Roadblock, type Pen } from './Buildings';
 import { TownMap } from './TownMap';
 import { buildDepot, buildNest, UPGRADE_NAME, type Depot, type Upgrade } from './Depot';
 import { timber } from '../look/aged';
+import { flagCloth, streaming } from '../look/flag';
 
 const TITLE = 'DOWN THE HILL';
 /** The squad starts captured: two of them in each of the enemy's pens, away from the route. */
@@ -144,16 +145,11 @@ interface Street {
 }
 
 const STREET_POLE_GEO = new THREE.CylinderGeometry(0.08, 0.08, 6.5, 8);
-const STREET_FLAG_GEO = new THREE.PlaneGeometry(2.4, 1.5).translate(1.22, 0, 0);
+const STREET_FLAG_GEO = flagCloth(2.4, 1.5);
 let streetFlag: THREE.Material | null = null;
-/** Our green, both sides of the flag: one copy shared by every street's flag (not the soldiers' own material). */
+/** Our green cloth, shared by every street's flag. */
 function streetFlagMaterial(): THREE.Material {
-  if (!streetFlag) {
-    const m = plastic(ARMY_GREEN).clone();
-    m.side = THREE.DoubleSide;
-    streetFlag = m;
-  }
-  return streetFlag;
+  return (streetFlag ??= streaming(new THREE.MeshStandardMaterial({ color: ARMY_GREEN, roughness: 0.85 }), 2.4));
 }
 
 const NO_MAP: MapView = {

@@ -11,6 +11,9 @@ import { buildJeep, buildTruck } from './Vehicles';
 import { CHRISTMAS } from '../core/season';
 import { bulbs, candyCane, christmasTree, festiveMesh, lightString, presents, put, reindeer, snowman, v3, wreath, type Parts } from '../look/festive';
 import { frost, pavedMaterial } from '../look/ground';
+import { flyingFlag } from '../look/flag';
+import { ridgeTent } from './tent';
+import { bagWall, crate, drum } from './stores';
 import type { Roof } from '../look/shader';
 import { addShelter } from '../look/Snowfall';
 import { canvasCloth, ironwork, masonry, sacking, timber, windowGlass } from '../look/aged';
@@ -166,8 +169,6 @@ export class HomeBase {
   private readonly groundY: number;
   private readonly rotor = new THREE.Group();
   private readonly rearRotor = new THREE.Group();
-  private readonly flagGeometry: THREE.PlaneGeometry;
-  private readonly flagRest: Float32Array;
   private readonly searchlights: { pivot: THREE.Object3D; base: number; phase: number }[] = [];
   private readonly beacons: THREE.Mesh[] = [];
   private readonly beaconMaterial: THREE.MeshStandardMaterial;
@@ -212,9 +213,7 @@ export class HomeBase {
     this.buildHelipad();
     this.buildSupplyDump();
     this.buildRepairGantry();
-    const flag = this.buildFlag();
-    this.flagGeometry = flag;
-    this.flagRest = Float32Array.from(flag.attributes.position.array as ArrayLike<number>);
+    this.buildFlag();
     this.buildGuards();
     this.buildMotorPool();
     this.placeKeepsake();
@@ -652,20 +651,6 @@ export class HomeBase {
 
   private buildTents(): void {
     const back = this.gateAngle + this.layout.turn + Math.PI;
-    const tri = new THREE.Shape();
-    tri.moveTo(-3.2, 0);
-    tri.lineTo(3.2, 0);
-    tri.lineTo(0, 3.4);
-    tri.closePath();
-    const tentGeo = new THREE.ExtrudeGeometry(tri, { depth: 8, bevelEnabled: false });
-    tentGeo.translate(0, 0, -4);
-    const flapGeo = new THREE.ShapeGeometry(
-      new THREE.Shape([new THREE.Vector2(-1, 0), new THREE.Vector2(1, 0), new THREE.Vector2(0, 2.1)]),
-    );
-    const canvas = canvasCloth(shade(ARMY_GREEN, 0.9));
-    const dark = new THREE.MeshStandardMaterial({ color: 0x1d2a14, side: THREE.DoubleSide });
-
-    const rope = plastic(0xd9cfa8);
     const wood = timber(WOOD);
     const cot = canvasCloth(shade(ARMY_GREEN, 0.6));
     for (const [off, name] of [[-0.42, 'tentL'], [0, 'tentM'], [0.42, 'tentR']] as const) {
@@ -673,33 +658,13 @@ export class HomeBase {
       const p = this.polar(back + off, 45);
       const yaw = this.facingCenter(p.x, p.y);
       const tent = this.place(p.x, p.y, yaw);
-      const flap = new THREE.Mesh(flapGeo, dark);
-      flap.position.set(0, 0.01, 4.02);
-      tent.add(flap);
-
       const b = new PartBuilder();
-      b.add(tentGeo, canvas);
-      // Ridge pole with an upright at each end, and the door flaps rolled up above the entrance.
-      b.add(tubeZ(0.07, 0.07, 8.6, 6), wood, 0, 3.42, 0);
-      for (const z of [-4.3, 4.3]) b.add(new THREE.CylinderGeometry(0.06, 0.06, 3.5, 6), wood, 0, 1.75, z);
-      for (const s of [-1, 1]) b.add(new THREE.CylinderGeometry(0.13, 0.13, 1.9, 8), canvas, s * 0.95, 1.45, 4.05, 0, 0, s * 0.95);
-      // Guy ropes from the ridge ends and the sides out to pegs.
-      for (const z of [-4.3, 4.3]) {
-        const peg = new THREE.Vector3(0, 0.05, z * 1.45);
-        b.beam(new THREE.Vector3(0, 3.4, z), peg, 0.035, rope, true);
-        b.add(new THREE.BoxGeometry(0.08, 0.3, 0.08), wood, peg.x, 0.1, peg.z);
-      }
-      for (const s of [-1, 1]) {
-        for (const z of [-2.8, 0, 2.8]) {
-          const peg = new THREE.Vector3(s * 4.6, 0.05, z);
-          b.beam(new THREE.Vector3(s * 1.7, 1.6, z), peg, 0.03, rope, true);
-          b.add(new THREE.BoxGeometry(0.08, 0.3, 0.08), wood, peg.x, 0.1, peg.z);
-        }
-      }
+      // (Its open end is towards the pad.)
+      ridgeTent(b, new THREE.Vector3(), { long: 8, wide: 6.4, ridge: 3.4, eave: 1.25, color: shade(ARMY_GREEN, 0.9), turn: -Math.PI / 2 });
       // A camp cot and a footlocker just inside the door.
       b.add(new THREE.BoxGeometry(0.8, 0.12, 2), cot, -1.4, 0.45, 2.2);
       for (const [x, z] of [[-1.75, 1.3], [-1.05, 1.3], [-1.75, 3.1], [-1.05, 3.1]]) b.add(new THREE.BoxGeometry(0.05, 0.4, 0.05), wood, x, 0.2, z);
-      b.add(new THREE.BoxGeometry(0.9, 0.45, 0.5), wood, 1.3, 0.23, 3.2);
+      crate(b, 1.4, 0, 2.6, 0.95, 0.5, 0.55, 0.12, 2);
       b.buildInto(tent);
       this.solid(p.x, this.gy(p.x, p.y) + 1.6, p.y, 3.2, 1.6, 4, yaw);
     }
@@ -747,41 +712,24 @@ export class HomeBase {
     const p = this.polar(this.gateAngle + this.layout.turn - Math.PI / 2, 40);
     const yaw = this.facingCenter(p.x, p.y);
     const dump = this.place(p.x, p.y, yaw);
-    const crate = timber(WOOD);
-    const drum = plastic(shade(ARMY_GREEN, 0.8));
-    const crateGeo = new THREE.BoxGeometry(1.6, 1.3, 1.6);
-    const drumGeo = new THREE.CylinderGeometry(0.45, 0.45, 1.3, 14);
-
-    const crates: [number, number, number, number][] = [
-      [-3, 0.65, 0, 0.1], [-1.3, 0.65, 0.2, -0.05], [-2.2, 1.95, 0.1, 0.3], [-3, 0.65, 1.7, 0.2], [0.4, 0.65, -0.3, 0],
-    ];
     const b = new PartBuilder();
-    const slat = timber(shade(WOOD, 0.7));
     const rim = plastic(shade(ARMY_GREEN, 0.55));
-    for (const [x, y, z, r] of crates) {
-      b.add(crateGeo, crate, x, y, z, 0, r);
-      // Planked sides with corner battens and a stencilled lid band.
-      for (const dy of [-0.4, 0, 0.4]) b.add(new THREE.BoxGeometry(1.64, 0.06, 1.64), slat, x, y + dy, z, 0, r);
-      b.add(new THREE.BoxGeometry(1.66, 0.14, 0.3), slat, x, y + 0.66, z, 0, r);
+    const boxes: [number, number, number, number, number][] = [
+      [-3, 0, 0, 0.1, 0], [-1.3, 0, 0.2, -0.05, 1], [-2.2, 1.36, 0.1, 0.3, 2], [-3, 0, 1.7, 0.2, 3], [0.4, 0, -0.3, 0, 0],
+    ];
+    for (const [x, y, z, yaw, which] of boxes) crate(b, x, y, z, 1.6, 1.3, 1.6, yaw, which);
+    // Drums stood on pallets.
+    const slat = timber(shade(WOOD, 0.8));
+    for (const pz of [-0.6, 0.35]) {
+      for (const dz of [-0.42, -0.14, 0.14, 0.42]) b.add(new THREE.BoxGeometry(3, 0.05, 0.2), slat, 3.15, 0.175, pz + dz);
+      for (const dx of [-1.3, 0, 1.3]) b.add(new THREE.BoxGeometry(0.12, 0.15, 1), slat, 3.15 + dx, 0.075, pz);
     }
-    // Drums stood on pallets, with rims and filler caps.
-    for (const [px, pz] of [[3.15, -0.6], [3.15, 0.35]]) {
-      b.add(new THREE.BoxGeometry(3, 0.14, 1), crate, px, 0.07, pz);
-      for (const dx of [-1.2, 0, 1.2]) b.add(new THREE.BoxGeometry(0.12, 0.1, 1), slat, px + dx, 0.19, pz);
-    }
-    for (let i = 0; i < 6; i++) {
-      const x = 2.2 + (i % 3) * 0.95;
-      const z = -0.6 + Math.floor(i / 3) * 0.95;
-      b.add(drumGeo, drum, x, 0.85, z);
-      for (const dy of [-0.35, 0.35]) b.add(new THREE.TorusGeometry(0.46, 0.03, 4, 16), rim, x, 0.85 + dy, z, Math.PI / 2);
-      b.add(new THREE.CylinderGeometry(0.07, 0.07, 0.06, 8), rim, x + 0.2, 1.52, z);
-    }
+    for (let i = 0; i < 6; i++) drum(b, 2.2 + (i % 3) * 0.95, 0.2, -0.6 + Math.floor(i / 3) * 0.95, 1.3, shade(ARMY_GREEN, 0.8), i * 1.7);
     // Hand fuel pump on the end drum, and a pile of sandbags.
     b.add(new THREE.CylinderGeometry(0.04, 0.04, 0.9, 6), rim, 4.1, 1.95, -0.6);
     b.add(new THREE.BoxGeometry(0.2, 0.3, 0.2), rim, 4.1, 2.35, -0.6);
     b.add(new THREE.BoxGeometry(0.5, 0.05, 0.05), rim, 4.3, 2.5, -0.6, 0, 0, -0.4);
-    const bag = sandbagGeometry(0.7, 0.28);
-    for (let i = 0; i < 4; i++) b.add(bag, sacking(SANDBAG), -4.2 + (i % 2) * 0.8, 0.22 + Math.floor(i / 2) * 0.38, 3 - (i % 2) * 0.2, 0, 0.3);
+    bagWall(b, (t) => new THREE.Vector3(-4.7 + t * 2.2, 0, 3.2 - t * 0.5), 2.2, 2, 3);
     // Camouflage net on poles, sagging between them.
     const netGeo = new THREE.PlaneGeometry(10, 7, 14, 10).rotateX(-Math.PI / 2);
     const np = netGeo.attributes.position;
@@ -996,22 +944,15 @@ export class HomeBase {
     return [p.x, y, p.z];
   }
 
-  private buildFlag(): THREE.PlaneGeometry {
+  private buildFlag(): void {
     const p = this.polar(this.gateAngle + this.layout.flagSide * FLAG_SPOT.angle, FLAG_SPOT.r);
     this.mesh(new THREE.CylinderGeometry(0.12, 0.16, 12, 10), plastic(0xd8d8d0), this.root, p.x, this.gy(p.x, p.y) + 6, p.y);
     this.mesh(new THREE.SphereGeometry(0.25, 10, 8), plastic(0xffcc33), this.root, p.x, this.gy(p.x, p.y) + 12.1, p.y);
     this.solid(p.x, this.gy(p.x, p.y) + 3, p.y, 0.2, 3, 0.2, 0);
 
-    const geo = new THREE.PlaneGeometry(4, 2.5, 16, 4);
-    geo.translate(2, 0, 0); // hoist edge at the pole
-    const flag = new THREE.Mesh(
-      geo,
-      new THREE.MeshStandardMaterial({ map: flagTexture(), side: THREE.DoubleSide, roughness: 0.8 }),
-    );
+    const flag = flyingFlag(4, 2.5, { map: flagTexture() });
     flag.position.set(p.x + 0.12, this.gy(p.x, p.y) + 10.6, p.y);
-    flag.castShadow = true;
     this.root.add(flag);
-    return geo;
   }
 
   private buildGuards(): void {
@@ -1047,16 +988,6 @@ export class HomeBase {
     for (const s of this.searchlights) {
       s.pivot.rotation.y = Math.sin(this.time * 0.45 + s.phase) * 0.7;
     }
-
-    // Flag ripple: displace along Z, increasing away from the pole.
-    const pos = this.flagGeometry.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const x = this.flagRest[i * 3];
-      const y = this.flagRest[i * 3 + 1];
-      const wave = Math.sin(x * 1.6 - this.time * 5 + y * 0.4) * 0.22 * (x / 4);
-      pos.setZ(i, this.flagRest[i * 3 + 2] + wave);
-    }
-    pos.needsUpdate = true;
 
     const pulse = repairing ? 0.6 + 0.6 * Math.abs(Math.sin(this.time * 6)) : 0.2;
     this.beaconMaterial.emissiveIntensity = pulse;

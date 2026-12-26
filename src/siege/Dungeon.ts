@@ -25,6 +25,8 @@ import { addShelter } from '../look/Snowfall';
 import { ironwork, masonry, straw, thatch, timber } from '../look/aged';
 import { flame } from '../look/fire';
 import { rockGeometry, stoneMaterial } from '../look/rock';
+import { flagCloth, streaming } from '../look/flag';
+import { crate } from '../world/stores';
 
 /** The courtyard: inside the walls it runs from -YARD_X to YARD_X across and -YARD_Z to YARD_Z deep. */
 export const YARD_X = 35.5;
@@ -426,12 +428,10 @@ export class Dungeon {
     put(buildKnotGarden(), 0, 16);
     const p = new PartBuilder();
     const wood = timber(WOOD);
-    const woodDark = timber(WOOD_DARK);
     const iron = ironwork(IRON);
     const hay = straw(0xe3c45a);
-    const crate = (x: number, z: number, s: number, yaw: number) => {
-      p.add(new THREE.BoxGeometry(2 * s, 1.6 * s, 2 * s), wood, x, 0.8 * s, z, 0, yaw);
-      p.add(new THREE.BoxGeometry(2.1 * s, 0.18 * s, 2.1 * s), woodDark, x, 0.3 * s, z, 0, yaw);
+    const chest = (x: number, z: number, s: number, yaw: number) => {
+      crate(p, x, 0, z, 2 * s, 1.55 * s, 2 * s, yaw, -1, WOOD);
       this.solid({ x, y: 0.8 * s, z, hx: s, hy: 0.8 * s, hz: s, yaw });
     };
     const barrel = (x: number, z: number) => {
@@ -443,11 +443,11 @@ export class Dungeon {
       p.add(new THREE.BoxGeometry(2.4, 1.2, 1.2), hay, x, 0.6, z, 0, yaw);
       this.solid({ x, y: 0.6, z, hx: 1.2, hy: 0.6, hz: 0.6, yaw });
     };
-    crate(-12, 25, 1.1, 0.2); crate(-9.8, 26.8, 0.9, -0.3); barrel(-13.6, 27.6);
-    crate(12, 24, 1.2, -0.2); crate(10, 26, 0.9, 0.4); barrel(13.4, 26.6); bale(11.4, 21.4, 0.5);
-    crate(-13, 4, 1.2, 0.1); crate(-10.6, 5.8, 0.9, 0.5); bale(-14.8, 2.6, -0.2);
-    crate(13.5, 1, 1.1, 0.3); barrel(11.6, 3.4); bale(14, -2.6, 0.6);
-    crate(-12, -9, 1.0, 0.5); barrel(-14, -7.6); crate(12.4, -10, 1.0, -0.2);
+    chest(-12, 25, 1.1, 0.2); chest(-9.8, 26.8, 0.9, -0.3); barrel(-13.6, 27.6);
+    chest(12, 24, 1.2, -0.2); chest(10, 26, 0.9, 0.4); barrel(13.4, 26.6); bale(11.4, 21.4, 0.5);
+    chest(-13, 4, 1.2, 0.1); chest(-10.6, 5.8, 0.9, 0.5); bale(-14.8, 2.6, -0.2);
+    chest(13.5, 1, 1.1, 0.3); barrel(11.6, 3.4); bale(14, -2.6, 0.6);
+    chest(-12, -9, 1.0, 0.5); barrel(-14, -7.6); chest(12.4, -10, 1.0, -0.2);
     p.buildInto(this.group);
   }
 
@@ -461,9 +461,8 @@ export class Dungeon {
     const woodDark = timber(WOOD_DARK);
     const iron = ironwork(IRON);
     const hay = straw(0xe3c45a);
-    const crate = (x: number, z: number, s: number, yaw: number) => {
-      p.add(new THREE.BoxGeometry(2 * s, 1.6 * s, 2 * s), wood, x, 0.8 * s, z, 0, yaw);
-      p.add(new THREE.BoxGeometry(2.1 * s, 0.18 * s, 2.1 * s), woodDark, x, 0.3 * s, z, 0, yaw);
+    const chest = (x: number, z: number, s: number, yaw: number) => {
+      crate(p, x, 0, z, 2 * s, 1.55 * s, 2 * s, yaw, -1, WOOD);
       p.add(new THREE.BoxGeometry(2.1 * s, 0.18 * s, 2.1 * s), woodDark, x, 1.3 * s, z, 0, yaw);
       this.solid({ x, y: 0.8 * s, z, hx: s, hy: 0.8 * s, hz: s, yaw });
     };
@@ -477,12 +476,12 @@ export class Dungeon {
       this.solid({ x, y: 0.6, z, hx: 1.2, hy: 0.6, hz: 0.6, yaw });
     };
     // Clusters to hide behind, kept clear of the guards' lanes (x = +-21, z = -16, the central road).
-    crate(-14, 24, 1.1, 0.2); crate(-11.8, 25.8, 0.9, -0.3); barrel(-15.6, 26.6); bale(-13, 21.4, 0.4);
-    crate(14, 22, 1.2, -0.2); crate(16.2, 24.2, 0.9, 0.4); barrel(12.6, 24.4); barrel(13.6, 25.6);
-    crate(-13, 4, 1.2, 0.1); crate(-10.6, 5.6, 0.9, 0.5); bale(-15.4, 3.2, -0.2);
-    crate(13.5, -1, 1.1, 0.3); barrel(15.6, 1.2); bale(11.6, 1.4, 0.6); crate(16.2, -3.2, 0.9, 0);
-    crate(-27.4, -8, 1.1, 0); barrel(-28.8, -5.6); crate(27.4, -9.4, 1.0, 0.3); bale(27.6, -6.2, 0.2);
-    crate(-6.4, -9, 1.0, 0.5); crate(6.8, -11, 1.0, -0.2); barrel(-8.4, -10.4);
+    chest(-14, 24, 1.1, 0.2); chest(-11.8, 25.8, 0.9, -0.3); barrel(-15.6, 26.6); bale(-13, 21.4, 0.4);
+    chest(14, 22, 1.2, -0.2); chest(16.2, 24.2, 0.9, 0.4); barrel(12.6, 24.4); barrel(13.6, 25.6);
+    chest(-13, 4, 1.2, 0.1); chest(-10.6, 5.6, 0.9, 0.5); bale(-15.4, 3.2, -0.2);
+    chest(13.5, -1, 1.1, 0.3); barrel(15.6, 1.2); bale(11.6, 1.4, 0.6); chest(16.2, -3.2, 0.9, 0);
+    chest(-27.4, -8, 1.1, 0); barrel(-28.8, -5.6); chest(27.4, -9.4, 1.0, 0.3); bale(27.6, -6.2, 0.2);
+    chest(-6.4, -9, 1.0, 0.5); chest(6.8, -11, 1.0, -0.2); barrel(-8.4, -10.4);
     p.buildInto(this.group);
     if (this.style === 'german') this.buildGermanVillage();
     else this.buildWelshHold();
@@ -498,10 +497,10 @@ export class Dungeon {
   }
 
   /** A flag on a pole standing on the ground, `y` up to its top. */
-  private banner(x: number, z: number, material: THREE.Material, height = 7): void {
+  private banner(x: number, z: number, material: THREE.MeshStandardMaterial, height = 7): void {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, height, 6), timber(WOOD_DARK));
     pole.position.set(x, height / 2, z);
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.2).translate(1.7, 0, 0), material);
+    const flag = new THREE.Mesh(flagCloth(3.4, 2.2), streaming(material, 3.4));
     flag.position.set(x + 0.1, height - 1.3, z);
     this.group.add(pole, flag);
   }

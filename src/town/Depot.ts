@@ -3,8 +3,12 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { PartBuilder, sandbagGeometry } from '../utils/modelKit';
 import { plastic } from '../utils/plastic';
 import type { Pt } from './TownData';
-import { frost, groundMaterial } from '../look/ground';
-import { canvasCloth, sacking, timber } from '../look/aged';
+import { frost, wornGround } from '../look/ground';
+import { sacking, timber } from '../look/aged';
+import { flyingFlag } from '../look/flag';
+import { ridgeTent } from '../world/tent';
+import { crate, drum } from '../world/stores';
+import { machineGun } from '../trench/Guns';
 
 /** The upgrades waiting at the supply depot. */
 export type Upgrade = 'rifle' | 'armour' | 'launcher';
@@ -108,27 +112,14 @@ export function buildDepot(parent: THREE.Object3D, world: RAPIER.World, ground: 
   };
 
   // The yard.
-  const dirt = new THREE.Mesh(
-    new THREE.CircleGeometry(11, 28).rotateX(-Math.PI / 2),
-    groundMaterial('grit', { color: 0x7d6a4e, polygonOffset: true, polygonOffsetFactor: -0.3, polygonOffsetUnits: -4 }),
-  );
-  dirt.position.set(at.x, ground(at.x, at.z) + 0.06, at.z);
-  dirt.receiveShadow = true;
+  const dirt = wornGround([{ x: at.x, z: at.z, r: 9.5 }, { x: at.x, z: at.z, r: 1.6, to: P(0, 14) }], ground(at.x, at.z) + 0.05, 0x7d6a4e);
   parent.add(dirt);
 
   // The tent at the back: a canvas ridge tent on poles, built in its own frame (x across, -z toward the road).
-  const canvas = canvasCloth(0x5d6b3e), pole = timber(0x6b4a2e);
-  const canvasDark = new THREE.MeshStandardMaterial({ color: 0x4c5832, roughness: 0.8, side: THREE.DoubleSide });
   const tt = -6.5;
   const tent = new THREE.Group();
   const tp = new PartBuilder();
-  const slope = Math.atan2(1.6, 2.2);
-  for (const side of [-1, 1]) tp.add(new THREE.BoxGeometry(5.4, 0.05, 2.75).rotateX(side * slope), canvas, 0, 1.87, side * 1.1);
-  for (const x of [-2.6, 2.6]) {
-    tp.add(new THREE.CylinderGeometry(0.06, 0.06, 2.7, 6), pole, x, 1.35, 0);
-    for (const z of [-2.2, 2.2]) tp.add(new THREE.CylinderGeometry(0.05, 0.05, 1.2, 6), pole, x, 0.6, z);
-    tp.add(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-2.2, 0), new THREE.Vector2(2.2, 0), new THREE.Vector2(0, 2.65)])).rotateY(Math.PI / 2), canvasDark, x, 0.02, 0);
-  }
+  ridgeTent(tp, new THREE.Vector3(), { long: 5.4, wide: 4.6, ridge: 2.75, eave: 1.2, color: 0x5d6b3e });
   tp.buildInto(tent);
   const tq = P(0, tt);
   tent.position.set(tq.x, G(0, tt), tq.z);
@@ -137,16 +128,17 @@ export function buildDepot(parent: THREE.Object3D, world: RAPIER.World, ground: 
   box(0, tt, 1.2, 2.7, 1.2, 2.3);
 
   // Stacks of ammo crates either side of the tent.
-  const crate = new THREE.BoxGeometry(1.0, 0.55, 0.6);
-  const crateMat = timber(0x5a6b3a), crateDark = timber(0x4a5a30);
   for (const s of [-5.5, 5.5]) {
-    for (let row = 0; row < 3; row++) for (let k = 0; k < 3 - row; k++) put(crate, (row + k) % 2 ? crateDark : crateMat, s + (k - (2 - row) / 2) * 1.05, -4.5, 0.28 + row * 0.56);
+    for (let row = 0; row < 3; row++) for (let k = 0; k < 3 - row; k++) {
+      const at2 = P(s + (k - (2 - row) / 2) * 1.05, -4.5);
+      crate(p, at2.x, G(s, -4.5) + row * 0.57, at2.z, 1.0, 0.53, 0.6, yaw, row + k + (s > 0 ? 1 : 0), (row + k) % 2 ? 0x59653a : 0x66733f);
+    }
     box(s, -4.5, 0.85, 1.6, 0.85, 0.35);
   }
   // Oil drums.
-  const drum = new THREE.CylinderGeometry(0.3, 0.3, 0.9, 12);
   for (const [s, t] of [[-7.2, -1.5], [-7.0, -0.8], [7.3, -1.2]]) {
-    put(drum, plastic(0x3a5a7a), s, t, 0.45);
+    const q = P(s, t);
+    drum(p, q.x, G(s, t), q.z, 0.9, 0x3a5a7a, s * 3);
     box(s, t, 0.45, 0.3, 0.45, 0.3);
   }
 
@@ -163,7 +155,7 @@ export function buildDepot(parent: THREE.Object3D, world: RAPIER.World, ground: 
   // The enemy's flag on a pole.
   put(new THREE.CylinderGeometry(0.06, 0.08, 6, 8), plastic(0xdedede), 4.6, -7.6, 3);
   const flagQ = P(4.6, -7.6);
-  const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1).translate(0.82, 0, 0), new THREE.MeshStandardMaterial({ color: armyColor, side: THREE.DoubleSide }));
+  const flag = flyingFlag(1.6, 1, { color: armyColor });
   flag.position.set(flagQ.x, G(4.6, -7.6) + 5.4, flagQ.z);
   flag.rotation.y = yaw;
   parent.add(flag);
@@ -229,15 +221,9 @@ export function buildNest(parent: THREE.Object3D, world: RAPIER.World, ground: G
   }
   for (const m of p.buildInto(parent)) frost(m);
   const gun = new THREE.Group();
-  const gp = new PartBuilder();
-  const steel = plastic(0x3a3d40);
-  const olive = plastic(0x4f5a32);
-  gp.add(new THREE.BoxGeometry(0.22, 0.24, 0.7), steel, 0, 0.05, 0);
-  gp.add(new THREE.CylinderGeometry(0.05, 0.05, 1.1, 8).rotateX(Math.PI / 2), steel, 0, 0.08, -0.85);
-  gp.add(new THREE.CylinderGeometry(0.08, 0.08, 0.5, 8).rotateX(Math.PI / 2), steel, 0, 0.08, -0.5);
-  gp.add(new THREE.BoxGeometry(0.3, 0.2, 0.25), olive, 0.24, -0.02, 0.05);
-  for (const a of [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3]) gp.add(new THREE.CylinderGeometry(0.025, 0.025, 1.0, 5), steel, Math.sin(a) * 0.3, -0.4, Math.cos(a) * 0.3, Math.cos(a) * 0.35, 0, -Math.sin(a) * 0.35);
-  gp.buildInto(gun);
+  const mount = machineGun(0x4f5a32);
+  mount.position.y = -0.95;
+  gun.add(mount);
   const gq = P(0, 0.6);
   gun.position.set(gq.x, ground(gq.x, gq.z) + 0.95, gq.z);
   gun.rotation.y = yaw;
