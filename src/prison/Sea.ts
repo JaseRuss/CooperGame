@@ -5,7 +5,7 @@ import { mulberry32 } from '../utils/rng';
 
 /** The water's surface (just below the beach). */
 export const SEA_LEVEL = -0.25;
-const SIZE = 1700;
+const SIZE = 3400;
 
 export interface MistBank {
   x: number;

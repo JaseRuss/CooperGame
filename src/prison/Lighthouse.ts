@@ -44,7 +44,7 @@ export class Lighthouse {
     this.group.add(this.lantern);
     world.createCollider(RAPIER.ColliderDesc.cuboid(3, HEIGHT / 2, 3).setTranslation(x, HEIGHT / 2, z), world.createRigidBody(RAPIER.RigidBodyDesc.fixed()));
     // Two long soft beams out from the lantern, opposite each other.
-    const beam = new THREE.CylinderGeometry(0.4, 14, 1, 40, 1, true).translate(0, -0.5, 0).rotateX(-Math.PI / 2).scale(1, 1, 320);
+    const beam = new THREE.CylinderGeometry(0.5, 17, 1, 40, 1, true).translate(0, -0.5, 0).rotateX(-Math.PI / 2).scale(1, 1, 320);
     for (const dir of [0, Math.PI]) {
       const m = beamMaterial(0xfff4d0, 0.05, 0);
       const mesh = new THREE.Mesh(beam, m);
@@ -66,7 +66,7 @@ export class Lighthouse {
   update(dt: number, day: number): void {
     this.beams.rotation.y += dt * 0.35;
     const on = 1 - THREE.MathUtils.smoothstep(day, 0.25, 0.8);
-    for (const m of this.materials) m.opacity = 0.05 * on;
+    for (const m of this.materials) m.opacity = 0.026 * on;
     this.beams.visible = on > 0.01 && !this.lite;
     (this.lantern.material as THREE.MeshBasicMaterial).color.set(on > 0.3 ? 0xfff0b0 : 0xb8b4a0).multiplyScalar(1 + 5 * on);
   }

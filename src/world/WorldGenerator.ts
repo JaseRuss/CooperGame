@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { underfoot } from './footing';
+import { layPavements } from './pavements';
 import { fieldHedges, type HedgeSpot } from './Fields';
 import { HEDGEROW, type Species } from '../look/flora/species';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -115,8 +116,10 @@ export function generateWorld(
   const town = dressTowns(world, scene, hitRegistry, assets);
   const enemyBases = SITES.filter((s) => s.kind === 'enemyBase').map((s) => new EnemyBase(world, scene, hitRegistry, assets, s));
   const fortress = new Fortress(world, scene, hitRegistry, assets, SITES.find((s) => s.kind === 'fortress') as Site);
+  const houses = placeHouses(world, scene, hitRegistry, assets);
+  if (!KNIGHTS && !JUNGLE) layPavements(scene, highways, houses);
   const buildings = [
-    ...placeHouses(world, scene, hitRegistry, assets),
+    ...houses,
     ...town.cars,
     ...landmarks.buildings,
     ...enemyBases.flatMap((b) => b.buildings),
@@ -247,8 +250,10 @@ function planSquads(bunkers: Bunker[], holds: HoldFor): SquadSpawn[] {
 const CROSSING_REACH = ROAD_WIDTH / 2 + 5;
 
 function placeRoads(scene: THREE.Scene, highways: Polyline[]): void {
-  const material = roadSurface(ROAD_WIDTH, 0.1);
-  const crossing = crossingDetail(roadSurface(ROAD_WIDTH, 0.1));
+  // (Where there's a kerb, the tarmac's edge can't crumble.)
+  const edge = KNIGHTS || JUNGLE ? undefined : 0.05;
+  const material = roadSurface(ROAD_WIDTH, 0.1, edge);
+  const crossing = crossingDetail(roadSurface(ROAD_WIDTH, 0.1, edge));
   const crossings: THREE.BufferGeometry[] = [];
 
   for (const town of TOWNS) {
@@ -325,9 +330,10 @@ function placeHouses(world: RAPIER.World, scene: THREE.Scene, hitRegistry: HitRe
         ? assets.random('commercial', rng, (n) => n.startsWith('building-') && (rng() < 0.15 || !n.includes('skyscraper')))
         : assets.random('house', rng);
       const model = assets.clone(shop ? 'commercial' : 'house', name);
-      const scale = fitScale(model, lot.facing, randRange(rng, BUILDING_SCALE_MIN, BUILDING_SCALE_MAX), MAX_HOUSE_WIDTH, MAX_HOUSE_DEPTH);
+      const yaw = lot.facing + Math.PI; // (the kits' front doors are on their -Z side)
+      const scale = fitScale(model, yaw, randRange(rng, BUILDING_SCALE_MIN, BUILDING_SCALE_MAX), MAX_HOUSE_WIDTH, MAX_HOUSE_DEPTH);
       buildings.push(
-        plantBuilding(world, scene, hitRegistry, model, lot.x, lot.z, lot.facing, scale, shop ? 180 : BUILDING_MAX_HEALTH, DEBRIS_COLOR),
+        plantBuilding(world, scene, hitRegistry, model, lot.x, lot.z, yaw, scale, shop ? 180 : BUILDING_MAX_HEALTH, DEBRIS_COLOR),
       );
     }
   }

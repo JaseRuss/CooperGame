@@ -258,7 +258,7 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
   {
     vec3 kit = diffuseColor.rgb;
     float strong = max(kit.r, max(kit.g, kit.b)) - min(kit.r, min(kit.g, kit.b));
-    diffuseColor.rgb = mix(kit, vec3(dot(kit, vec3(0.3, 0.55, 0.15))) * vec3(1.02, 1.0, 0.96), 0.85 * (1.0 - smoothstep(0.16, 0.24, strong)));
+    diffuseColor.rgb = mix(kit, vec3(dot(kit, vec3(0.3, 0.55, 0.15))) * vec3(1.02, 1.0, 0.96), 0.85 * (1.0 - smoothstep(TOY_PLAIN_GREYS, TOY_PLAIN_GREYS * 1.5, strong)));
   }
 #endif
 #ifdef TOY_PAINT
@@ -456,6 +456,14 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
         c *= (0.72 + 0.5 * id * blurred + 0.25 * (1.0 - blurred)) * (1.0 - 0.62 * shade * blurred);
         c = mix(c, vec3(0.13, 0.135, 0.065), smoothstep(0.62, 0.8, toyNoise(on * 3.3 + 31.0).x * 0.62 + cloudy * 0.38) * 0.5);
         tall += (lap * -0.02 + id * 0.006 - shade * 0.006) * blurred;
+      }
+      #endif
+      #ifdef TOY_HOUSE_HOMELY
+      if (kind < 0.5 && vPane.x < 0.5) {
+        // Bands, sills and window surrounds: dressed stone, painted, or left dark.
+        float trim = fract(vHouse * 131.7);
+        vec3 dressed = trim < 0.4 ? vec3(0.46, 0.42, 0.34) : trim < 0.7 ? vec3(0.62, 0.61, 0.57) : vec3(0.0);
+        c = mix(c, dressed * (0.45 + 0.9 * smoothstep(0.0, 0.3, level)), trim < 0.7 ? 0.8 * (1.0 - smoothstep(0.04, 0.1, max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)))) : 0.0); // (not awnings and signs)
       }
       #endif
       if (kind > 2.5) {
@@ -1039,13 +1047,13 @@ install();
  * stood in the rain. A `homely` one also has bricks or render in a colour of its own, and a tiled roof.
  */
 export function builtDetail<T extends THREE.Material>(mat: T, homely: boolean): T {
-  define(mat, { TOY_PLAIN_GREYS: '', TOY_WINDOWS: '', TOY_AGED: '', TOY_HOUSE: '', ...(homely ? { TOY_HOUSE_HOMELY: '' } : {}) });
+  define(mat, { TOY_PLAIN_GREYS: '0.16', TOY_WINDOWS: '', TOY_AGED: '', TOY_HOUSE: '', ...(homely ? { TOY_HOUSE_HOMELY: '' } : {}) });
   return mat;
 }
 
 /** For the rest of the kits' materials: takes the purple out of their greys. */
-export function plainGreys<T extends THREE.Material>(mat: T): T {
-  define(mat, { TOY_PLAIN_GREYS: '' });
+export function plainGreys<T extends THREE.Material>(mat: T, upTo = 0.16): T {
+  define(mat, { TOY_PLAIN_GREYS: upTo.toFixed(3) });
   return mat;
 }
 

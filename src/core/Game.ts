@@ -38,6 +38,7 @@ import { TroopManager } from '../entities/TroopManager';
 import { CHRISTMAS } from './season';
 import { lampGlow, shining } from '../look/lights';
 import { footingAt, layFooting } from '../world/footing';
+import { isPaved } from '../world/pavements';
 import { ZOMBIE_COLOR, type Shot, type ZombieKind } from '../entities/Soldier';
 import { HitRegistry } from '../combat/HitRegistry';
 import { ProjectileManager } from '../combat/ProjectileManager';
@@ -698,7 +699,7 @@ export class Game {
       this.scene,
       (x, z, spot) => {
         layTurf(x, z, spot);
-        if (spot.grow && (isOnRoad(x, z) || isInLandmark(x, z, 2) || distanceToFriendlyBase(x, z) < BASE_RADIUS + 8 || built(x, spot.y, z))) spot.grow = 0;
+        if (spot.grow && (isOnRoad(x, z) || isPaved(x, z) || isInLandmark(x, z, 2) || distanceToFriendlyBase(x, z) < BASE_RADIUS + 8 || built(x, spot.y, z))) spot.grow = 0;
       },
       JUNGLE ? { height: 0.55, near: 14, flowers: 0.2 } : { height: 0.42, near: 14, flowers: ZOMBIES ? 0.15 : 1 },
     );

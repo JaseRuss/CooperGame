@@ -140,7 +140,7 @@ export function starField(count: number, radius: number): THREE.Points<THREE.Buf
           vec4 at = modelMatrix * vec4(position, 1.0);
           vRay = normalize(position);
           float twinkle = 1.0 + 0.35 * sin(now * (2.0 + look.a * 3.0) + position.x * 0.31 + position.z * 0.17) * (1.0 - vRay.y);
-          vLook = vec4(look.rgb, look.a * twinkle * smoothstep(-0.02, 0.16, vRay.y));
+          vLook = vec4(look.rgb, look.a * twinkle * smoothstep(0.004, 0.15, vRay.y));
           gl_Position = projectionMatrix * viewMatrix * at;
           gl_PointSize = (2.0 + 2.6 * look.a) * max(tall / 1080.0, 0.75) + 0.6;
         }`,

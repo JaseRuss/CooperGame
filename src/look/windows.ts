@@ -27,7 +27,7 @@ const SIGN = 0.09;
  */
 export function glaze(root: THREE.Object3D, kit: string): void {
   const glass = GLASS[kit];
-  if (kit === 'prop' || kit === 'car') root.traverse((o) => o instanceof THREE.Mesh && !Array.isArray(o.material) && plainGreys(o.material));
+  if (kit === 'prop' || kit === 'car') root.traverse((o) => o instanceof THREE.Mesh && !Array.isArray(o.material) && plainGreys(o.material, kit === 'prop' ? 0.4 : 0.16));
   if (!glass) return;
   root.traverse((o) => {
     if (!(o instanceof THREE.Mesh) || Array.isArray(o.material)) return;

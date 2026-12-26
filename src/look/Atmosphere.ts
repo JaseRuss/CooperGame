@@ -43,6 +43,8 @@ export interface SkyLook {
    * the fog may hide (it stops there, so that the land goes on fading instead of ending in a wall of mist).
    */
   plain?: { color: number; level?: number; haze: number };
+  /** It's sea out to the horizon, not land. */
+  sea?: boolean;
   /** Whose sky Father Christmas may cross at the moment, at Christmas: nobody's if it's empty, and he never comes if it's left out. */
   santa?: () => THREE.Vector3[];
 }
@@ -144,7 +146,7 @@ export class Atmosphere {
       hills: { value: new THREE.Vector4(look.hills?.tall ?? 0, look.hills?.jagged ?? 1, ...(look.hills?.toward ?? [0, 0])) },
       hillColor: { value: new THREE.Color(look.hills?.color ?? 0x59683f) },
       hillHaze: { value: look.hills?.haze ?? 1 },
-      plain: { value: new THREE.Vector4(0, 0, 0, -1e5) },
+      plain: { value: new THREE.Vector4(0, 0, 0, look.sea ? -2e5 : -1e5) },
       airTo: { value: new THREE.Vector3(1e6, 2e6, 1) },
     };
     if (look.plain) {

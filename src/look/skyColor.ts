@@ -34,7 +34,7 @@ uniform vec4 hills; // how tall they look (as a slope), how jagged, and which wa
 uniform vec3 hillColor;
 uniform float hillHaze; // how much air there is between: 1 where the level's own fog hides everything first
 
-uniform vec4 plain; // the country beyond the edge of the level: its colour, and how high it lies (below -10000: there isn't any)
+uniform vec4 plain; // the country beyond the edge of the level: its colour, and how high it lies (below -10000: there isn't any; below -150000: it's all sea)
 uniform vec3 airTo; // where the haze starts and is thickest, and how much it hides there
 
 float hillHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -53,7 +53,7 @@ vec4 hillsAlong(vec3 ray) {
   vec2 way = ray.xz / max(length(ray.xz), 0.0001);
   float soft = clamp(fwidth(rise), 0.0002, 0.004);
   vec4 seen = vec4(0.0);
-  if (hills.x <= 0.0 || rise > hills.x * 1.5 || (rise < -0.004 && hillHaze > 0.99)) return seen;
+  if (hills.x <= 0.0 || rise > hills.x * 1.5 || (rise < 0.0 && (hillHaze > 0.99 || plain.w < -150000.0))) return seen;
   float higher = max(1.0 + dot(way, hills.zw), 0.15);
   vec2 across = vec2(-way.y, way.x);
   float sunUp = clamp(sunDirection.y * 1.6, 0.0, 1.0);
