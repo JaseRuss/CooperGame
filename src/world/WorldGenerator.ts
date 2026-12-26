@@ -78,7 +78,7 @@ const TREE_SCALE_MIN = 11;
 const TREE_SCALE_MAX = 16;
 
 // Jungle mission. The huts (Quaternius) are ~0.76 units tall, so ~12x makes a 9 m hut next to a
-// 2.3 x 3.8 m tank. Nature Kit trees are ~1.1-1.7 units tall with wide crowns.
+// 2.3 x 3.8 m tank. Trees are about 1.1-1.7 units tall, with wide crowns.
 const HUT_SCALE_MIN = 11;
 const HUT_SCALE_MAX = 13.5;
 const HUT_DEBRIS_COLOR = 0x7a5a3a;

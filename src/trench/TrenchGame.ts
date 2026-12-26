@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
+import { lightColumn } from '../look/lights';
 import { initPhysics, createWorld } from '../physics/PhysicsWorld';
 import { InputManager, type InputState } from '../input/InputManager';
 import { HUD, type HUDState, type PrisonHUD } from '../ui/HUD';
@@ -386,7 +387,7 @@ export class TrenchGame {
     // Where the gun's aimed: a red ring on the ground with a beam standing up out of it.
     const red = new THREE.MeshBasicMaterial({ color: 0xff4a2a, transparent: true, opacity: 0.85, depthTest: false, fog: false });
     this.aimMarker = new THREE.Mesh(new THREE.RingGeometry(SHELL_RADIUS - 0.8, SHELL_RADIUS, 32).rotateX(-Math.PI / 2), red);
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 14, 8).translate(0, 7, 0), new THREE.MeshBasicMaterial({ color: 0xff4a2a, transparent: true, opacity: 0.35, depthWrite: false, fog: false }));
+    const beam = lightColumn(0.5, 14, 0xff4a2a, 0.8);
     this.aimMarker.add(beam);
     this.aimMarker.renderOrder = 10;
     this.aimMarker.visible = false;

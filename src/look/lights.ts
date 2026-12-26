@@ -31,6 +31,24 @@ diffuseColor.a *= smoothstep(0.0, 6.0, length(vBeamView));
   return mat;
 }
 
+/** A bubble of air pushed out by a blast: clear to look through, and bright round its edge, where you see it edge-on. */
+export function blastWave(color: THREE.ColorRepresentation): THREE.MeshBasicMaterial {
+  const mat = new THREE.MeshBasicMaterial({ color, opacity: 0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true, fog: false });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.beamDim = glare;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBeamNormal;\nvarying vec3 vBeamView;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvBeamNormal = normalMatrix * normal;\nvBeamView = mvPosition.xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBeamNormal;\nvarying vec3 vBeamView;\nuniform float beamDim;')
+      .replace('#include <opaque_fragment>', `float edge = 1.0 - abs(dot(normalize(vBeamNormal), normalize(vBeamView)));
+diffuseColor.a *= beamDim * (0.06 + 1.6 * edge * edge * edge * smoothstep(1.0, 0.93, edge));
+#include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey = () => 'blast-wave';
+  return mat;
+}
+
 /** Something that shines, like a bulb: `strength` times as bright as white paper, so that it glows in the picture. */
 export function shining(color: THREE.ColorRepresentation, strength = 3): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(strength) });

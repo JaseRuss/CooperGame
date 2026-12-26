@@ -8,6 +8,7 @@ import { CHRISTMAS } from '../core/season';
 import { christmasTree, festiveMesh, put, snowman } from '../look/festive';
 import { frost } from '../look/ground';
 import { canvasCloth, ironwork, masonry, sacking, thatch, timber } from '../look/aged';
+import { ridgeTent } from '../world/tent';
 import { flame } from '../look/fire';
 import { rockGeometry, stoneMaterial } from '../look/rock';
 
@@ -383,7 +384,6 @@ export function buildCamp(scene: THREE.Scene, solids: Solids, x: number, z: numb
   const at = (lx: number, lz: number) => new THREE.Vector3(x + lx * c + lz * s, 0, z - lx * s + lz * c);
   const bag = sacking(0xb8a574);
   const bagDark = sacking(0x9a8a5c);
-  const canvas = canvasCloth(color);
   const wood = timber(WOOD);
   const iron = ironwork(0x4a4d52);
   const p = new PartBuilder();
@@ -403,8 +403,8 @@ export function buildCamp(scene: THREE.Scene, solids: Solids, x: number, z: numb
   // Two tents.
   for (const [lx, lz, ry] of [[-6.2, 3.8, 0.3], [6.0, 4.6, -0.4]] as [number, number, number][]) {
     const t = at(lx, lz);
-    p.add(new THREE.ConeGeometry(2.3, 2.3, 4).rotateY(Math.PI / 4), canvas, t.x, 1.15, t.z, 0, yaw + ry, 0, 1, 1, 1.35);
-    p.add(new THREE.BoxGeometry(0.1, 2.4, 0.1), wood, t.x, 1.2, t.z);
+    // (Its open end is toward the road, where the guns are.)
+    ridgeTent(p, t, { long: 4.2, wide: 3.1, ridge: 2.15, eave: 0.75, color, turn: yaw + ry + Math.PI / 2 });
     solids.box(t.x, 0.7, t.z, 1.4, 0.7, 1.7, yaw + ry);
   }
 

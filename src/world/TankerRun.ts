@@ -5,6 +5,7 @@ import type { PlayerTank } from '../entities/PlayerTank';
 import type { SoundName } from '../audio/Sound';
 import type { Building } from './Building';
 import type { Fortress } from './Fortress';
+import { blastWave } from '../look/lights';
 import { EnemyJeep } from '../entities/EnemyJeep';
 import { TankerParts } from './TankerParts';
 import { PartCargo } from './PartCargo';
@@ -185,8 +186,8 @@ export class TankerRun {
     this.rig.setInstalled(this.installed);
     host.scene.add(this.rig.root);
     this.shockwave = new THREE.Mesh(
-      new THREE.SphereGeometry(1, 32, 16),
-      new THREE.MeshBasicMaterial({ color: 0xfff0c0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+      new THREE.SphereGeometry(1, 64, 32),
+      blastWave(0xfff0c0),
     );
     this.shockwave.visible = false;
     host.scene.add(this.shockwave);

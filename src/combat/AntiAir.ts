@@ -5,6 +5,7 @@ import type { AAGun } from '../world/AAGun';
 import { heightAt } from '../world/Terrain';
 import { PartBuilder, tubeZ } from '../utils/modelKit';
 import { plastic } from '../utils/plastic';
+import { jet } from '../look/fire';
 import { shining } from '../look/lights';
 
 /** A chopper on your side that the enemy's anti-aircraft shoots at, and how it's moving. */
@@ -63,8 +64,6 @@ interface Rocket {
 
 const SHELL_GEOMETRY = new THREE.SphereGeometry(0.12, 6, 4);
 const SHELL_MATERIAL = shining(0xffb04a, 7);
-const FLAME_GEOMETRY = new THREE.ConeGeometry(0.12, 0.6, 8).rotateX(-Math.PI / 2).translate(0, 0, -0.75);
-const FLAME_MATERIAL = new THREE.MeshBasicMaterial({ color: 0xffa030, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending });
 
 let rocketShapes: Map<THREE.Material, THREE.BufferGeometry> | null = null;
 let arrowShapes: Map<THREE.Material, THREE.BufferGeometry> | null = null;
@@ -97,7 +96,8 @@ function buildRocket(fireArrow: boolean): THREE.Group {
   }
   const g = new THREE.Group();
   for (const [mat, geo] of shapes) g.add(new THREE.Mesh(geo, mat));
-  const flame = new THREE.Mesh(FLAME_GEOMETRY, FLAME_MATERIAL);
+  const flame = jet(0.36, 1.5);
+  flame.position.z = -0.45;
   // A fire arrow burns at the head; a rocket's motor at the back.
   if (fireArrow) flame.position.z = 1.45;
   g.add(flame);

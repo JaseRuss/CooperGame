@@ -3,6 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { plastic, ARMY_GREEN } from '../utils/plastic';
 import { PartBuilder, tubeZ } from '../utils/modelKit';
 import { CHRISTMAS } from '../core/season';
+import { jet } from '../look/fire';
 
 const LAUNCH_SPEED = 22;
 const MAX_SPEED = 95;
@@ -75,16 +76,9 @@ export class HomingRocket {
 
     // Built along +Z (nose forward) because Object3D.lookAt aims +Z.
     this.mesh.add(buildRocketModel());
-    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, z: number) => {
-      const m = new THREE.Mesh(geo, mat);
-      m.position.z = z;
-      this.mesh.add(m);
-      return m;
-    };    this.flame = add(
-      new THREE.ConeGeometry(0.22, 1.1, 10).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0xffb040, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }),
-      -1.5,
-    );
+    this.flame = jet(0.62, 3.2);
+    this.flame.position.z = -1.2;
+    this.mesh.add(this.flame);
 
     this.mesh.position.copy(this.position);
     this.mesh.lookAt(this.position.clone().add(this.velocity));
@@ -128,7 +122,6 @@ export class HomingRocket {
     this.position.add(step);
     this.mesh.position.copy(this.position);
     this.mesh.lookAt(this.position.clone().add(this.velocity));
-    this.flame.scale.set(1, 1, 0.7 + Math.random() * 0.6);
 
     this.trailTimer -= dt;
     while (this.trailTimer <= 0) {

@@ -132,9 +132,10 @@ remembered.
 **Local co-op:** pause, open **Options**, choose a controller for each player, and choose a **Vertical** (side-by-side) or **Horizontal** (top-and-bottom) split. Player 2 is disabled by default. Either player can use keyboard and mouse; when Player 2 uses them, use the arrow keys to move, the mouse to aim, and the number pad for Player 2's controls. Both players have a complete HUD, separate views, health, weapons, vehicle state, and abilities. Co-op is supported throughout the campaign and bonus levels, including the tank missions, Jungle Patrol, the Moon, Prison Escape, Under Siege and Jailbreak. Both players can advance objectives and take part in each level's combat, interactions and completion.
 
 **Slower computers:** pause with **M** / **Start**, open **Options**, and set
-**Graphics** to **Low** for a softer picture without shadows. **Balanced** uses
-normal screen resolution and lighter shadows; **High** is the default, with
-sharper shadows and extra resolution on Retina / high DPI screens. Enable
+**Graphics** to **Low** for a plain, quick picture without shadows, grass or lens effects.
+**Balanced** keeps all of those but does them more cheaply; **High** is the default, with
+sharper shadows, smoother edges and extra resolution on Retina / high DPI screens. On Balanced
+and High the game also lowers the resolution by itself if frames take too long. Enable
 **Show FPS** to display frames per second at the top-right of the minimap (off
 by default). Changes take effect immediately and are remembered between visits.
 
@@ -789,15 +790,15 @@ level select.
 
 ## Credits
 
-The tanks, soldiers, bases, the music and nearly everything else are made in
-code. (The Christmas carols are traditional or long out of copyright, and are played by the game's
+The tanks, soldiers, bases, trees, grass, skies, water, the music and nearly everything else are
+made in code. (The Christmas carols are traditional or long out of copyright, and are played by the game's
 own synthesiser too.) The ready-made pieces are all free to use, and the pause screen lists them
 too:
 
 - **[kenney.nl](https://kenney.nl/)**: City Kit Suburban, City Kit Commercial,
-  City Kit Industrial, City Kit Roads, Car Kit and Nature Kit (the jungle trees
-  and plants); the sound effects from Sci-fi Sounds, Impact Sounds and
-  Interface Sounds. CC0.
+  City Kit Industrial, City Kit Roads and Car Kit; the sound effects from
+  Sci-fi Sounds, Impact Sounds and Interface Sounds. CC0. (Their brick, render,
+  roof tiles, windows and weathering are drawn by the game.)
 - **[poly.pizza](https://poly.pizza/)**: wooden huts and shacks by
   [Quaternius](https://quaternius.com/). CC0. Links to each model are in
   `public/models/huts/LICENSE-quaternius-huts.txt`.

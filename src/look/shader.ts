@@ -921,6 +921,10 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
   // Shared by every material with ground on it. (A plain object: three.js leaves those shared.)
   for (const lit of [THREE.ShaderLib.standard, THREE.ShaderLib.physical]) Object.assign(lit.uniforms, { toySoil: { value: soil }, toyMeadow: { value: meadowShade.value }, toyNight: { value: nightfall } });
   // Snow isn't glossy, whatever it's lying on.
+  // On a sliver of a triangle seen edge-on, what's worked out per corner can be carried on past the
+  // corner's own value and come out below nothing, or huge, which would show up as a bright speck.
+  chunk.opaque_fragment = `outgoingLight = min(max(outgoingLight, vec3(0.0)), vec3(60.0));
+${chunk.opaque_fragment}`;
   chunk.lights_physical_fragment += `
 #ifdef TOY_REGOLITH
   material.specularF90 = 0.0;

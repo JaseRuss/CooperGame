@@ -30,10 +30,10 @@ void main() {
   vec2 way = normalize(toEye.xz + vec2(1e-4, 0.0));
   vec3 at = middle + vec3(way.y, 0.0, -way.x) * position.x * wide + vec3(0.0, position.y * tall, 0.0);
   vAt = uv;
-  vTall = tall * uv2Size();
+  vTall = tall * abs(normal.z);
   vWhich = fract(middle.x * 0.37 + middle.z * 0.71 + middle.y * 0.13) * 17.0;
   gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
-}`.replace('uv2Size()', 'abs(normal.z)'),
+}`,
     fragmentShader: /* glsl */ `
 varying vec2 vAt;
 varying float vWhich;
@@ -83,6 +83,76 @@ export function flame(wide: number, tall: number, middle = false): THREE.Mesh<TH
     cards.set(key, geometry);
   }
   const mesh = new THREE.Mesh(geometry, flameMaterial());
+  mesh.renderOrder = 5;
+  mesh.userData.noSnow = true;
+  return mesh;
+}
+
+let plume: { geometry: THREE.BufferGeometry; material: THREE.ShaderMaterial } | null = null;
+
+/**
+ * What comes out of a rocket: a plume `wide` metres across and `long` metres long, streaming away
+ * along -Z from its mesh's position. White-hot at the nozzle, with bright knots in it, and ragged
+ * and orange toward the end.
+ */
+export function jet(wide: number, long: number): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
+  if (!plume) {
+    // A skin round it, brightest where you're looking through most of the gas.
+    const shape: THREE.Vector2[] = [];
+    for (let i = 0; i <= 14; i++) {
+      const t = i / 14;
+      shape.push(new THREE.Vector2(Math.max(0.001, (0.42 + 1.9 * t) * (1 - t) ** 0.85), t));
+    }
+    plume = {
+      geometry: new THREE.LatheGeometry(shape, 18).rotateX(-Math.PI / 2),
+      material: new THREE.ShaderMaterial({
+        uniforms: { time: lookTime },
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        forceSinglePass: true,
+        blending: THREE.CustomBlending,
+        blendSrc: THREE.OneFactor,
+        blendDst: THREE.OneFactor,
+        vertexShader: /* glsl */ `
+varying vec2 vAt;
+varying vec3 vOut;
+varying vec3 vSeen;
+varying float vWhich;
+void main() {
+  vAt = uv;
+  vWhich = fract(length(modelMatrix[0].xyz) * 7.3) * 9.0;
+  vOut = normalMatrix * normal;
+  vec4 at = modelViewMatrix * vec4(position, 1.0);
+  vSeen = at.xyz;
+  gl_Position = projectionMatrix * at;
+}`,
+        fragmentShader: /* glsl */ `
+varying vec2 vAt;
+varying vec3 vOut;
+varying vec3 vSeen;
+varying float vWhich;
+uniform float time;
+${TOY_NOISE}
+${HEAT_GLSL}
+void main() {
+  float t = vAt.y;
+  float through = abs(dot(normalize(vOut), normalize(vSeen)));
+  float round = vAt.x * 6.0;
+  float torn = toyNoise(vec2(round + vWhich, t * 3.2 - time * 13.0)).x * 0.6 + toyNoise(vec2(round * 2.3, t * 7.5 - time * 21.0) + vWhich).x * 0.4;
+  float knots = 0.5 + 0.5 * cos(t * 34.0 - 0.6);
+  float core = pow(through, 3.0) * exp(-t * 3.6);
+  float body = pow(through, 1.7) * pow(1.0 - t, 1.25) * smoothstep(0.12 + 0.62 * t, 0.62 + 0.3 * t, torn + 0.42 * (1.0 - t));
+  float heat = clamp(0.34 + 0.75 * core + 0.2 * knots * core + 0.18 * (torn - 0.5) - 0.12 * t, 0.0, 0.98);
+  gl_FragColor = vec4(hotColour(heat) * (body * 0.42 + core * (0.6 + 0.5 * knots)), 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`,
+      }),
+    };
+  }
+  const mesh = new THREE.Mesh(plume.geometry, plume.material);
+  mesh.scale.set(wide / 2, wide / 2, long);
   mesh.renderOrder = 5;
   mesh.userData.noSnow = true;
   return mesh;

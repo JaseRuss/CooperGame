@@ -16,28 +16,66 @@ shipped once so it doesn't ship again.
   model file while the loader still requests it leaves the game stuck on "Loading world".
 - Nearly every model in the game is procedural: built from primitives with `PartBuilder`
   (`src/utils/modelKit.ts`), which merges parts into one geometry per material. Prefer that over
-  importing new GLB files. The GLBs in `public/models/` are only for the town scenery, cars and
-  the jungle mission's trees, plants and huts (`src/world/AssetLibrary.ts`). If you add one, also
-  credit it in `CREDITS` in `src/ui/HUD.ts` (shown on the pause screen) and in the README.
+  importing new GLB files. The GLBs in `public/models/` are only the towns' buildings and road
+  furniture, the cars and the jungle's huts (`src/world/AssetLibrary.ts`); trees and plants are
+  grown in code (`src/look/flora/`). If you add one, also credit it in `CREDITS` in
+  `src/ui/HUD.ts` (shown on the pause screen) and in the README.
 - Sound effects are Kenney CC0 samples in `public/sounds/`, played through `src/audio/Sound.ts`
   (credit new ones the same way). The music is synthesised live in `src/audio/Music.ts`; there are
   no music files. Browsers block audio until a click or key press (not a gamepad button), which
   the HUD tells the player.
-- The Nature Kit and Quaternius GLBs leave metalness unset, which glTF treats as fully metallic
+- The Quaternius GLBs (the huts) leave metalness unset, which glTF treats as fully metallic
   and renders nearly black; `AssetLibrary` sets their materials to matte on load.
 - Friendly armies are green (player) and red; enemies are tan and blue.
 
 ## The look of things: `src/look/`
 
-- `Atmosphere.ts` gives each level its sky, clouds, reflections and tone mapping (one per game, in
-  its constructor). A level that sets `scene.background` or the fog keeps doing so: the sky follows them.
-- `shader.ts` adds optional looks to three's own shader chunks, switched on per material by a
-  define: `paint` (parts of one mesh in their own colours, still one draw call), `snowy` and
-  `groundDetail`. They work alongside a material's own `onBeforeCompile`, and
-  cloning a material keeps them.
-- Big areas of ground should use `groundMaterial('grass' | 'mud', ...)` from `ground.ts`, not a flat colour.
+The aim: glossy moulded-plastic toys in a world that could be a photograph. Before changing how
+something looks, find a photo of the real thing; afterwards look at the game, close up and from
+where the player is, by day and by night, and with and without Christmas.
+
+**The picture**
+
+- `Atmosphere.ts` gives each level its sky, clouds, sun, reflections and film (one per game, in its
+  constructor). A level that sets `scene.background` or the fog keeps doing so: the sky follows them.
+- `Lens.ts` draws the frame: in HDR, then soft shading in corners, bloom, and the film (`film.ts`)
+  that turns light into colours. So colours can be brighter than 1, and should be for things that
+  shine (`shining`, `lampGlow`, `jet`, `flame`). Low quality skips the lens: check that too.
+- `glare` in `film.ts` is how bright a thing that isn't really a light should be (markers, beads);
+  `nightfall.dark` goes from 0 by day to 1 at night, and lamps and windows come on by it.
+- `Sunlight.ts` has one sun with a sharp shadow map near the camera and a broad one beyond.
+- Never write light that can go below zero or to infinity: one such pixel blooms into a flash.
+  `shader.ts` clamps the standard materials; a `ShaderMaterial` has to look after itself.
+
+**Surfaces**
+
+- `shader.ts` adds looks to three's own shader chunks, switched on per material by a define. They
+  work alongside a material's own `onBeforeCompile`, and cloning a material keeps them. All those
+  chunks share one scope, so a new variable's name mustn't already be taken: errors only show up in
+  the browser's console.
+- Use `aged.ts` for made things (`timber`, `masonry`, `thatch`, `tiles`, `ironwork`, `canvasCloth`,
+  `sacking`...), `rock.ts` for stone, `ground.ts` for ground, `water.ts` for water. They're drawn
+  by where they are in the world, so they'd swim on something that moves: give that `plastic`.
+  `masonry` draws its own joints; don't model any.
+- Lay things on the ground with a small `polygonOffset` (a big one spoils the corner shading),
+  mark roads, yards and pads `underfoot`, and stand things on `footingAt(x, z)`, never `heightAt`:
+  the drawn surface can be half a metre above it (`src/world/footing.ts`).
+- `windows.ts` finds the glass and the walls in the towns' models, for rooms behind the one and
+  brick, render or tiles on the other.
 - Don't lay the edge of a large ground plane exactly in a camera's plane: the dungeon's ground did,
   and was drawn over the soldiers up to the chest.
+
+**Growing things and the rest**
+
+- `flora/` grows the trees and plants (`species.ts`). Plant them with a `Grove`, which draws them
+  near, further off, and as pictures of themselves in the distance. `Meadow.ts` is the grass
+  round the camera.
+- Smoke, dust, sparks, spray and earth are `Specks` (`smoke.ts`), through `ImpactEffects`. Tell it
+  how high the ground is and what colour its earth is. Fire that stays put is `flame`.
+- Two players have two cameras: anything that turns to face the camera, or depends on how far off
+  it is, has to do it per camera (`viewers.ts`, `onBeforeRender` or in the shader).
+- `src/world/yard.ts`, `tent.ts` and `rubble.ts` have containers, fences, tanks, tents and wreckage
+  to use again.
 
 ## The soldiers: `src/entities/armyMen.ts`
 

@@ -888,6 +888,8 @@ export class HomeBase {
       w.add(new THREE.BoxGeometry(0.4, 0.6, len + 0.4), kerb, x, 0.3, 0);
       w.add(new THREE.BoxGeometry(0.12, 3.2, len), sheet, x, 2.2, 0); // sheet below the windows
       w.add(new THREE.BoxGeometry(0.12, 0.5, len), sheet, x, EAVE - 0.25, 0); // strip above them
+      w.add(new THREE.BoxGeometry(0.5, 0.12, len + 0.4), sheet, x - s * 0.12, EAVE + 0.02, 0); // the plate the roof sits on
+      for (let i = 0; i <= 4; i++) w.add(new THREE.BoxGeometry(0.12, 1.2, i % 4 ? 0.94 : 0.5), sheet, x, 4.35, (-HALF_L + i * 4) * (i % 4 ? 1 : 0.98)); // behind the posts
       // Window band: panes between mullions, set into each bay between frames.
       for (let i = 0; i < 4; i++) {
         const z = -HALF_L + 2 + i * 4;

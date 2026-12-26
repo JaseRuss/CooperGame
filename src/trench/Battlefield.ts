@@ -16,6 +16,7 @@ import { addShelter } from '../look/Snowfall';
 import { waterMaterial, waterMesh } from '../look/water';
 import { fieldGun, gunPit, machineGun } from './Guns';
 import { ironwork, timber } from '../look/aged';
+import { ridgeTent, stretcher } from '../world/tent';
 import {
   AID_POST, AMMO_DUMP, BANK, CELL, DEPTH, DUGOUTS, ENEMY_GUN, ENTRANCES, FRONT, GUN, HOLES, MG_STEP, NESTS, NX, NZ, RACK_STEP, SCENERY_HALF, SIDE_WALL, STEP_H, STEP_HALF,
   STUMPS, WRECK, Z0, Z_HALF, breaches, grounded, heightAt, heights, ladders, levelAt, onto, outline, rooms, runs, stepTop, steps, wallAt, wallGone, wires, zoneOf, type Spot, type Step,
@@ -960,17 +961,9 @@ export function buildBattlefield(scene: THREE.Scene, world: RAPIER.World, solids
   // The aid post: a white tent with a red cross, and stretchers.
   const p = new PartBuilder();
   const box = (w: number, h: number, l: number) => new THREE.BoxGeometry(w, h, l);
-  const white = plastic(0xe8e4dc);
-  const red = plastic(0xc8302a);
   const tent = AID_POST;
-  for (const side of [-1, 1]) p.add(box(5, 0.08, 3.2), white, tent.x, tent.y + 1.25, tent.z + side * 1.1, side * 0.75, 0, 0);
-  p.add(box(1.2, 0.3, 0.02), red, tent.x, tent.y + 1.28, tent.z - 1.15, -0.75, 0, 0);
-  p.add(box(0.3, 1.2, 0.02), red, tent.x, tent.y + 1.28, tent.z - 1.15, -0.75, 0, 0);
-  for (let i = 0; i < 3; i++) {
-    const x = tent.x - 5 + i * 1.3;
-    p.add(box(0.7, 0.06, 2), plastic(0x9a8f6a), x, tent.y + 0.3, tent.z + 3.4);
-    for (const dz of [-0.9, 0.9]) p.add(box(0.06, 0.3, 0.06), timber(WOOD_DARK), x, tent.y + 0.15, tent.z + 3.4 + dz);
-  }
+  ridgeTent(p, tent, { long: 5, wide: 4.4, ridge: 2.45, eave: 1.1, color: 0xd9d3c2, cross: 1.25 });
+  for (let i = 0; i < 3; i++) stretcher(p, tent.x - 5 + i * 1.3, tent.y, tent.z + 3.7);
   solids.box(tent.x, tent.y + 1, tent.z, 2.4, 1, 1.6);
   // The sniper's rack, on the step.
   const rack = onto(RACK_STEP.step, RACK_STEP.t, -0.3);

@@ -3,6 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { plastic } from '../utils/plastic';
 import { PartBuilder, tubeZ } from '../utils/modelKit';
 import { CHRISTMAS } from '../core/season';
+import { jet } from '../look/fire';
 
 /** Darts per salvo; the pod carries two salvos and rearms at a home base. */
 export const AA_SALVO = 6;
@@ -61,8 +62,6 @@ interface Missile {
 
 /** Where the next missile of a salvo leaves from and which way it's pointing. */
 export type Launcher = () => { origin: THREE.Vector3; direction: THREE.Vector3 };
-
-let flame: { geometry: THREE.BufferGeometry; material: THREE.Material } | null = null;
 
 /**
  * The player's "drunken" anti-aircraft missiles: a ripple-fired salvo of small darts that stagger
@@ -138,12 +137,8 @@ export class AAMissiles {
     // Each dart leaves the pod a little askew.
     const dir = direction.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.5, Math.random() * 0.2, (Math.random() - 0.5) * 0.5)).normalize();
     const mesh = buildDartModel();
-    flame ??= {
-      geometry: new THREE.ConeGeometry(0.08, 0.5, 8).rotateX(-Math.PI / 2),
-      material: new THREE.MeshBasicMaterial({ color: 0xffc050, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }),
-    };
-    const exhaust = new THREE.Mesh(flame.geometry, flame.material);
-    exhaust.position.z = -0.7;
+    const exhaust = jet(0.26, 1.5);
+    exhaust.position.z = -0.45;
     mesh.add(exhaust);
     mesh.position.copy(origin);
     mesh.lookAt(origin.clone().add(dir));
