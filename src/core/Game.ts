@@ -221,7 +221,7 @@ const DUSK = 0.3;
 const DAY_SKY = new THREE.Color(0x9fd3f0);
 const DUSK_SKY = new THREE.Color(0xe0946a);
 const NIGHT_SKY = new THREE.Color(0x0d1733);
-const DAY_SUN = new THREE.Vector3(120, 220, 90);
+const DAY_SUN = new THREE.Vector3(150, 160, 105);
 const DUSK_SUN = new THREE.Vector3(240, 70, 120);
 /** Interpolates a value through day, dusk and night keys as the darkness goes from 0 to 1. */
 const ramp = (day: number, dusk: number, night: number, d: number) => (d < 0.5 ? day + (dusk - day) * d * 2 : dusk + (night - dusk) * (d - 0.5) * 2);
@@ -545,7 +545,7 @@ export class Game {
   private tanker: TankerRun | null = null;
 
   constructor(container: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer = new THREE.WebGLRenderer({ antialias: this.settings.graphicsQuality === 'low', powerPreference: 'high-performance' });
     const graphics = GRAPHICS_QUALITY[this.settings.graphicsQuality];
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, graphics.pixelRatio));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -598,14 +598,14 @@ export class Game {
     this.hemi = DARK
       ? new THREE.HemisphereLight(0x7898c0, 0x1d1b26, 0.5)
       : JUNGLE
-        ? new THREE.HemisphereLight(0xd8ecc8, 0x2e3a1c, 0.95)
-        : new THREE.HemisphereLight(0xbfd9ff, 0x3a3226, 0.9);
+        ? new THREE.HemisphereLight(0xd8ecc8, 0x2e3a1c, 0.4)
+        : new THREE.HemisphereLight(0xbfd9ff, 0x3a3226, 0.35);
     this.scene.add(this.hemi);
     this.sun = DARK
-      ? new THREE.DirectionalLight(0xaec4ff, 0.55)
+      ? new THREE.DirectionalLight(0xaec4ff, 1.2)
       : JUNGLE
-        ? new THREE.DirectionalLight(0xffe7b8, 1.5)
-        : new THREE.DirectionalLight(0xfff2d9, 1.7);
+        ? new THREE.DirectionalLight(0xffe7b8, 4)
+        : new THREE.DirectionalLight(0xfff2d9, 4.6);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(graphics.shadowSize || 1024, graphics.shadowSize || 1024);
     this.sun.shadow.camera.left = -180;
@@ -616,7 +616,12 @@ export class Game {
     this.sun.shadow.bias = -0.0015;
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
-    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, JUNGLE ? { zenith: 0x7fa8a8, clouds: 0.7 } : { clouds: 0.5, santa: HAS_NIGHT_SKY ? () => this.darkSkies() : undefined });
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, {
+      ...(JUNGLE ? { zenith: 0x7fa8a8, clouds: 0.7 } : { zenith: 0x2f6fc4, clouds: 0.42 }),
+      shadows: { near: 55, far: 420 },
+      reflections: 1,
+      santa: HAS_NIGHT_SKY ? () => this.darkSkies() : undefined,
+    });
 
     window.addEventListener('resize', () => this.onResize());
 
@@ -824,9 +829,9 @@ export class Game {
     this.fog.far = ramp(1700, 1500, 1250, d);
     rampColor(this.hemi.color, HEMI_SKY, d);
     rampColor(this.hemi.groundColor, HEMI_GROUND, d);
-    this.hemi.intensity = ramp(0.9, 0.8, 0.5, d);
+    this.hemi.intensity = ramp(0.35, 0.4, 0.5, d);
     rampColor(this.sun.color, SUN_COLOR, d);
-    this.sun.intensity = ramp(1.7, 1.3, 0.55, d);
+    this.sun.intensity = ramp(4.6, 3.4, 1.2, d);
     // The sun sinks to the horizon, then the moon takes over its job.
     const day = DAY_SUN.clone().normalize();
     const dusk = DUSK_SUN.clone().normalize();
@@ -3689,7 +3694,7 @@ export class Game {
     this.sun.target.position.copy(tank.position);
     this.sun.target.updateMatrixWorld();
     this.renderer.shadowMap.needsUpdate = true;
-    this.renderer.render(scene, camera);
+    this.atmosphere.render(scene, camera);
   }
 
   private renderViews(scene: THREE.Scene): void {

@@ -238,7 +238,7 @@ export class JungleGame {
   debugCam: { pos: [number, number, number]; look: [number, number, number] } | null = null;
 
   constructor(container: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: this.settings.graphicsQuality !== 'low' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     const graphics = GRAPHICS_QUALITY[this.settings.graphicsQuality];
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, graphics.pixelRatio));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -1283,7 +1283,7 @@ export class JungleGame {
     if (!this.player2) {
       this.hud.setViewport({ left: 0, top: 0, width: w, height: h });
       this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
-      this.renderer.setViewport(0, 0, w, h); this.renderer.render(this.scene, this.camera);
+      this.renderer.setViewport(0, 0, w, h); this.atmosphere.render(this.scene, this.camera);
       return;
     }
     const half = Math.floor((this.settings.splitOrientation === 'vertical' ? w : h) / 2);
@@ -1294,7 +1294,7 @@ export class JungleGame {
       camera.aspect = v.width / v.height; camera.updateProjectionMatrix();
       const bottom = h - v.top - v.height;
       this.renderer.setViewport(v.left, bottom, v.width, v.height); this.renderer.setScissor(v.left, bottom, v.width, v.height);
-      this.renderer.render(this.scene, camera);
+      this.atmosphere.render(this.scene, camera);
     }
     this.renderer.setScissorTest(false);
   }

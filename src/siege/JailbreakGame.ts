@@ -160,7 +160,7 @@ export class JailbreakGame {
 
   constructor(container: HTMLElement) {
     this.request = loadRequest() ?? { prison: 0, held: 8 };
-    this.renderer = new THREE.WebGLRenderer({ antialias: this.settings.graphicsQuality !== 'low' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     const graphics = GRAPHICS_QUALITY[this.settings.graphicsQuality];
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, graphics.pixelRatio));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -373,23 +373,23 @@ export class JailbreakGame {
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
       this.renderer.setViewport(0, 0, w, h);
-      this.renderer.render(this.scene, this.camera);
+      this.atmosphere.render(this.scene, this.camera);
     } else if (this.settings.splitOrientation === 'vertical') {
       const half = Math.floor(w / 2);
       this.camera.aspect = half / h;
       this.camera2.aspect = (w - half) / h;
       this.camera.updateProjectionMatrix();
       this.camera2.updateProjectionMatrix();
-      this.renderer.setViewport(0, 0, half, h); this.renderer.setScissor(0, 0, half, h); this.renderer.render(this.scene, this.camera);
-      this.renderer.setViewport(half, 0, w - half, h); this.renderer.setScissor(half, 0, w - half, h); this.renderer.render(this.scene, this.camera2);
+      this.renderer.setViewport(0, 0, half, h); this.renderer.setScissor(0, 0, half, h); this.atmosphere.render(this.scene, this.camera);
+      this.renderer.setViewport(half, 0, w - half, h); this.renderer.setScissor(half, 0, w - half, h); this.atmosphere.render(this.scene, this.camera2);
     } else {
       const half = Math.floor(h / 2);
       this.camera.aspect = w / (h - half);
       this.camera2.aspect = w / half;
       this.camera.updateProjectionMatrix();
       this.camera2.updateProjectionMatrix();
-      this.renderer.setViewport(0, half, w, h - half); this.renderer.setScissor(0, half, w, h - half); this.renderer.render(this.scene, this.camera);
-      this.renderer.setViewport(0, 0, w, half); this.renderer.setScissor(0, 0, w, half); this.renderer.render(this.scene, this.camera2);
+      this.renderer.setViewport(0, half, w, h - half); this.renderer.setScissor(0, half, w, h - half); this.atmosphere.render(this.scene, this.camera);
+      this.renderer.setViewport(0, 0, w, half); this.renderer.setScissor(0, 0, w, half); this.atmosphere.render(this.scene, this.camera2);
     }
   }
 

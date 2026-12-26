@@ -157,7 +157,7 @@ export class MoonGame {
   debugCam: { pos: [number, number, number]; look: [number, number, number] } | null = null;
 
   constructor(container: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: this.settings.graphicsQuality !== 'low' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     const graphics = GRAPHICS_QUALITY[this.settings.graphicsQuality];
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, graphics.pixelRatio));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -1072,12 +1072,12 @@ export class MoonGame {
       const bottom = h - v1.top - v1.height;
       this.renderer.setViewport(v1.left, bottom, v1.width, v1.height); this.renderer.setScissor(v1.left, bottom, v1.width, v1.height);
     }
-    this.renderer.render(this.scene, this.camera);
+    this.atmosphere.render(this.scene, this.camera);
     if (split) {
       const bottom = h - v2.top - v2.height;
       this.sky.position.copy(this.camera2.position);
       this.renderer.setViewport(v2.left, bottom, v2.width, v2.height); this.renderer.setScissor(v2.left, bottom, v2.width, v2.height);
-      this.renderer.render(this.scene, this.camera2);
+      this.atmosphere.render(this.scene, this.camera2);
       this.renderer.setScissorTest(false);
     }
   }

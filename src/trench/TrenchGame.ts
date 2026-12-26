@@ -288,7 +288,7 @@ export class TrenchGame {
   debugCam: { pos: [number, number, number]; look: [number, number, number] } | null = null;
 
   constructor(container: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: this.settings.graphicsQuality !== 'low' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     const graphics = GRAPHICS_QUALITY[this.settings.graphicsQuality];
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, graphics.pixelRatio));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -1797,7 +1797,7 @@ export class TrenchGame {
       this.camera.fov = this.scoped ? SCOPE_FOV : FOV;
       this.camera.updateProjectionMatrix();
       this.renderer.setViewport(0, 0, w, h);
-      this.renderer.render(this.scene, this.camera);
+      this.atmosphere.render(this.scene, this.camera);
       return;
     }
     const vertical = this.settings.splitOrientation === 'vertical';
@@ -1813,7 +1813,7 @@ export class TrenchGame {
       const bottom = h - v.top - v.height;
       this.renderer.setViewport(v.left, bottom, v.width, v.height);
       this.renderer.setScissor(v.left, bottom, v.width, v.height);
-      this.renderer.render(this.scene, camera);
+      this.atmosphere.render(this.scene, camera);
     }
     this.renderer.setScissorTest(false);
   }
