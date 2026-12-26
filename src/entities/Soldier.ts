@@ -10,6 +10,7 @@ import { createJammedTag, createMuzzleGlob } from '../combat/JamCannon';
 import { KNIGHTS, SIEGE } from '../core/config';
 import { AA_ROCKET_SPEED, AA_TROOPER_RANGE, leadPoint } from '../combat/AntiAir';
 import { costume, type Head } from '../look/costumes';
+import { luminous, paintable } from '../look/shader';
 import { viewDistance } from '../look/viewers';
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -48,8 +49,9 @@ const zombieMaterials = new Map<number, THREE.MeshPhysicalMaterial>();
 function zombiePlastic(color: number): THREE.MeshPhysicalMaterial {
   let m = zombieMaterials.get(color);
   if (!m) {
-    m = plastic(color).clone();
-    m.emissive = new THREE.Color(color).multiplyScalar(0.7);
+    m = paintable(luminous(plastic(color).clone())); // (their eyes are painted)
+    const glow = new THREE.Color(color);
+    m.emissive = glow.clone().multiply(glow).multiplyScalar(0.3);
     zombieMaterials.set(color, m);
   }
   return m;
@@ -65,21 +67,20 @@ function zombieHalo(color: number): THREE.Sprite {
     c.width = c.height = 64;
     const ctx = c.getContext('2d') as CanvasRenderingContext2D;
     const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-    g.addColorStop(0, 'rgba(255,255,255,0.55)');
-    g.addColorStop(0.4, 'rgba(255,255,255,0.22)');
-    g.addColorStop(1, 'rgba(255,255,255,0)');
+    // (Falls away like real light in damp air, with no edge to it.)
+    for (let i = 0; i <= 10; i++) g.addColorStop(i / 10, `rgba(255,255,255,${(0.24 * (1 - i / 10) ** 2.6).toFixed(4)})`);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 64, 64);
     haloTexture = new THREE.CanvasTexture(c);
   }
   let mat = haloMaterials.get(color);
   if (!mat) {
-    mat = new THREE.SpriteMaterial({ map: haloTexture, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    mat = new THREE.SpriteMaterial({ map: haloTexture, color, transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending });
     haloMaterials.set(color, mat);
   }
   const halo = new THREE.Sprite(mat);
-  halo.scale.set(2.6, 3, 1);
-  halo.position.y = 0.95;
+  halo.scale.set(3.4, 3.4, 1);
+  halo.position.y = 1.15;
   return halo;
 }
 const ZOMBIE_STATS: Record<ZombieKind, { speed: number; hp: number; bite: number; scale: number }> = {

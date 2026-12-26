@@ -199,8 +199,8 @@ if (vKind > 1.5) {
   vec3 d = toyNoise(mat2(0.6, 0.8, -0.8, 0.6) * roll * 5.4 + b.yz * 0.2 + 5.0);
   float lumps = a.x * 0.5 + b.x * 0.32 + d.x * 0.18;
   // Its edge is where the billows run out, and as it's torn that comes further in.
-  float full = 1.0 - r - vLook.y * 0.45 + (lumps - 0.5) * (1.05 + vLook.y * 0.9);
-  cover = smoothstep(0.0, 0.34 + 0.3 * vLook.y, full) * smoothstep(1.24, 0.95, r) * vTint.a;
+  float full = 1.0 - r - vLook.y * 0.3 + (lumps - 0.5) * (1.05 + vLook.y * 0.35);
+  cover = smoothstep(0.0, 0.34 + 0.7 * vLook.y, full) * smoothstep(1.24, 0.95, r) * vTint.a;
   vec2 slope = on * 0.85 + (a.yz * 0.85 + b.yz * 0.75 + d.yz * 0.5) * -0.42;
   float c = cos(vLook.w);
   float s = sin(vLook.w);

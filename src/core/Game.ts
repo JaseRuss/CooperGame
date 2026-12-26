@@ -35,6 +35,8 @@ import { EnemyTank } from '../entities/EnemyTank';
 import { HelicopterEnemy } from '../entities/HelicopterEnemy';
 import { BuddyTank, RedTank, type AllyTarget, type BuddyVehicle } from '../entities/AllyTank';
 import { TroopManager } from '../entities/TroopManager';
+import { CHRISTMAS } from './season';
+import { lampGlow, shining } from '../look/lights';
 import { ZOMBIE_COLOR, type Shot, type ZombieKind } from '../entities/Soldier';
 import { HitRegistry } from '../combat/HitRegistry';
 import { ProjectileManager } from '../combat/ProjectileManager';
@@ -856,6 +858,16 @@ export class Game {
 
   private createHeadlight(player: PlayerTank): THREE.SpotLight {
     const lamp = new THREE.SpotLight(0xfff0c8, 45, 120, 0.6, 0.7, 1);
+    // The lamps themselves, lit up, on the front of the tank.
+    const lit = new THREE.Group();
+    for (const s of [-1, 1]) {
+      const lens = new THREE.Mesh(new THREE.SphereGeometry(0.088, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(-Math.PI / 2), shining(0xfff0c8, 5));
+      const glow = lampGlow(1.5, 0xffe6b0, 1.6);
+      lens.position.set(s * 0.82, -0.36, 0.585);
+      glow.position.set(s * 0.82, -0.36, 0.45);
+      lit.add(lens, glow);
+    }
+    lamp.add(lit);
     player.root.add(lamp, lamp.target);
     return lamp;
   }
@@ -868,8 +880,10 @@ export class Game {
     lamp.position.set(0, chopper ? 0.3 : 0.8, chopper ? -2.8 : -2.1);
     lamp.target.position.set(0, chopper ? -60 : -3, chopper ? -45 : -30);
     lamp.distance = chopper ? 170 : 120;
+    lamp.children[0].visible = this.player.vehicle === 'tank' && this.darkness > 0.4;
     // The headlight only comes on as it gets dark.
-    lamp.intensity = (chopper ? 120 : 45) * THREE.MathUtils.smoothstep(this.darkness, 0.35, 0.75);
+    // (Snow throws back so much of it that half's plenty.)
+    lamp.intensity = (chopper ? 120 : 45) * (CHRISTMAS ? 0.5 : 1) * THREE.MathUtils.smoothstep(this.darkness, 0.35, 0.75);
   }
 
   // ---------- the bomb tanker ----------

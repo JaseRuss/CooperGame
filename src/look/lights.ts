@@ -36,6 +36,28 @@ export function shining(color: THREE.ColorRepresentation, strength = 3): THREE.M
   return new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(strength) });
 }
 
+let halo: THREE.CanvasTexture | undefined;
+
+/** The glow round a small bright lamp, `size` metres across: a hot middle that falls away like real glare, with no edge to it. */
+export function lampGlow(size: number, color: THREE.ColorRepresentation, strength = 1): THREE.Sprite {
+  if (!halo) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const ctx = c.getContext('2d') as CanvasRenderingContext2D;
+    const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    for (let i = 0; i <= 16; i++) {
+      const r = i / 16;
+      g.addColorStop(r, `rgba(255,255,255,${((1 - r) ** 2 * (0.06 + 0.94 / (1 + 90 * r * r))).toFixed(4)})`);
+    }
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+    halo = new THREE.CanvasTexture(c);
+  }
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, color: new THREE.Color(color).multiplyScalar(strength), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  sprite.scale.setScalar(size);
+  return sprite;
+}
+
 /** A column of light standing on the ground to mark something, brightest at the foot. Its foot is at y 0. */
 export function lightColumn(radius: number, height: number, color: THREE.ColorRepresentation, opacity: number): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
   const geometry = new THREE.CylinderGeometry(radius, radius, height, 20, 1, true).translate(0, height / 2, 0);

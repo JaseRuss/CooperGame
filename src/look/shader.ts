@@ -212,6 +212,13 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
 `;
   // `normal` is the finished view-space normal by here, and the lighting hasn't been set up yet.
   chunk.emissivemap_fragment += `
+#ifdef TOY_LUMINOUS
+  // Glow-in-the-dark plastic lights up all through, so it's brightest where you look into the thick of it, and dim at its edges.
+  {
+    float into = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+    totalEmissiveRadiance *= 0.16 + 0.95 * into * into;
+  }
+#endif
 #ifdef TOY_PAINT
   if (vPaint.a > -0.5) totalEmissiveRadiance = vPaint.rgb * vPaint.a;
 #endif
@@ -275,7 +282,7 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
         tall += smoothstep(0.0, 0.05, rim) * 0.016 + (id - 0.5) * 0.004;
       } else {
         // Concrete or render: little holes, and a hairline crack here and there.
-        float hole = smoothstep(0.8, 0.86, toyNoise(on * 8.0 + 50.0).x) * close;
+        float hole = smoothstep(0.83, 0.9, toyNoise(on * 24.0 + 50.0).x) * smoothstep(9.0, 3.0, toyFar);
         vec2 patch3 = floor(on / 3.1);
         float lean = (toyHash(patch3 + 21.0) - 0.5) * 2.4;
         vec2 inPatch = on - (patch3 + 0.5) * 3.1;
@@ -284,7 +291,7 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
         float reach = smoothstep(0.5, 0.0, inPatch.y * cos(lean) - inPatch.x * sin(lean) + (toyHash(patch3 + 71.0) - 0.7) * 2.0) * smoothstep(1.55, 1.3, max(abs(inPatch.x), abs(inPatch.y)));
         float crack = (1.0 - smoothstep(0.002, 0.007 + 0.0011 * toyFar, abs(line))) * step(0.66, toyHash(patch3 + 57.0)) * reach;
         c *= (1.0 - hole * 0.35) * (1.0 - crack * 0.45);
-        tall -= hole * 0.004 + crack * 0.004;
+        tall -= hole * 0.0018 + crack * 0.004;
       }
       c *= mix(1.0, 0.8 + speck * 0.4, close) * (0.74 + 0.5 * cloudy);
       // Rain has run down it, and carried the dirt with it.
@@ -525,7 +532,13 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
     float midFade = 1.0 - smoothstep(120.0, 420.0, toyFar);
     #ifdef TOY_GROUND_SNOW
       // Wind-blown drifts, a crust of fine grain, blue in the hollows, and glints that come and go as you move.
-      vec3 grain = toyNoise(toyAt.xz * vec2(5.2, 3.4));
+      // (Bent, and laid across itself at two angles: under a headlight you'd see the noise's own grid otherwise.)
+      vec2 blown = toyAt.xz + (vec2(toyNoise(toyAt.xz * 1.3).x, toyNoise(toyAt.xz * 1.1 + 40.0).x) - 0.5) * 0.9;
+      const mat2 askew = mat2(0.86, 0.51, -0.51, 0.86);
+      const mat2 across = mat2(0.42, 0.91, -0.91, 0.42);
+      vec3 one = toyNoise(askew * blown * vec2(4.6, 3.1));
+      vec3 two = toyNoise(across * blown * vec2(8.3, 7.1) + 5.0);
+      vec3 grain = vec3(one.x * 0.6 + two.x * 0.4, (one.yz * askew) * 0.6 + (two.yz * across) * 0.4);
       float h = 0.5 * wide.x + 0.35 * mid.x * midFade + 0.15 * grain.x * toyNear;
       diffuseColor.rgb *= mix(vec3(0.87, 0.93, 1.03), vec3(1.05, 1.035, 1.0), smoothstep(0.22, 0.68, h));
       toySlope = wide.yz * 0.05 + mid.yz * 0.13 * midFade + grain.yz * 0.1 * toyNear;
@@ -772,6 +785,12 @@ function shareTime(shader: { uniforms: Record<string, THREE.IUniform> }): void {
 export function paintable<T extends THREE.Material>(mat: T): T {
   define(mat, { TOY_PAINT: '' });
   mat.onBeforeCompile = shareTime;
+  return mat;
+}
+
+/** Glow-in-the-dark plastic: how brightly is up to its `emissive`. */
+export function luminous<T extends THREE.Material>(mat: T): T {
+  define(mat, { TOY_LUMINOUS: '' });
   return mat;
 }
 
