@@ -374,7 +374,7 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
         tall += smoothstep(0.0, 0.05, rim) * 0.016 + (id - 0.5) * 0.004;
       } else {
         // Concrete or render: little holes, and a hairline crack here and there.
-        float hole = smoothstep(0.83, 0.9, toyNoise(on * 24.0 + 50.0).x) * smoothstep(9.0, 3.0, toyFar);
+        float hole = smoothstep(0.8, 0.9, toyNoise(on * 62.0 + 50.0).x) * smoothstep(5.0, 2.0, toyFar);
         vec2 patch3 = floor(on / 3.1);
         float lean = (toyHash(patch3 + 21.0) - 0.5) * 2.4;
         vec2 inPatch = on - (patch3 + 0.5) * 3.1;

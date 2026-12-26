@@ -493,7 +493,8 @@ export class Buildings {
     }
     // A chimney on many of them.
     if (!garage && rng() < 0.45) {
-      const cs = (rng() < 0.5 ? -1 : 1) * (L - 0.9);
+      // (On a hipped roof it's at the end of the ridge, or it'd stand up like a factory's.)
+      const cs = (rng() < 0.5 ? -1 : 1) * (hip ? Math.max(0, L - W) * 0.95 : L - 0.9);
       const cy = ridge + 0.9;
       const ch = [[-0.4, -0.35], [-0.4, 0.35], [0.4, 0.35], [0.4, -0.35]] as const;
       for (let i = 0; i < 4; i++) {
@@ -1240,15 +1241,38 @@ export class Buildings {
         }
       });
     }
-    // Reeds round the pond, and in the damp bottoms.
+    // Reeds round the pond, thick in some places and none in others, and in the damp bottoms.
+    const plant = (name: string, spot: Pt, size: number) => {
+      const kind = HEDGEROW.find((s) => s.name === name);
+      if (kind) groveIn(this.group, kind).plant(placement(spot.x, this.ground(spot) - 0.05, spot.z, rng() * Math.PI * 2, size));
+    };
+    const ours = mulberry32(5150);
     for (const a of this.town.areas) {
       if (a.kind !== 'water' && a.kind !== 'basin') continue;
       const mid = centroid(a.pts);
-      for (const p of a.pts) for (let k = 0; k < 9; k++) {
-        const t = a.kind === 'water' ? 0.9 + rng() * 0.12 : rng() * 0.45;
-        const spot = { x: mid.x + (p.x - mid.x) * t + (rng() - 0.5) * 5, z: mid.z + (p.z - mid.z) * t + (rng() - 0.5) * 5 };
-        groveIn(this.group, HEDGEROW[1]).plant(placement(spot.x, this.ground(spot) - 0.05, spot.z, rng() * Math.PI * 2, 0.9 + rng() * 0.7));
+      if (a.kind === 'basin') {
+        for (const p of a.pts) for (let k = 0; k < 9; k++) {
+          const t = ours() * 0.45;
+          plant(ours() < 0.35 ? 'reeds' : 'tussock', { x: mid.x + (p.x - mid.x) * t + (ours() - 0.5) * 5, z: mid.z + (p.z - mid.z) * t + (ours() - 0.5) * 5 }, 0.8 + ours() * 0.6);
+        }
+        continue;
       }
+      let round = 0;
+      const phase = ours() * 6;
+      a.pts.forEach((p, i) => {
+        const q = a.pts[(i + 1) % a.pts.length];
+        const len = Math.hypot(q.x - p.x, q.z - p.z);
+        for (let m = 0; m < len; m += 0.42) {
+          const along = round + m;
+          const thick = Math.sin(along * 0.17 + phase) + 0.6 * Math.sin(along * 0.41 + phase * 2);
+          const on = { x: p.x + ((q.x - p.x) * m) / len, z: p.z + ((q.z - p.z) * m) / len };
+          const t = 1.01 - ours() * ours() * 0.13;
+          const spot = { x: mid.x + (on.x - mid.x) * t + (ours() - 0.5) * 0.7, z: mid.z + (on.z - mid.z) * t + (ours() - 0.5) * 0.7 };
+          if (thick > 0.35) plant('reeds', spot, (0.6 + ours() * 0.5) * Math.min(1, 0.6 + thick * 0.4));
+          else if (ours() < 0.16) plant('tussock', { x: mid.x + (on.x - mid.x) * 1.04, z: mid.z + (on.z - mid.z) * 1.04 }, 0.7 + ours() * 0.6);
+        }
+        round += len;
+      });
     }
   }
 
