@@ -121,6 +121,7 @@ export class Tank {
   /** How the hull leans with the ground, and how far it's drawn above the level body that does the colliding (see `settle`). */
   private readonly lean = new THREE.Quaternion();
   protected lift = 0;
+  private readonly rode = new THREE.Vector3(0, -1e6, 0);
   protected barrelPitchMin = BARREL_PITCH_MIN;
   protected barrelPitchMax = BARREL_PITCH_MAX;
   /**
@@ -613,16 +614,22 @@ export class Tank {
       if (Math.max(...under) < bottom - 0.6) under = under.map(() => bottom);
     }
     const [middle, fl, fr, bl, br] = under;
-    const mean = (fl + fr + bl + br) / 4;
-    const pitch = this.settles ? Math.atan2((fl + fr - bl - br) / 2, TRACK.z * 2) : 0;
-    const roll = this.settles ? Math.atan2((fr + br - fl - bl) / 2, TRACK.x * 2) : 0;
+    const up = (fl + fr - bl - br) / 2 / (TRACK.z * 2); // how steeply it climbs ahead, and to the right
+    const over = (fr + br - fl - bl) / 2 / (TRACK.x * 2);
     const k = 1 - Math.exp(-14 * dt);
-    this.lean.slerp(tipped.setFromEuler(tip.set(pitch, 0, roll)), k);
+    if (this.settles) tipped.setFromEuler(tip.set(Math.atan(up), 0, Math.atan(over)));
+    else tipped.identity();
+    this.lean.slerp(tipped, k);
     this.root.quaternion.multiply(this.lean);
-    // Over a crest or a dip it can't touch everywhere: it rests on what sticks up.
-    const rest = Math.max(middle, mean) + this.tread - at.y;
-    this.lift += (rest - this.lift) * (Math.abs(rest - this.lift) > 0.8 ? 1 : k);
-    this.root.position.y = at.y + this.lift;
+    // Over a crest or a dip it can't touch everywhere: it rests on what sticks up. It rides along the
+    // slope it's on and takes up what's left gently, as the body underneath gets about in small jerks.
+    const rest = Math.max(middle, (fl + fr + bl + br) / 4) + this.tread;
+    const [dx, dz] = [at.x - this.rode.x, at.z - this.rode.z];
+    const ride = this.rode.y + (-dx * sin - dz * cos) * up + (dx * cos - dz * sin) * over;
+    const y = Math.abs(rest - ride) > 0.9 ? rest : ride + (rest - ride) * k;
+    this.rode.set(at.x, y, at.z);
+    this.lift = y - at.y;
+    this.root.position.y = y;
   }
 
   get aimPitch(): number {
