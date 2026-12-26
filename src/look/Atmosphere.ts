@@ -105,10 +105,14 @@ export class Atmosphere {
   private readonly takenOf = new THREE.Color(-1, -1, -1);
   private takenAt = -Infinity;
   private readonly black = new THREE.Color(0);
+  /** On Low, what stands in for the light from the sky and off the ground. */
+  private readonly fill = new THREE.HemisphereLight(0, 0, 0);
   private readonly snowfall: Snowfall | null = null;
   private readonly santa: SantaFlight | null = null;
   private meadow: Meadow | null = null;
   private readonly film: Required<FilmLook>;
+  /** The colour of the ground all round, more or less. */
+  private readonly soil: THREE.Color;
   /** Cameras drawn from so far this frame: seeing one again means a new frame has begun. */
   private readonly seen = new Set<THREE.Camera>();
 
@@ -126,6 +130,9 @@ export class Atmosphere {
     this.lens = new Lens(renderer);
     this.lens.exposure = film.exposure;
     this.lens.vignette = film.vignette;
+    this.soil = new THREE.Color(CHRISTMAS && !look.airless ? 0x9ca5b2 : (look.ground ?? 0x6c6a50));
+    this.fill.name = 'light from the sky (low quality)';
+    scene.add(this.fill);
     this.sunlight = new Sunlight(scene, sun, look.shadows ?? { near: 34, far: 200 });
     this.uniforms = {
       horizon: { value: scene.fog?.color ?? this.black },
@@ -189,6 +196,7 @@ export class Atmosphere {
     setGroveQuality(quality);
     this.meadow?.setQuality(quality);
     this.snowfall?.setQuality(quality);
+    this.fill.visible = quality === 'low';
     if (quality === 'low') this.scene.environment = null;
     this.takenAt = -Infinity;
   }
@@ -238,7 +246,10 @@ export class Atmosphere {
     const day = this.look.airless ? 1 : THREE.MathUtils.smoothstep(h.r * 0.2126 + h.g * 0.7152 + h.b * 0.0722, 0.004, 0.13);
     this.lens.exposure = this.renderer.toneMappingExposure = filmFor(this.film, day, this.look.airless ? 0 : 1 - THREE.MathUtils.smoothstep(uniforms.sunDirection.value.y, 0.26, 0.45));
     this.clouds?.update(uniforms.sunDirection.value);
-    if (this.quality === 'low') return;
+    if (this.quality === 'low') {
+      this.fillFrom();
+      return;
+    }
     const now = performance.now();
     const c = uniforms.horizon.value;
     const changed = Math.max(Math.abs(c.r - this.takenOf.r), Math.abs(c.g - this.takenOf.g), Math.abs(c.b - this.takenOf.b));
@@ -253,6 +264,22 @@ export class Atmosphere {
     scene.environmentIntensity = this.look.reflections ?? 0.6;
   }
 
+  /** The same light as `takeSurroundings` gives, near enough, from two colours. */
+  private fillFrom(): void {
+    const { fill, look, uniforms } = this;
+    const h = uniforms.horizon.value as THREE.Color;
+    const grey = h.r * 0.2126 + h.g * 0.7152 + h.b * 0.0722;
+    if (look.airless) fill.color.setScalar(0.004);
+    else fill.color.setScalar(grey).lerp(h, 0.32).multiplyScalar(0.65);
+    fill.groundColor
+      .copy(uniforms.sunColor.value)
+      .multiplyScalar(Math.max(0, uniforms.sunDirection.value.y) * 0.4)
+      .add(h)
+      .multiply(this.soil)
+      .multiplyScalar(0.8);
+    fill.intensity = Math.PI * (look.reflections ?? 0.6);
+  }
+
   /** The sky all round, blurred for every roughness, for things to be lit by and reflect. */
   private takeSurroundings(): THREE.WebGLRenderTarget {
     const around = new THREE.Scene();
@@ -261,7 +288,7 @@ export class Atmosphere {
       new THREE.ShaderMaterial({
         side: THREE.BackSide,
         depthWrite: false,
-        uniforms: { ...this.uniforms, ground: { value: new THREE.Color(CHRISTMAS && !this.look.airless ? 0x9ca5b2 : (this.look.ground ?? 0x6c6a50)) }, air: { value: this.look.airless ? 0 : 1 } },
+        uniforms: { ...this.uniforms, ground: { value: this.soil }, air: { value: this.look.airless ? 0 : 1 } },
         vertexShader: 'varying vec3 vAt; void main() { vAt = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
         fragmentShader: SURROUNDINGS,
       }),

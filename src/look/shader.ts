@@ -535,6 +535,24 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
       tall = -split * 0.022 + fine * 0.007;
       roughnessFactor = 1.0;
     #endif
+    #ifdef TOY_MATTING
+      // Split bamboo woven over two and under two, each strip with its own colour.
+      vec2 strip = on / 0.036;
+      vec2 cell = floor(strip);
+      vec2 inStrip = fract(strip) - 0.5;
+      bool lengthways = mod(cell.x + cell.y, 4.0) < 2.0;
+      float plain = smoothstep(0.35, 1.1, px / 0.036);
+      float across2 = lengthways ? inStrip.y : inStrip.x;
+      float which2 = lengthways ? toyHash(vec2(cell.y, floor(on.x / 1.3))) : toyHash(vec2(cell.x + 71.0, floor(on.y / 1.3)));
+      float duck = lengthways ? mod(cell.x + cell.y, 4.0) + inStrip.x + 0.5 : mod(cell.x + cell.y, 4.0) - 2.0 + inStrip.y + 0.5;
+      float under2 = smoothstep(0.0, 0.35, duck) * smoothstep(2.0, 1.65, duck);
+      float rounded = 1.0 - 2.6 * across2 * across2;
+      c *= mix((0.62 + 0.62 * which2) * (0.35 + 0.65 * rounded) * (0.55 + 0.45 * under2) * (lengthways ? 1.06 : 0.92), 0.62, plain);
+      c *= 0.66 + 0.5 * cloudy;
+      c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.05, 1.0, 0.86), 0.3 * cloudy);
+      tall = (rounded * 0.003 + under2 * 0.003) * (1.0 - plain);
+      roughnessFactor = 0.72;
+    #endif
     #ifdef TOY_CLOTH
       // Woven, creased and none too clean.
       vec2 thread = on * TOY_CLOTH;
@@ -855,6 +873,12 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
           vec2 way = majorX ? vRoad : vRoad.yx; // along it, and across it
           bool minor = abs(way.y) > TOY_ROAD - 0.2;
         #endif
+        #ifdef TOY_TRODDEN
+          // Ground worn bare by feet: no ruts, and an edge that wanders in and out.
+          wheels = 0.0;
+          float roam = (toyNoise(at * 0.22 + 40.0).x - 0.5) * 3.4 + (toyNoise(at * 0.61 + 12.0).x - 0.5) * 1.6;
+          within += roam * smoothstep(5.5, 1.0, within);
+        #endif
         float inside = within + crumble * TOY_ROAD_RAGGED;
         if (inside < 0.0) discard;
         float worn = toyNoise(at * 2.7 + 9.0).x * 0.6 + toyNoise(at * 11.0).x * 0.4;
@@ -913,6 +937,12 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
           float rut = smoothstep(0.62, 0.1, abs(abs(across + (toyNoise(at * 0.21).x - 0.5) * 0.7) - 0.92)) * wheels;
           float weeds = smoothstep(0.55, 0.0, across - 0.1) * wheels + smoothstep(1.1, 0.0, inside);
           weeds *= smoothstep(0.42, 0.62, worn + lush * 0.35 - 0.1);
+          #ifdef TOY_TRODDEN
+            // The grass that's left at the edges, and in islands, is what's underneath showing through.
+            float left2 = smoothstep(1.9, -0.2, inside) + smoothstep(0.58, 0.72, toyNoise(at * 0.5 + 77.0).x) * 0.75;
+            diffuseColor.a *= 1.0 - smoothstep(0.42, 0.62, left2 + (worn - 0.5) * 0.9 * toyNear + (toyNoise(at * 23.0).x - 0.5) * 0.35 * toyNear);
+            weeds = 0.0;
+          #endif
           diffuseColor.rgb *= mix(1.08, 0.62, rut);
           #ifdef TOY_WINTER
             float lying = smoothstep(0.3, 0.75, weeds * 1.2 - rut * 0.6 + (worn - 0.5) * 0.9 * toyNear);
@@ -1097,8 +1127,9 @@ export function lineDetail<T extends THREE.Material>(mat: T): T {
  * rutted track with `weeds` of that colour on its crown. `half` is half its width. `snow` lies along the
  * sides and wherever wheels don't go.
  */
-export function roadDetail<T extends THREE.Material>(mat: T, half: number, look: { tarmac?: number; weeds?: number; line?: number; edges?: boolean; ragged?: number; snow?: boolean }): T {
+export function roadDetail<T extends THREE.Material>(mat: T, half: number, look: { tarmac?: number; weeds?: number; line?: number; edges?: boolean; ragged?: number; trodden?: boolean; snow?: boolean }): T {
   define(mat, {
+    ...(look.trodden ? { TOY_TRODDEN: '' } : {}),
     ...(look.snow ? { TOY_WINTER: '' } : {}),
     TOY_ROAD: half.toFixed(3),
     TOY_ROAD_RAGGED: (look.ragged ?? 0.5).toFixed(3),
@@ -1151,6 +1182,8 @@ export type Stuff =
   | { sand: [number, number] }
   /** Cloth with this many threads to the metre. */
   | { cloth: number }
+  /** Matting woven from split bamboo. */
+  | { matting: true }
   /** Iron and steel, and how rusty it is, 0 to 1. */
   | { metal: number };
 
@@ -1164,6 +1197,7 @@ export function agedDetail<T extends THREE.Material>(mat: T, stuff: Stuff): T {
     : 'sand' in stuff ? { TOY_SAND: `vec2(${stuff.sand[0].toFixed(2)}, ${stuff.sand[1].toFixed(1)})` }
     : 'hedge' in stuff ? { TOY_HEDGE: '' }
     : 'tiles' in stuff ? { TOY_TILES: stuff.tiles.toFixed(3), ...(stuff.laid ? { TOY_TILES_LAID: '' } : {}) }
+    : 'matting' in stuff ? { TOY_MATTING: '' }
     : 'cloth' in stuff ? { TOY_CLOTH: stuff.cloth.toFixed(1) }
     : { TOY_METAL: stuff.metal.toFixed(3) };
   define(mat, { TOY_AGED: '', ...more });

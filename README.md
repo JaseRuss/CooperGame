@@ -372,7 +372,7 @@ make them hold their ground or follow you again.
 - **A river with two bridges.** You can't wade it, so cross at a bridge (soldiers, yours and theirs, use them too).
   Water doesn't stop bullets, so expect to get shot at from the far bank. The enemy keeps a guard on the north end
   of the main bridge. Rock outcrops make good cover.
-- **Three enemy outposts** (the tan and blue armies' hut camps), each with an ammo dump in a storage hut. Blow
+- **Three enemy outposts** (the tan and blue armies' hut camps), each with an ammo dump under a thatched roof. Blow
   all three up to win. Get within about a dozen metres of a dump and press **Q** (RB on a controller) to plant a
   **bomb** (you start with three and can carry five). It goes off after seven seconds, so run, and your squad runs too.
   When a dump goes up it's a short cutscene: a huge blast that flattens the trees, the crates round it cooking off,
@@ -799,9 +799,6 @@ too:
   City Kit Industrial, City Kit Roads and Car Kit; the sound effects from
   Sci-fi Sounds, Impact Sounds and Interface Sounds. CC0. (Their brick, render,
   roof tiles, windows and weathering are drawn by the game.)
-- **[poly.pizza](https://poly.pizza/)**: wooden huts and shacks by
-  [Quaternius](https://quaternius.com/). CC0. Links to each model are in
-  `public/models/huts/LICENSE-quaternius-huts.txt`.
 - **[fonts.google.com](https://fonts.google.com/specimen/Black+Ops+One)**: the
   Black Ops One font by James Grieshaber and Eben Sorkin. SIL Open Font License.
 - **[OpenStreetMap](https://www.openstreetmap.org/copyright)**: the streets, houses, gardens and

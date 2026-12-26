@@ -9,12 +9,11 @@ import { brickChimney, fuelTank, securityFence, shippingContainer, waterTower } 
 import { JUNGLE_TREES, UNDERGROWTH, WOODLAND, type Species } from '../look/flora/species';
 
 /**
- * CC0 models in public/models/<dir>. The Kenney city kits keep their own Textures/colormap.png;
- * the huts (Quaternius) use plain colours and are only loaded on the jungle mission.
+ * CC0 models in public/models/<dir>. The Kenney city kits keep their own Textures/colormap.png.
  */
-export type AssetGroup = 'house' | 'tree' | 'commercial' | 'industrial' | 'prop' | 'car' | 'jungleTree' | 'undergrowth' | 'hut' | 'bigHut';
+export type AssetGroup = 'house' | 'tree' | 'commercial' | 'industrial' | 'prop' | 'car' | 'jungleTree' | 'undergrowth';
 
-const JUNGLE_GROUPS: AssetGroup[] = ['jungleTree', 'undergrowth', 'hut', 'bigHut'];
+const JUNGLE_GROUPS: AssetGroup[] = ['jungleTree', 'undergrowth'];
 /** Trees and plants aren't files: they're grown as the game loads (see src/look/flora). */
 type PlantGroup = 'tree' | 'jungleTree' | 'undergrowth';
 const PLANTS: Record<PlantGroup, Species[]> = { tree: WOODLAND, jungleTree: JUNGLE_TREES, undergrowth: UNDERGROWTH };
@@ -100,8 +99,6 @@ const MANIFEST: Record<Exclude<AssetGroup, PlantGroup>, { dir: string; names: st
       'garbage-truck',
     ],
   },
-  hut: { dir: 'huts', names: ['hut-open', 'hut-open-long', 'shack-open', 'shack-porch', 'hut-walled', 'huts-pair'] },
-  bigHut: { dir: 'huts', names: ['storage-hut', 'storage-shed'] },
 };
 
 function enableShadows(obj: THREE.Object3D): void {
@@ -109,24 +106,6 @@ function enableShadows(obj: THREE.Object3D): void {
     if (child instanceof THREE.Mesh) {
       child.castShadow = true;
       child.receiveShadow = true;
-    }
-  });
-}
-
-/**
- * Makes the plain-colour (non-Kenney-city) models matte.
- * Their files leave metalness unset, which glTF reads as fully metallic: with no environment map
- * that renders nearly black. The materials belong to this one loaded template and every copy
- * shares them, so they're changed in place: nothing is cloned, and each mesh keeps its single,
- * non-array material.
- */
-function prepareMaterials(obj: THREE.Object3D): void {
-  obj.traverse((child) => {
-    if (!(child instanceof THREE.Mesh)) return;
-    const materials: THREE.Material[] = Array.isArray(child.material) ? child.material : [child.material];
-    for (const mat of materials) {
-      if (!(mat instanceof THREE.MeshStandardMaterial)) continue;
-      mat.metalness = 0;
     }
   });
 }
@@ -149,7 +128,7 @@ export function grown(species: Species): THREE.Object3D {
 export class AssetLibrary {
   private readonly models = new Map<string, THREE.Object3D>();
 
-  /** `only`: load just these groups (the on-foot jungle needs the trees and huts, not the city). */
+  /** `only`: load just these groups (the on-foot jungle needs its trees and plants, not the city). */
   async load(onProgress?: (loaded: number, total: number) => void, only?: AssetGroup[]): Promise<void> {
     const manager = new THREE.LoadingManager();
     manager.setURLModifier(versionAssetURL);
@@ -173,7 +152,6 @@ export class AssetLibrary {
     const requests = jobs.map((job) => new Promise<void>((resolve, reject) => {
       loader.load(job.url, (gltf) => {
         enableShadows(gltf.scene);
-        if (JUNGLE_GROUPS.includes(job.group)) prepareMaterials(gltf.scene);
         glaze(gltf.scene, job.group);
         if (CHRISTMAS) dressForChristmas(job.group, job.name, gltf.scene);
         this.models.set(`${job.group}/${job.name}`, gltf.scene);

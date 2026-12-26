@@ -17,15 +17,13 @@ shipped once so it doesn't ship again.
 - Nearly every model in the game is procedural: built from primitives with `PartBuilder`
   (`src/utils/modelKit.ts`), which merges parts into one geometry per material. Prefer that over
   importing new GLB files. The GLBs in `public/models/` are only the towns' buildings and road
-  furniture, the cars and the jungle's huts (`src/world/AssetLibrary.ts`); trees and plants are
+  furniture and the cars (`src/world/AssetLibrary.ts`); trees and plants are
   grown in code (`src/look/flora/`). If you add one, also credit it in `CREDITS` in
   `src/ui/HUD.ts` (shown on the pause screen) and in the README.
 - Sound effects are Kenney CC0 samples in `public/sounds/`, played through `src/audio/Sound.ts`
   (credit new ones the same way). The music is synthesised live in `src/audio/Music.ts`; there are
   no music files. Browsers block audio until a click or key press (not a gamepad button), which
   the HUD tells the player.
-- The Quaternius GLBs (the huts) leave metalness unset, which glTF treats as fully metallic
-  and renders nearly black; `AssetLibrary` sets their materials to matte on load.
 - Friendly armies are green (player) and red; enemies are tan and blue.
 
 ## The look of things: `src/look/`
@@ -74,8 +72,9 @@ where the player is, by day and by night, and with and without Christmas.
   how high the ground is and what colour its earth is. Fire that stays put is `flame`.
 - Two players have two cameras: anything that turns to face the camera, or depends on how far off
   it is, has to do it per camera (`viewers.ts`, `onBeforeRender` or in the shader).
-- `src/world/yard.ts`, `tent.ts` and `rubble.ts` have containers, fences, tanks, tents and wreckage
-  to use again.
+- `src/world/yard.ts`, `stores.ts`, `tent.ts`, `rubble.ts` and `jet.ts` have containers, fences, tanks,
+  crates, drums, sandbag walls, tents, wreckage and planes to use again, and `src/look/flag.ts` makes
+  a flag stream.
 
 ## The soldiers: `src/entities/armyMen.ts`
 

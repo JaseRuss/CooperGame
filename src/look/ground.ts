@@ -35,11 +35,51 @@ export function linePaint(color: number, params: THREE.MeshStandardMaterialParam
 }
 
 /** A road or a track `width` metres wide: see `roadDetail` for how its geometry's `uv` should run. */
-export function roadMaterial(width: number, look: { tarmac?: number; dirt?: number; weeds?: number; line?: number; edges?: boolean; ragged?: number }, params: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
+export function roadMaterial(width: number, look: { tarmac?: number; dirt?: number; weeds?: number; line?: number; edges?: boolean; ragged?: number; trodden?: boolean }, params: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ roughness: 1, color: look.dirt ?? 0x4a4d50, ...params });
   if (CHRISTMAS) mat.color.lerp(new THREE.Color(SLUSH), 0.45);
   groundDetail(mat, look.tarmac === undefined ? 'mud' : 'grit', look.tarmac === undefined ? 0.6 : 0.1);
   return roadDetail(mat, width / 2, { ...look, ...(CHRISTMAS ? { snow: true, ...(look.tarmac === undefined ? {} : { tarmac: 0x6d7276 }) } : {}) });
+}
+
+/** Somewhere people stand about, or (with `to`) a path they take: how far out from there the grass is gone. */
+export interface Worn {
+  x: number;
+  z: number;
+  r: number;
+  to?: { x: number; z: number };
+}
+
+/** How far outside all of `places` a spot is, in metres: below 0 is on bare ground. */
+export function wornAt(places: Worn[], x: number, z: number): number {
+  let best = Infinity;
+  for (const w of places) {
+    let [px, pz] = [w.x, w.z];
+    if (w.to) {
+      const [dx, dz] = [w.to.x - w.x, w.to.z - w.z];
+      const t = THREE.MathUtils.clamp(((x - w.x) * dx + (z - w.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+      px += dx * t;
+      pz += dz * t;
+    }
+    best = Math.min(best, Math.hypot(x - px, z - pz) - w.r);
+  }
+  return best;
+}
+
+/** The bare earth of a camp or a farmyard, on flat ground at `y`: one patch that takes in all of `places`. */
+export function wornGround(places: Worn[], y: number, dirt: number): THREE.Mesh {
+  const HALF = 6;
+  const reach = new THREE.Box2();
+  for (const w of places) for (const q of [w, w.to ?? w]) reach.expandByPoint(new THREE.Vector2(q.x - w.r - 3, q.z - w.r - 3)).expandByPoint(new THREE.Vector2(q.x + w.r + 3, q.z + w.r + 3));
+  const size = reach.getSize(new THREE.Vector2());
+  const mid = reach.getCenter(new THREE.Vector2());
+  const g = new THREE.PlaneGeometry(size.x, size.y, Math.ceil(size.x), Math.ceil(size.y)).rotateX(-Math.PI / 2).translate(mid.x, y, mid.y);
+  const at = g.attributes.position;
+  // (Laid out like half a road: 0 up its middle, HALF at its edge.)
+  for (let i = 0; i < at.count; i++) g.attributes.uv.setXY(i, Math.max(0, HALF + wornAt(places, at.getX(i), at.getZ(i))), 0);
+  const mesh = new THREE.Mesh(g, roadMaterial(HALF * 2, { dirt, ragged: 1.1, trodden: true }, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -0.3, polygonOffsetUnits: -2 }));
+  mesh.receiveShadow = true;
+  return mesh;
 }
 
 /** The bank of a river or a pond, about `reach` metres wide: see `shoreDetail` for how its geometry's `uv` should run. */

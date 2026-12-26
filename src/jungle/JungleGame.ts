@@ -30,7 +30,7 @@ import { CookOff } from './CookOff';
 import { JungleMap } from './JungleMap';
 import { Solids, Lookout, Target, buildOutpost, buildAirbase, buildCamp, type Outpost, type Airbase, type Camp } from './Props';
 import { builtOver } from '../look/cover';
-import { groundMaterial } from '../look/ground';
+import { groundMaterial, wornAt } from '../look/ground';
 import { CHRISTMAS } from '../core/season';
 
 /** The jungle is a square this many metres either side of the middle. */
@@ -287,7 +287,7 @@ export class JungleGame {
     this.explosives = new Explosives(this.scene, this.world);
     this.drops = new Drops(this.scene, (kind, at) => this.landed(kind, at));
     const assets = new AssetLibrary();
-    await assets.load((n, total) => (this.loadingLabel.textContent = `Loading jungle… ${n}/${total}`), ['jungleTree', 'undergrowth', 'hut', 'bigHut']);
+    await assets.load((n, total) => (this.loadingLabel.textContent = `Loading jungle… ${n}/${total}`), ['jungleTree', 'undergrowth']);
     this.solids = new Solids(this.world);
     this.cookOff = new CookOff(
       this.scene,
@@ -314,7 +314,7 @@ export class JungleGame {
 
     // Where things stand, and the clearings the forest leaves for them.
     this.lookouts = LOOKOUTS.map((l) => new Lookout(this.solids, this.scene, l.x, l.z));
-    this.outposts = OUTPOSTS.map((o) => buildOutpost(assets, this.scene, this.solids, o.name, o.army, o.army === 'tan' ? ARMY_TAN : ARMY_BLUE, o.x, o.z));
+    this.outposts = OUTPOSTS.map((o) => buildOutpost(this.scene, this.solids, o.name, o.army, o.army === 'tan' ? ARMY_TAN : ARMY_BLUE, o.x, o.z));
     this.airbase = buildAirbase(this.scene, this.solids, AIRBASE_AT.x, AIRBASE_AT.z, ARMY_TAN);
     this.roads = new Roads(this.scene, ROADS);
     this.camps = CAMPS.map((c) => {
@@ -344,13 +344,15 @@ export class JungleGame {
     this.forest = new Forest(this.world, this.scene, assets, HALF, clearings, 20241011);
     const built = builtOver(this.world);
     const floorColor = new THREE.Color(FLOOR_COLOR);
+    const { strip } = this.airbase;
+    const worn = [...this.outposts, ...this.camps].map((c) => ({ x: c.x, z: c.z, r: c.r + 4, places: c.worn }));
     this.atmosphere.sow(
       this.scene,
       (x, z, spot) => {
         spot.color.copy(floorColor);
         // Rank and tall under the trees, and trodden down where people come and go.
         const bare = clearings.some((c) => inside(c, x, z, -1.2));
-        spot.grow = this.terrain.isWater(x, z) || built(x, 0, z) ? 0 : bare ? 0.12 : 0.8;
+        spot.grow = this.terrain.isWater(x, z) || inside(strip, x, z, -0.4) || worn.some((w) => inside(w, x, z, 0) && wornAt(w.places, x, z) < 0.3) || built(x, 0, z) ? 0 : bare ? 0.12 : 0.8;
       },
       { height: 0.5, near: 9, flowers: 0.15 },
     );
@@ -384,7 +386,7 @@ export class JungleGame {
       const camp = this.camps[k];
       const color = cfg.army === 'tan' ? ARMY_TAN : ARMY_BLUE;
       for (let i = 0; i < 2; i++) this.addEnemy(camp.fire.x + (i ? 1.8 : -1.8), camp.fire.z + (i ? 0.8 : -0.4), color, 6);
-      for (const g of camp.guns) this.addEnemy(g.x + (rng() - 0.5), g.z + 1.2 + rng(), color, 1.5);
+      for (const g of camp.guns) this.addEnemy(g.x + (rng() - 0.5) * 0.5, g.z + (rng() - 0.5) * 0.5, color, 1.5);
       this.addEnemy(camp.x + (rng() - 0.5) * 6, camp.z + (rng() - 0.5) * 6, color, 9);
     });
     // A few at the north end of the main bridge.

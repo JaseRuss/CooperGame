@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ironwork, laidTiles, masonry, windowGlass } from '../look/aged';
 import { PartBuilder } from '../utils/modelKit';
 import { plastic } from '../utils/plastic';
@@ -42,6 +43,43 @@ function ribbed(long: number, tall: number, rib: number, deep: number): THREE.Bu
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   g.computeVertexNormals();
   return g;
+}
+
+/** A sheet of corrugated iron standing up along X with its foot at y 0, facing +Z, its corrugations `rib` metres apart. */
+export function corrugatedSheet(long: number, tall: number, rib: number): THREE.BufferGeometry {
+  const g = new THREE.PlaneGeometry(long, tall, Math.round((long / rib) * 6), 1).translate(0, tall / 2, 0);
+  const [at, nor] = [g.attributes.position, g.attributes.normal];
+  const turn = (Math.PI * 2) / rib;
+  const deep = rib * 0.11;
+  for (let i = 0; i < at.count; i++) {
+    const a = at.getX(i) * turn;
+    at.setZ(i, Math.sin(a) * deep);
+    const slope = -Math.cos(a) * deep * turn;
+    const l = Math.hypot(1, slope);
+    nor.setXYZ(i, slope / l, 0, 1 / l);
+  }
+  return g;
+}
+
+/**
+ * A hangar's shell, `r` metres high and `long` deep (along Z): sheets of iron with corrugations
+ * `rib` metres apart running over the top, and flat ends.
+ */
+export function corrugatedArch(r: number, long: number, rib: number): THREE.BufferGeometry {
+  const sheet = new THREE.CylinderGeometry(r, r, long, 28, Math.round((long / rib) * 5), true, -Math.PI / 2, Math.PI);
+  const [at, nor] = [sheet.attributes.position, sheet.attributes.normal];
+  const turn = (Math.PI * 2) / rib;
+  const deep = rib * 0.106;
+  for (let i = 0; i < at.count; i++) {
+    const [nx, nz, y] = [nor.getX(i), nor.getZ(i), at.getY(i)];
+    const out = r + Math.sin(y * turn) * deep;
+    const slope = -Math.cos(y * turn) * deep * turn;
+    const l = Math.hypot(1, slope);
+    at.setXYZ(i, nx * out, y, nz * out);
+    nor.setXYZ(i, nx / l, slope / l, nz / l);
+  }
+  const ends = [1, -1].map((e) => new THREE.CircleGeometry(r + 0.05, 28, 0, Math.PI).rotateX(e > 0 ? -Math.PI / 2 : Math.PI / 2).rotateY(e > 0 ? Math.PI : 0).translate(0, (e * long) / 2, 0));
+  return (mergeGeometries([sheet, ...ends]) ?? sheet).rotateX(-Math.PI / 2);
 }
 
 let lettering: THREE.MeshStandardMaterial | null = null;

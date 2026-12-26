@@ -46,6 +46,9 @@ export const beachSand = (color: number, edge: number, land: 1 | -1): THREE.Mesh
 /** The inside of a hedge, under its leaves (see HEDGE_PIECE), and all there is of it from a long way off. */
 export const hedgeMass = (): THREE.MeshStandardMaterial => made(CHRISTMAS ? 0x8d9a94 : 0x49602c, { hedge: true });
 
+/** Mats of split bamboo, for the walls of huts. */
+export const matting = (color: number): THREE.MeshStandardMaterial => made(color, { matting: true });
+
 /** Sacking, for sandbags. */
 export const sacking = (color: number): THREE.MeshStandardMaterial => made(color, { cloth: 90 });
 

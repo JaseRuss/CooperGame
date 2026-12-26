@@ -22,13 +22,16 @@ import {
 import { waterMaterial, waterMesh } from '../look/water';
 import { buildLakeside } from './lakeside';
 import { underfoot } from './footing';
-import { plastic, shade, ARMY_TAN } from '../utils/plastic';
+import { plastic, ARMY_TAN } from '../utils/plastic';
 import { ironwork, masonry } from '../look/aged';
 import { mulberry32 } from '../utils/rng';
 import { PartBuilder } from '../utils/modelKit';
 import { WORLD_SEED } from '../core/config';
 import { frost, linePaint, pavedMaterial, roadMaterial } from '../look/ground';
 import { WIND } from '../look/smoke';
+import { toyJet } from './jet';
+import { skidMarks } from './skids';
+import { corrugatedArch } from './yard';
 
 const ASPHALT = 0x45484d;
 const LINE_WHITE = 0xf2f0e6;
@@ -74,109 +77,6 @@ function flat(w: number, d: number, color: number, parent: THREE.Object3D, x: nu
   m.receiveShadow = true;
   parent.add(underfoot(m));
   return m;
-}
-
-/** A flat swept wing/tail panel in the XZ plane reaching `span` along X (negative = left), leading edge toward -Z. */
-function sweptPanel(root: number, tip: number, span: number, sweep: number, thickness: number): THREE.BufferGeometry {
-  const s = new THREE.Shape();
-  s.moveTo(0, -root / 2);
-  s.lineTo(span, -root / 2 + sweep);
-  s.lineTo(span, -root / 2 + sweep + tip);
-  s.lineTo(0, root / 2);
-  s.closePath();
-  // Shape is drawn in XY; lay it flat so shape-Y becomes world Z.
-  return new THREE.ExtrudeGeometry(s, { depth: thickness, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, thickness / 2, 0);
-}
-
-/** A toy twin-engined jet fighter, nose toward -Z. */
-function toyJet(color: number): THREE.Group {
-  const g = new THREE.Group();
-  const body = plastic(color);
-  const dark = plastic(shade(color, 0.6));
-  const deep = plastic(shade(color, 0.4));
-  const glass = new THREE.MeshPhysicalMaterial({ color: 0x9fcde0, roughness: 0.1, clearcoat: 1 });
-  const tyre = plastic(0x2e2f2c);
-  const p = new PartBuilder();
-  const tube = (r1: number, r2: number, len: number) => new THREE.CylinderGeometry(r1, r2, len, 14).rotateX(Math.PI / 2);
-
-  // Fuselage, pointed nose cone with a pitot probe, and engine nacelles blended in at the back.
-  p.add(new THREE.CapsuleGeometry(1.4, 11, 6, 16).rotateX(Math.PI / 2), body, 0, 3, 0.5);
-  p.add(new THREE.ConeGeometry(1.1, 3.2, 16).rotateX(-Math.PI / 2), body, 0, 3.05, -7.6);
-  p.add(tube(0.05, 0.05, 1.4), deep, 0, 3.05, -9.6);
-  for (const s of [-1, 1]) {
-    p.add(tube(0.85, 0.85, 7), body, s * 1.1, 2.6, 3.4);
-    p.add(tube(0.7, 0.85, 1.0), deep, s * 1.1, 2.6, 7.3); // nozzle
-    p.add(new THREE.BoxGeometry(0.9, 1.3, 2.2), dark, s * 1.55, 2.9, -2.2); // intakes
-    // Swept wing, tailplane and twin tail fins.
-    p.add(sweptPanel(5, 1.6, s * 8.5, 3.6, 0.3), body, s * 0.8, 2.55, 1.2);
-    p.add(sweptPanel(2.8, 1.1, s * 3.4, 1.8, 0.22), body, s * 1.4, 2.5, 6.8);
-    p.add(sweptPanel(3, 1.2, 3.2, 1.8, 0.2), body, s * 1.3, 3.2, 6.3, 0, 0, Math.PI / 2 - s * 0.3, 1, 1, 1);
-    // Wing-tip missiles and an underwing fuel tank.
-    p.add(tube(0.14, 0.14, 2.6), plastic(0xe8e4d8), s * 9.4, 2.7, 3.2);
-    p.add(new THREE.ConeGeometry(0.14, 0.5, 10).rotateX(-Math.PI / 2), plastic(0xc0392b), s * 9.4, 2.7, 1.65);
-    p.add(new THREE.CapsuleGeometry(0.35, 2.4, 4, 10).rotateX(Math.PI / 2), dark, s * 5, 1.9, 1.6);
-    p.add(new THREE.BoxGeometry(0.1, 0.5, 0.6), dark, s * 5, 2.3, 1.6);
-    // Main landing gear: leg, wheel, door.
-    p.add(new THREE.BoxGeometry(0.15, 1.8, 0.15), deep, s * 2.2, 1.35, 1.2);
-    p.add(new THREE.CylinderGeometry(0.5, 0.5, 0.35, 14).rotateZ(Math.PI / 2), tyre, s * 2.3, 0.5, 1.2);
-    p.add(new THREE.BoxGeometry(0.06, 1.2, 1.4), dark, s * 1.75, 1.6, 1.2);
-  }
-  // Nose gear.
-  p.add(new THREE.BoxGeometry(0.15, 1.9, 0.15), deep, 0, 1.3, -5.2);
-  p.add(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 14).rotateZ(Math.PI / 2), tyre, 0, 0.45, -5.2);
-  // Bubble canopy with a frame, and a spine behind it.
-  p.add(new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), glass, 0, 4.2, -4.5, 0, 0, 0, 0.95, 0.85, 2.1);
-  p.add(new THREE.TorusGeometry(0.95, 0.06, 4, 16, Math.PI), deep, 0, 4.2, -4.2, 0, 0, 0, 1, 0.85, 1);
-  p.add(new THREE.BoxGeometry(0.8, 0.5, 6), body, 0, 4.1, 0.5);
-  p.buildInto(g);
-  return g;
-}
-let arch: THREE.BufferGeometry | null = null;
-/** A hangar's shell, 15 m high and 34 long: sheets of iron with the corrugations running over the top, and flat ends. */
-function corrugatedArch(): THREE.BufferGeometry {
-  if (arch) return arch;
-  const sheet = new THREE.CylinderGeometry(15, 15, 34, 24, 34 * 5, true, -Math.PI / 2, Math.PI);
-  const at = sheet.attributes.position;
-  const nor = sheet.attributes.normal;
-  const TURN = (Math.PI * 2) / 0.85;
-  for (let i = 0; i < at.count; i++) {
-    const [nx, nz, y] = [nor.getX(i), nor.getZ(i), at.getY(i)];
-    const out = 15 + Math.sin(y * TURN) * 0.09;
-    const slope = -Math.cos(y * TURN) * 0.09 * TURN;
-    const long = Math.hypot(1, slope);
-    at.setXYZ(i, nx * out, y, nz * out);
-    nor.setXYZ(i, nx / long, slope / long, nz / long);
-  }
-  const ends = [17, -17].map((y) => new THREE.CircleGeometry(15.05, 24, 0, Math.PI).rotateX(y > 0 ? -Math.PI / 2 : Math.PI / 2).rotateY(y > 0 ? Math.PI : 0).translate(0, y, 0));
-  arch = mergeGeometries([sheet, ...ends])?.rotateX(-Math.PI / 2) ?? sheet;
-  return arch;
-}
-
-let skids: THREE.MeshBasicMaterial | null = null;
-/** Rubber left where wheels touch down: hundreds of black streaks one over another, thickest down two lanes. */
-function skidMarks(): THREE.MeshBasicMaterial {
-  if (skids) return skids;
-  const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 128;
-  const ctx = c.getContext('2d') as CanvasRenderingContext2D;
-  const rng = mulberry32(27);
-  for (let i = 0; i < 420; i++) {
-    const long = 90 + rng() * 330;
-    const x = 512 + (rng() + rng() - 1) * 420 - long / 2;
-    const y = 64 + (rng() < 0.5 ? -1 : 1) * 19 + (rng() + rng() - 1) * 30;
-    const fade = ctx.createLinearGradient(x, 0, x + long, 0);
-    fade.addColorStop(0, 'rgba(12,12,13,0)');
-    fade.addColorStop(0.25 + rng() * 0.4, `rgba(12,12,13,${0.06 + rng() * 0.16})`);
-    fade.addColorStop(1, 'rgba(12,12,13,0)');
-    ctx.fillStyle = fade;
-    ctx.fillRect(x, y, long, 1 + rng() * 2.5);
-  }
-  const map = new THREE.CanvasTexture(c);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
-  skids = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -0.9, polygonOffsetUnits: -6 });
-  return skids;
 }
 
 const sockCloths = new Map<number, THREE.MeshStandardMaterial>();
@@ -435,7 +335,7 @@ export class LandmarkSet {
       hangar.position.set(x, 0, 118);
       g.add(hangar);
       // Half cylinder (the +Z half, caps included) turned so the arch stands up and runs along Z.
-      const shell = new THREE.Mesh(corrugatedArch(), khaki);
+      const shell = new THREE.Mesh(corrugatedArch(15, 34, 0.85), khaki);
       shell.castShadow = true;
       shell.receiveShadow = true;
       hangar.add(shell);
@@ -487,7 +387,7 @@ export class LandmarkSet {
     const planeSpots = [-150, -80, 0, 80, 150];
     for (const x of planeSpots) {
       if (rng() < 0.2) continue;
-      const jet = toyJet(ARMY_TAN);
+      const jet = toyJet(ARMY_TAN, x < 0 ? 0 : 1);
       jet.position.set(x, 0.05, 52 + (rng() - 0.5) * 10);
       jet.rotation.y = Math.PI + (rng() - 0.5) * 0.3; // noses toward the taxiway
       g.add(jet);

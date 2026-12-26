@@ -77,11 +77,7 @@ const MAX_HOUSE_DEPTH = 18;
 const TREE_SCALE_MIN = 11;
 const TREE_SCALE_MAX = 16;
 
-// Jungle mission. The huts (Quaternius) are ~0.76 units tall, so ~12x makes a 9 m hut next to a
-// 2.3 x 3.8 m tank. Trees are about 1.1-1.7 units tall, with wide crowns.
-const HUT_SCALE_MIN = 11;
-const HUT_SCALE_MAX = 13.5;
-const HUT_DEBRIS_COLOR = 0x7a5a3a;
+// Jungle mission. Trees are about 1.1-1.7 units tall, with wide crowns.
 const JUNGLE_TREE_SCALE_MIN = 11;
 const JUNGLE_TREE_SCALE_MAX = 17;
 /** Chance a tree grows in each open-country grid cell (the jungle is far thicker). */
@@ -93,7 +89,6 @@ const FOREST_AREA_PER_TREE = JUNGLE ? 75 : 90;
 const LIGHT_SCALE = 12;
 const CAR_SCALE = 1.7;
 const PARKED_CAR_CHANCE = 0.22;
-const JUNGLE_CARS = ['truck', 'suv', 'van', 'delivery'];
 const POLE_SPACING = 70;
 const POLE_OFFSET = HIGHWAY_WIDTH / 2 + 5;
 
@@ -302,8 +297,7 @@ function crossingGeometry(x: number, z: number, arms: boolean[]): THREE.BufferGe
 }
 
 /**
- * Houses on residential streets; Kenney commercial buildings on each town's high street. Jungle
- * villages are wooden huts and shacks instead, with big storage huts along the main track.
+ * Houses on residential streets; Kenney commercial buildings on each town's high street.
  */
 function placeHouses(world: RAPIER.World, scene: THREE.Scene, hitRegistry: HitRegistry, assets: AssetLibrary): Building[] {
   const rng = mulberry32(WORLD_SEED + 7);
@@ -319,13 +313,6 @@ function placeHouses(world: RAPIER.World, scene: THREE.Scene, hitRegistry: HitRe
         const model = buildCottage(variant, roof, SHUTTER_COLORS[Math.floor(rng() * SHUTTER_COLORS.length)]);
         const scale = fitScale(model, lot.facing, 1, MAX_HOUSE_WIDTH, MAX_HOUSE_DEPTH);
         buildings.push(plantBuilding(world, scene, hitRegistry, model, lot.x, lot.z, lot.facing, scale, shop ? 160 : 110, 0x9a8a70));
-        continue;
-      }
-      if (JUNGLE) {
-        const group = shop ? 'bigHut' : 'hut';
-        const model = assets.clone(group, assets.random(group, rng));
-        const scale = fitScale(model, lot.facing, randRange(rng, HUT_SCALE_MIN, HUT_SCALE_MAX), MAX_HOUSE_WIDTH, MAX_HOUSE_DEPTH);
-        buildings.push(plantBuilding(world, scene, hitRegistry, model, lot.x, lot.z, lot.facing, scale, shop ? 130 : 80, HUT_DEBRIS_COLOR));
         continue;
       }
       // A few skyscrapers give each high street a skyline; otherwise regular shop fronts.
@@ -359,18 +346,6 @@ function dressTowns(world: RAPIER.World, scene: THREE.Scene, hitRegistry: HitReg
         const x = lot.x + randRange(rng, -6, 6);
         const z = lot.streetZ + side * (ROAD_WIDTH / 2 - 1.6);
         cars.push(plantBuilding(world, scene, hitRegistry, buildHayCart(), x, z, rng() < 0.5 ? Math.PI / 2 : -Math.PI / 2, 1, 26, 0x8a6a3a));
-      }
-      continue;
-    }
-    // Jungle villages have no street lights and only the odd truck or jeep.
-    if (JUNGLE) {
-      for (const lot of town.lots) {
-        if (rng() > PARKED_CAR_CHANCE * 0.5) continue;
-        const side = lot.z > lot.streetZ ? 1 : -1;
-        const x = lot.x + randRange(rng, -6, 6);
-        const z = lot.streetZ + side * (ROAD_WIDTH / 2 - 1.6);
-        const model = assets.clone('car', JUNGLE_CARS[Math.floor(rng() * JUNGLE_CARS.length)]);
-        cars.push(plantBuilding(world, scene, hitRegistry, model, x, z, rng() < 0.5 ? Math.PI / 2 : -Math.PI / 2, CAR_SCALE, 26, 0x555555));
       }
       continue;
     }

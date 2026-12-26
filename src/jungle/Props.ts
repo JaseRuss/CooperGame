@@ -1,19 +1,28 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import type { AssetLibrary, AssetGroup } from '../world/AssetLibrary';
-import { PartBuilder, sandbagGeometry, tubeZ } from '../utils/modelKit';
+import { PartBuilder, sandbagGeometry } from '../utils/modelKit';
 import { lightColumn } from '../look/lights';
 import { plastic, shade } from '../utils/plastic';
 import { CHRISTMAS } from '../core/season';
 import { christmasTree, festiveMesh, put, snowman } from '../look/festive';
-import { frost } from '../look/ground';
-import { canvasCloth, ironwork, masonry, sacking, thatch, timber } from '../look/aged';
+import { frost, linePaint, roadMaterial, wornGround, type Worn } from '../look/ground';
+import { flagCloth, streaming } from '../look/flag';
+import { canvasCloth, ironwork, masonry, sacking, thatch, timber, windowGlass } from '../look/aged';
+import { fieldGun } from '../trench/Guns';
+import { underfoot } from '../world/footing';
+import { toyJet } from '../world/jet';
+import { skidMarks } from '../world/skids';
+import { bagWall, crate, drum, shell } from '../world/stores';
 import { ridgeTent } from '../world/tent';
+import { corrugatedArch, corrugatedSheet } from '../world/yard';
+import { ammoDump, hut, type HutLook } from './huts';
 import { flame } from '../look/fire';
 import { rockGeometry, stoneMaterial } from '../look/rock';
 
 const WOOD = 0x8b5e38;
 const WOOD_DARK = 0x5a3b24;
+/** Bare ground: the same as the roads. */
+const EARTH = 0x6a5236;
 
 /** Fixed colliders in one body, in the default (walls) collision group. */
 export class Solids {
@@ -194,26 +203,16 @@ export class Lookout {
 
 // ---------- huts and outposts ----------
 
-/** Places a copy of a hut model `width` metres wide, with a collider, and returns it. */
-export function placeHut(assets: AssetLibrary, group: AssetGroup, name: string, scene: THREE.Scene, solids: Solids, x: number, z: number, yaw: number, width: number): { obj: THREE.Object3D; colliders: RAPIER.Collider[]; center: THREE.Vector3; height: number } {
-  const obj = assets.clone(group, name);
-  obj.rotation.set(0, 0, 0);
-  const unit = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
-  const scale = width / Math.max(unit.x, unit.z, 0.1);
-  obj.scale.setScalar(scale);
+/** Stands a hut somewhere, with a collider round it, and returns it. */
+function placeHut(obj: THREE.Group, scene: THREE.Scene, solids: Solids, x: number, z: number, yaw: number): { obj: THREE.Object3D; colliders: RAPIER.Collider[]; center: THREE.Vector3; height: number } {
   obj.rotation.y = yaw;
-  obj.position.set(0, 0, 0);
-  obj.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(obj);
-  const c = box.getCenter(new THREE.Vector3());
-  obj.position.set(x - c.x, -box.min.y, z - c.z);
-  scene.add(obj);
+  obj.position.set(x, 0, z);
+  scene.add(frost(obj));
   obj.updateMatrixWorld(true);
   const placed = new THREE.Box3().setFromObject(obj);
   const size = placed.getSize(new THREE.Vector3());
-  const center = placed.getCenter(new THREE.Vector3());
-  const collider = solids.box(center.x, size.y / 2, center.z, (size.x / 2) * 0.92, size.y / 2, (size.z / 2) * 0.92);
-  return { obj, colliders: [collider], center: new THREE.Vector3(center.x, 0, center.z), height: size.y };
+  const collider = solids.box(x, size.y / 2, z, (size.x / 2) * 0.82, size.y / 2, (size.z / 2) * 0.82);
+  return { obj, colliders: [collider], center: new THREE.Vector3(x, 0, z), height: size.y };
 }
 
 /** A column of light over something to find, visible through the trees. */
@@ -224,13 +223,22 @@ export function beacon(scene: THREE.Scene, x: number, z: number, color = 0xffc04
   return m;
 }
 
+/** A flagpole with the army's plain colours streaming from it. Returns the cloth's material, to change when the place changes hands. */
 function flag(scene: THREE.Scene, x: number, z: number, color: number): THREE.MeshStandardMaterial {
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 9, 6), plastic(0xd8d8d0));
-  pole.position.set(x, 4.5, z);
-  const material = new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide });
-  const cloth = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.9).translate(1.5, 0, 0), material);
-  cloth.position.set(x + 0.1, 8, z);
-  scene.add(pole, cloth);
+  const p = new PartBuilder();
+  const paint = plastic(0xd8d8d0);
+  p.add(new THREE.CylinderGeometry(0.055, 0.1, 9, 10), paint, x, 4.5, z);
+  p.add(new THREE.SphereGeometry(0.13, 14, 10), ironwork(0xb88f3e, 0), x, 9.08, z);
+  for (let i = 0; i < 9; i++) p.add(rockGeometry(i % 4, false), stoneMaterial(0x85837a, 0.2), x + Math.cos(i * 0.7) * 0.42, 0.08, z + Math.sin(i * 0.7) * 0.42, i, i * 1.7, 0, 0.2, 0.17, 0.2);
+  // The halyard, and the cleat it's tied to.
+  p.beam(new THREE.Vector3(x + 0.1, 1.2, z), new THREE.Vector3(x + 0.075, 8.95, z), 0.012, canvasCloth(0xcfc6a8));
+  p.add(new THREE.BoxGeometry(0.05, 0.2, 0.05), paint, x + 0.11, 1.2, z);
+  p.buildInto(scene as unknown as THREE.Object3D);
+  const material = streaming(new THREE.MeshStandardMaterial({ color, roughness: 0.8 }), 3);
+  const cloth = new THREE.Mesh(flagCloth(3, 1.9), material);
+  cloth.position.set(x + 0.07, 7.95, z);
+  cloth.castShadow = true;
+  scene.add(cloth);
   return material;
 }
 
@@ -246,6 +254,8 @@ export interface Outpost {
   readonly huts: { obj: THREE.Object3D; colliders: RAPIER.Collider[]; center: THREE.Vector3; height: number }[];
   readonly crates: { meshes: THREE.Mesh[]; colliders: RAPIER.Collider[]; points: THREE.Vector3[] };
   readonly beacon: THREE.Mesh;
+  /** Where the ground's worn bare. */
+  readonly worn: Worn[];
   readonly flagMaterial: THREE.MeshStandardMaterial;
 }
 
@@ -253,23 +263,32 @@ export interface Outpost {
  * An enemy outpost: a ring of huts and shacks round a clearing, a flag, stacks of crates, and in
  * the middle the ammunition dump (a storage hut) that has to be blown up.
  */
-export function buildOutpost(assets: AssetLibrary, scene: THREE.Scene, solids: Solids, name: string, army: 'tan' | 'blue', color: number, x: number, z: number): Outpost {
+export function buildOutpost(scene: THREE.Scene, solids: Solids, name: string, army: 'tan' | 'blue', color: number, x: number, z: number): Outpost {
   const r = 24;
-  const huts: [string, number, number, number, number][] = [
-    ['hut-open', -13, -6, 0.6, 7.5],
-    ['shack-porch', 12, -9, -0.5, 6.5],
-    ['hut-walled', -9, 12, 2.4, 6.5],
-    ['shack-open', 13, 11, -2.2, 6],
+  const seed = Math.round(Math.abs(x) + Math.abs(z));
+  const huts: [Omit<HutLook, 'seed'>, number, number, number][] = [
+    [{ wide: 6.4, deep: 5, floor: 0.75, wall: 2, ridge: 4.3, walls: 'low' }, -13, -6, 0.9],
+    [{ wide: 5.6, deep: 5, floor: 0.95, wall: 2.1, ridge: 4, walls: 'full', porch: 1.5 }, 12, -9, -0.7],
+    [{ wide: 5.4, deep: 4.2, floor: 0.6, wall: 2.1, ridge: 3.8, walls: 'full' }, -9, 12, 2.4],
+    [{ wide: 5, deep: 4.2, floor: 0.45, wall: 2, ridge: 3.7, walls: 'none' }, 13, 11, -2.2],
   ];
-  const outbuildings = huts.map(([model, dx, dz, yaw, w]) => placeHut(assets, 'hut', model, scene, solids, x + dx, z + dz, yaw, w));
-  const dumpHut = placeHut(assets, 'bigHut', 'storage-hut', scene, solids, x, z, 0.3, 7.5);
+  const outbuildings = huts.map(([look, dx, dz, yaw], i) => placeHut(hut({ ...look, seed: seed + i }), scene, solids, x + dx, z + dz, yaw));
+  // Bare earth round the dump and in front of every hut, and the paths between them.
+  const worn: Worn[] = [{ x, z: z + 1, r: 6.5 }, { x: x - 3, z: z - 9, r: 1.6 }];
+  for (const [look, dx, dz, yaw] of huts) {
+    const door = { x: x + dx + Math.sin(yaw) * (look.deep / 2 + 0.6), z: z + dz + Math.cos(yaw) * (look.deep / 2 + 0.6) };
+    worn.push({ x: x + dx, z: z + dz, r: 2.6 }, { ...door, r: 1.6 }, { ...door, r: 0.8, to: { x, z: z + 1 } });
+  }
+  scene.add(wornGround(worn, 0.02, EARTH));
+  const dumpHut = placeHut(ammoDump(color), scene, solids, x, z, 0.3);
   // Crates and barrels stacked about the dump.
   const p = new PartBuilder();
-  const wood = timber(WOOD);
   const crateColliders: RAPIER.Collider[] = [];
   const cratePoints: THREE.Vector3[] = [];
   for (const [dx, dz, s, yaw] of [[4.8, 3.6, 1.2, 0.3], [5.4, 5.2, 0.9, -0.2], [-5.2, 4.2, 1.1, 0.5], [-5.6, -3.8, 1.0, 0.1], [3.8, -5.4, 1.1, -0.4]] as [number, number, number, number][]) {
-    p.add(new THREE.BoxGeometry(2 * s, 1.6 * s, 2 * s), wood, x + dx, 0.8 * s, z + dz, 0, yaw);
+    // (Two boxes, one on the other, and a small one on top or a drum beside it.)
+    crate(p, x + dx, 0, z + dz, 2 * s, 0.86 * s, 1.9 * s, yaw, Math.round(s * 10) % 4);
+    crate(p, x + dx + 0.06, 0.86 * s + 0.05, z + dz, 1.8 * s, 0.66 * s, 1.5 * s, yaw + 0.12, Math.round(dz) & 3, 0x8f7146);
     crateColliders.push(solids.box(x + dx, 0.8 * s, z + dz, s, 0.8 * s, s, yaw));
     cratePoints.push(new THREE.Vector3(x + dx, 0, z + dz));
   }
@@ -277,34 +296,10 @@ export function buildOutpost(assets: AssetLibrary, scene: THREE.Scene, solids: S
   if (CHRISTMAS) scene.add(festiveMesh([...put(christmasTree(6, name.length), x + 3.5, 0, z - 14), ...put(snowman(army === 'tan' ? 'top' : 'santa'), x - 1.5, 0, z + 9, 2.6)]));
   const flagMaterial = flag(scene, x - 3, z - 9, color);
   const dump = new Target(`${name} ammo dump`, dumpHut.obj, new THREE.Vector3(x, 1.5, z), 4.5, 8, dumpHut.colliders, solids);
-  return { name, army, x, z, r, dump, huts: outbuildings, crates: { meshes: crateMeshes, colliders: crateColliders, points: cratePoints }, beacon: beacon(scene, x, z), flagMaterial };
+  return { name, army, x, z, r, dump, huts: outbuildings, crates: { meshes: crateMeshes, colliders: crateColliders, points: cratePoints }, beacon: beacon(scene, x, z), worn, flagMaterial };
 }
 
 // ---------- the airbase ----------
-
-/** A toy twin-engined jet, about eight metres long, nose toward -Z. */
-function toyJet(color: number): THREE.Group {
-  const p = new PartBuilder();
-  const hull = plastic(color);
-  const dark = plastic(shade(color, 0.6));
-  const glass = plastic(0x5aa0c8);
-  p.add(tubeZ(0.9, 0.9, 7.6, 12), hull, 0, 1.5, 0);
-  p.add(new THREE.ConeGeometry(0.9, 2.2, 12).rotateX(-Math.PI / 2), hull, 0, 1.5, -4.8);
-  p.add(new THREE.SphereGeometry(0.7, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.9, 1.9), glass, 0, 2.1, -1.4);
-  p.add(new THREE.BoxGeometry(9, 0.2, 2.6), hull, 0, 1.3, 0.8, 0, 0, 0);
-  p.add(new THREE.BoxGeometry(3.6, 0.16, 1.5), hull, 0, 1.6, 3.4);
-  p.add(new THREE.BoxGeometry(0.16, 2, 1.6), hull, 0, 2.6, 3.4);
-  for (const s of [-1, 1]) {
-    p.add(tubeZ(0.4, 0.45, 2.6, 8), dark, s * 1.5, 1.2, 1.9);
-    p.add(new THREE.BoxGeometry(0.18, 0.4, 1.4), dark, s * 4.3, 1.3, 1.3);
-    p.add(new THREE.CylinderGeometry(0.28, 0.28, 0.3, 8).rotateZ(Math.PI / 2), dark, s * 1.2, 0.3, -1.6);
-    p.add(new THREE.BoxGeometry(0.12, 1, 0.12), dark, s * 1.2, 0.8, -1.6);
-  }
-  p.add(new THREE.CylinderGeometry(0.28, 0.28, 0.3, 8).rotateZ(Math.PI / 2), dark, 0, 0.3, 2.4);
-  const g = new THREE.Group();
-  p.buildInto(g);
-  return g;
-}
 
 export interface Airbase {
   readonly x: number;
@@ -312,52 +307,123 @@ export interface Airbase {
   readonly jets: Target[];
   /** Cleared ground: a rectangle round the strip. */
   readonly clearing: { x0: number; x1: number; z0: number; z1: number };
+  /** The runway itself. */
+  readonly strip: { x0: number; x1: number; z0: number; z1: number };
 }
 
 /** A jungle airstrip: a runway cut through the trees, a hangar, fuel drums and three parked enemy jets. */
 export function buildAirbase(scene: THREE.Scene, solids: Solids, x: number, z: number, color: number): Airbase {
-  const tarmac = new THREE.Mesh(new THREE.PlaneGeometry(100, 16).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x4a4d52, roughness: 0.95 }));
-  tarmac.position.set(x, 0.04, z);
-  tarmac.receiveShadow = true;
-  scene.add(tarmac);
-  const marks = new PartBuilder();
-  const white = plastic(0xe8e4d0);
-  for (let i = -45; i < 46; i += 9) marks.add(new THREE.BoxGeometry(4, 0.03, 0.5), white, x + i, 0.07, z);
-  marks.add(new THREE.BoxGeometry(100, 0.03, 0.25), white, x, 0.07, z - 7);
-  marks.add(new THREE.BoxGeometry(100, 0.03, 0.25), white, x, 0.07, z + 7);
-  marks.buildInto(scene as unknown as THREE.Object3D, false, false);
-  // The hangar at the far end: a half-barrel of corrugated iron.
-  const hangar = new THREE.Group();
-  const hp = new PartBuilder();
-  hp.add(new THREE.CylinderGeometry(7, 7, 18, 14, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), ironwork(0x7a8070, 0.7), 0, 0, 0);
-  hp.add(new THREE.BoxGeometry(14, 0.3, 18), masonry(0x6a6b66, 0), 0, 0.05, 0);
-  hp.buildInto(hangar);
-  frost(hangar);
-  hangar.position.set(x + 58, 0, z);
-  hangar.rotation.y = Math.PI / 2;
-  scene.add(hangar);
+  // The strip: tarmac breaking up at the edges, with a threshold painted at each end and years of rubber on it.
+  const LONG = 100;
+  const WIDE = 16;
+  const laid = new THREE.PlaneGeometry(LONG, WIDE, 50, 8).rotateX(-Math.PI / 2);
+  const at = laid.attributes.position;
+  for (let i = 0; i < at.count; i++) laid.attributes.uv.setXY(i, at.getZ(i), at.getX(i));
+  const under = { polygonOffset: true, polygonOffsetFactor: -0.3, polygonOffsetUnits: -2 };
+  const strip = new THREE.Mesh(laid, roadMaterial(WIDE, { tarmac: 0x4a4d50, line: 0.2, ragged: 0.9, weeds: 0x566b33 }, under));
+  strip.position.set(x, 0.03, z);
+  strip.receiveShadow = true;
+  scene.add(underfoot(strip));
+  const rubber = new THREE.Mesh(new THREE.PlaneGeometry(LONG * 0.8, 9).rotateX(-Math.PI / 2), skidMarks());
+  rubber.position.set(x, 0.04, z);
+  rubber.receiveShadow = true;
+  scene.add(rubber);
+  const bars = new PartBuilder();
+  const white = linePaint(0xd8d4c4);
+  for (const e of [-1, 1]) for (let i = 0; i < 8; i++) bars.add(new THREE.PlaneGeometry(6, 0.9).rotateX(-Math.PI / 2), white, x + e * 44.5, 0.036, z - 5.6 + i * 1.6);
+  bars.buildInto(scene as unknown as THREE.Object3D, false);
+  // The hangar at the far end.
+  const shed = hangar();
+  frost(shed);
+  shed.position.set(x + 58, 0, z);
+  shed.rotation.y = Math.PI / 2;
+  scene.add(shed);
   solids.box(x + 58, 3.5, z, 9.2, 3.5, 7.2);
-  // Fuel drums and a windsock.
+  // Fuel drums, with a few on their sides, and a windsock.
   const dp = new PartBuilder();
   for (let i = 0; i < 6; i++) {
     const dx = x - 56 + (i % 3) * 1.4;
     const dz = z + 11 + Math.floor(i / 3) * 1.4;
-    dp.add(new THREE.CylinderGeometry(0.5, 0.5, 1.1, 10), plastic(i % 2 ? 0xb8392e : 0x3d6fc4), dx, 0.55, dz);
+    drum(dp, dx, 0, dz, 1.2, i % 2 ? 0x9c2f24 : 0x35506b, i * 2.1);
     solids.cylinder(dx, dz, 0.5, 1.1);
   }
-  dp.add(new THREE.CylinderGeometry(0.1, 0.12, 6, 6), plastic(0xe8e4d0), x - 44, 3, z - 11);
-  dp.add(new THREE.ConeGeometry(0.5, 2.4, 8).rotateZ(-Math.PI / 2), plastic(0xff7a2a), x - 42.6, 5.6, z - 11);
+  for (const [dx, dz, yaw] of [[-52.2, 12, 0.2], [-52, 13, 0.05]]) drum(dp, x + dx, 0, z + dz, 1.2, 0x4d5a3a, yaw, true);
+  crate(dp, x - 53.8, 0, z + 14.6, 1.5, 0.7, 1, 0.3, 1);
+  dp.add(new THREE.CylinderGeometry(0.05, 0.08, 6, 8), plastic(0xe8e4d0), x - 44, 3, z - 11);
+  dp.add(new THREE.TorusGeometry(0.42, 0.025, 6, 20).rotateY(Math.PI / 2), ironwork(0x4a4d52), x - 43.9, 5.75, z - 11);
   for (const m of dp.buildInto(scene as unknown as THREE.Object3D)) frost(m);
+  const sock = new THREE.CylinderGeometry(0.42, 0.2, 2.6, 20, 12, true).rotateZ(Math.PI / 2).translate(1.3, 0, 0);
+  const windsock = new THREE.Mesh(sock, streaming(new THREE.MeshStandardMaterial({ map: hoops(), roughness: 0.85 }), 2.6));
+  windsock.position.set(x - 43.9, 5.75, z - 11);
+  windsock.rotation.z = -0.22;
+  windsock.castShadow = true;
+  scene.add(windsock);
   const jets: Target[] = [];
   [-30, -4, 22].forEach((dx, i) => {
-    const jet = toyJet(color);
-    jet.position.set(x + dx, 0.05, z + 4.5);
+    const jet = toyJet(color, i);
+    jet.scale.setScalar(0.56);
+    jet.position.set(x + dx, 0.03, z + 4.5);
     jet.rotation.y = Math.PI + (i - 1) * 0.12;
     scene.add(jet);
     const c = solids.box(x + dx, 1.5, z + 4.5, 4.4, 1.5, 4.2);
     jets.push(new Target(`jet ${i + 1}`, jet, new THREE.Vector3(x + dx, 1.6, z + 4.5), 5, 3, [c], solids));
   });
-  return { x, z, jets, clearing: { x0: x - 62, x1: x + 70, z0: z - 15, z1: z + 18 } };
+  return { x, z, jets, clearing: { x0: x - 62, x1: x + 70, z0: z - 15, z1: z + 18 }, strip: { x0: x - LONG / 2, x1: x + LONG / 2, z0: z - WIDE / 2, z1: z + WIDE / 2 } };
+}
+
+let hoopMap: THREE.CanvasTexture | null = null;
+/** A windsock's red and white hoops. */
+function hoops(): THREE.CanvasTexture {
+  if (hoopMap) return hoopMap;
+  const c = document.createElement('canvas');
+  c.width = 4;
+  c.height = 160;
+  const ctx = c.getContext('2d') as CanvasRenderingContext2D;
+  for (let i = 0; i < 5; i++) {
+    ctx.fillStyle = i % 2 ? '#ece7da' : '#d9481f';
+    ctx.fillRect(0, i * 32, 4, 32);
+  }
+  hoopMap = new THREE.CanvasTexture(c);
+  hoopMap.colorSpace = THREE.SRGBColorSpace;
+  return hoopMap;
+}
+
+/** A corrugated-iron hangar 14 m across and 18 deep, its sliding doors (at -Z) pulled to but for a gap, on a concrete slab. */
+function hangar(): THREE.Group {
+  const g = new THREE.Group();
+  const p = new PartBuilder();
+  const iron = ironwork(0x7a8070, 0.7);
+  const frame = ironwork(0x4b5046, 0.6);
+  const [R, D] = [7, 18];
+  p.add(corrugatedArch(R, D, 0.32), iron);
+  // Doors, taller in the middle where the arch lets them be: sheets of ribs in steel frames, on a rail.
+  const HIGH = 4.6;
+  for (const s of [-1, 1]) {
+    const w = 4.3;
+    const mid = s * (w / 2 + 0.22);
+    const front = -D / 2 - 0.12;
+    p.add(corrugatedSheet(w, HIGH, 0.32), iron, mid, 0.08, front, 0, Math.PI);
+    for (const y of [0.16, HIGH / 2, HIGH]) p.add(new THREE.BoxGeometry(w, 0.14, 0.08), frame, mid, y, front - 0.05);
+    for (const x of [-w / 2 + 0.07, w / 2 - 0.07]) p.add(new THREE.BoxGeometry(0.14, HIGH, 0.08), frame, mid + x, HIGH / 2 + 0.08, front - 0.05);
+    for (const y of [0, 1]) p.beam(new THREE.Vector3(mid - w / 2, 0.2 + (y * HIGH) / 2, front - 0.05), new THREE.Vector3(mid + w / 2, HIGH / 2 + (y * HIGH) / 2, front - 0.05), 0.07, frame);
+    p.add(new THREE.BoxGeometry(0.06, 0.5, 0.1), frame, s * 0.42, 1.25, front - 0.12);
+  }
+  p.add(new THREE.BoxGeometry(0.5, HIGH, 0.05), plastic(0x0b0c0c), 0, HIGH / 2 + 0.05, -D / 2 - 0.06);
+  p.add(new THREE.BoxGeometry(11.4, 0.2, 0.22), frame, 0, HIGH + 0.2, -D / 2 - 0.12);
+  // Ribs over the outside, a row of windows over the doors, two vents on the ridge, and lamps.
+  for (const z of [-D / 2, -D / 6, D / 6, D / 2]) p.add(new THREE.TorusGeometry(R + 0.06, 0.09, 6, 40, Math.PI), frame, 0, 0, z);
+  for (const x of [-2.1, -0.7, 0.7, 2.1]) {
+    p.add(new THREE.BoxGeometry(1.2, 0.75, 0.06), windowGlass(), x, 5.5, -D / 2 - 0.05);
+    p.add(new THREE.BoxGeometry(1.3, 0.06, 0.1), frame, x, 5.5, -D / 2 - 0.06);
+    p.add(new THREE.BoxGeometry(0.06, 0.8, 0.1), frame, x, 5.5, -D / 2 - 0.06);
+  }
+  for (const z of [-3.5, 3.5]) {
+    p.add(new THREE.CylinderGeometry(0.42, 0.42, 0.7, 16), iron, 0, R + 0.25, z);
+    p.add(new THREE.ConeGeometry(0.72, 0.36, 16), iron, 0, R + 0.85, z);
+  }
+  p.add(new THREE.BoxGeometry(15, 0.16, D + 1.6), masonry(0x6a6b66, 0), 0, 0, 0);
+  p.buildInto(g);
+  return g;
 }
 
 // ---------- roadside camps ----------
@@ -370,6 +436,8 @@ export interface Camp {
   /** Where the fire burns, and where the gun emplacements are (a soldier or two stands behind each). */
   readonly fire: THREE.Vector3;
   readonly guns: THREE.Vector3[];
+  /** Where the ground's worn bare. */
+  readonly worn: Worn[];
 }
 
 /**
@@ -382,10 +450,6 @@ export function buildCamp(scene: THREE.Scene, solids: Solids, x: number, z: numb
   const c = Math.cos(yaw);
   const s = Math.sin(yaw);
   const at = (lx: number, lz: number) => new THREE.Vector3(x + lx * c + lz * s, 0, z - lx * s + lz * c);
-  const bag = sacking(0xb8a574);
-  const bagDark = sacking(0x9a8a5c);
-  const wood = timber(WOOD);
-  const iron = ironwork(0x4a4d52);
   const p = new PartBuilder();
 
   // Fire pit.
@@ -411,41 +475,44 @@ export function buildCamp(scene: THREE.Scene, solids: Solids, x: number, z: numb
   // Crates and barrels.
   for (const [lx, lz, size] of [[-3, 6.6, 1.1], [-1.4, 7.2, 0.9], [3.6, 6.8, 1.2]] as [number, number, number][]) {
     const t = at(lx, lz);
-    p.add(new THREE.BoxGeometry(2 * size, 1.5 * size, 2 * size), wood, t.x, 0.75 * size, t.z, 0, yaw + lx);
+    crate(p, t.x, 0, t.z, 2 * size, 0.8 * size, 1.8 * size, yaw + lx, Math.round(size * 10) % 4);
+    crate(p, t.x, 0.8 * size + 0.05, t.z, 1.7 * size, 0.6 * size, 1.4 * size, yaw + lx + 0.14, 3, 0x8f7146);
     solids.box(t.x, 0.75 * size, t.z, size, 0.75 * size, size, yaw + lx);
   }
   for (const [lx, lz] of [[1.2, 7], [2.2, 7.4]] as [number, number][]) {
     const t = at(lx, lz);
-    p.add(new THREE.CylinderGeometry(0.45, 0.45, 1.1, 10), iron, t.x, 0.55, t.z);
+    drum(p, t.x, 0, t.z, 1.15, 0x4d5a3a, lx * 3);
   }
 
   // Sandbag gun emplacements, one either side, a toy gun behind each.
   const guns: THREE.Vector3[] = [];
   for (const side of [-1, 1]) {
     const gun = at(side * 5.4, -3.8);
-    guns.push(gun.clone());
-    for (let layer = 0; layer < 2; layer++) {
-      for (let i = -4; i <= 4; i++) {
-        const a = (i / 4) * 1.15;
-        // An arc round the front of the gun, each bag along the tangent.
-        const lx = side * 5.4 + Math.sin(a) * 3.1;
-        const lz = -3.8 - Math.cos(a) * 3.1 + layer * 0;
-        const w = at(lx, lz);
-        const ang = yaw - a;
-        p.add(new THREE.BoxGeometry(1.15, 0.42, 0.55), (i + layer) % 2 ? bag : bagDark, w.x, 0.21 + layer * 0.42, w.z, 0, ang);
-        if (layer === 0) solids.box(w.x, 0.42, w.z, 0.6, 0.42, 0.3, ang);
-      }
+    // (He stands beside the trail, not on it.)
+    guns.push(at(side * 6.7, -3.6));
+    // An arc of bags round the front of the gun.
+    bagWall(p, (t) => at(side * 5.4 + Math.sin((t * 2 - 1) * 1.3) * 3.1, -3.8 - Math.cos((t * 2 - 1) * 1.3) * 3.1), 8.1, 3, side + 3);
+    for (let i = -4; i <= 4; i++) {
+      const a = (i / 4) * 1.15;
+      const w = at(side * 5.4 + Math.sin(a) * 3.1, -3.8 - Math.cos(a) * 3.1);
+      solids.box(w.x, 0.42, w.z, 0.6, 0.42, 0.3, yaw - a);
     }
-    // The gun: a barrel on a carriage with wheels and a shield.
-    p.add(tubeZ(0.14, 0.2, 2.6, 8), iron, gun.x, 1.05, gun.z, 0, yaw);
-    for (const w of [-1, 1]) {
-      const wp = at(side * 5.4 + w * 0.8, -3.2);
-      p.add(new THREE.CylinderGeometry(0.55, 0.55, 0.16, 12).rotateZ(Math.PI / 2), timber(WOOD_DARK), wp.x, 0.55, wp.z, 0, yaw);
-    }
-    const sh = at(side * 5.4, -4.8);
-    p.add(new THREE.BoxGeometry(1.8, 1.2, 0.1), iron, sh.x, 1.0, sh.z, 0, yaw);
+    const piece = fieldGun(color);
+    piece.scale.setScalar(0.85);
+    const stand = at(side * 5.4, -4.35);
+    piece.position.copy(stand);
+    piece.rotation.y = yaw;
+    (piece.getObjectByName('barrel') as THREE.Object3D).rotation.x = 0.1;
+    scene.add(frost(piece));
     solids.box(gun.x, 0.6, gun.z, 0.5, 0.6, 0.9, yaw);
+    for (let i = 0; i < 5; i++) {
+      const s0 = at(side * 5.4 - side * 1.75, -3.9 + i * 0.26);
+      shell(p, s0.x, 0, s0.z, 0.85);
+    }
   }
   for (const m of p.buildInto(scene as unknown as THREE.Object3D)) frost(m);
-  return { x, z, r: 13, fire, guns };
+  const spot = (lx: number, lz: number, r: number, to?: THREE.Vector3): Worn => ({ x: at(lx, lz).x, z: at(lx, lz).z, r, to });
+  const worn = [spot(0, 2.5, 3), spot(-5.4, -3.2, 1.9), spot(5.4, -3.2, 1.9), spot(-6.2, 3.8, 1.7), spot(6, 4.6, 1.7), spot(0, 2.5, 0.8, at(0, -13)), spot(0, 2.5, 0.7, at(-5.4, -3)), spot(0, 2.5, 0.7, at(5.4, -3)), spot(0, 2.5, 0.7, at(-3, 6))];
+  scene.add(wornGround(worn, 0.02, EARTH));
+  return { x, z, r: 13, fire, guns, worn };
 }
