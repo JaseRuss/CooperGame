@@ -11,7 +11,7 @@ import { buildJeep, buildTruck } from './Vehicles';
 import { CHRISTMAS } from '../core/season';
 import { bulbs, candyCane, christmasTree, festiveMesh, lightString, presents, put, reindeer, snowman, v3, wreath, type Parts } from '../look/festive';
 import { COARSE_FROM, fromAfar } from '../look/viewers';
-import { frost, pavedMaterial } from '../look/ground';
+import { frost, linePaint, pavedMaterial } from '../look/ground';
 import { flyingFlag } from '../look/flag';
 import { ridgeTent } from './tent';
 import { bagWall, crate, drum } from './stores';
@@ -200,13 +200,7 @@ export class HomeBase {
     scene.add(this.root);
 
     this.beaconMaterial = new THREE.MeshStandardMaterial({ color: 0xffa020, emissive: 0xff8800, emissiveIntensity: 0.2 });
-    this.healRingMaterial = new THREE.MeshStandardMaterial({
-      color: 0xffcc33,
-      emissive: 0xaa7700,
-      emissiveIntensity: 0.5,
-      polygonOffset: true,
-      polygonOffsetFactor: -0.9,
-    });
+    this.healRingMaterial = linePaint(0xe0ac2a, { emissive: 0xaa7700, emissiveIntensity: 0.5, polygonOffsetFactor: -1.2 });
 
     this.buildPad();
     for (const part of this.root.children) part.userData.noSnow = true; // kept swept, so its markings show

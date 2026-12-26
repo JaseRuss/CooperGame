@@ -905,6 +905,9 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
       roughnessFactor = mix(mix(roughnessFactor, 0.72, TOY_GROUND_WET * (1.0 - over) * 0.7), 0.06, damp);
       toySlope *= 1.0 - damp;
       diffuseColor.rgb *= 1.0 - damp * 0.45;
+      #if !defined(USE_ENVMAP) && defined(USE_FOG)
+        diffuseColor.rgb = mix(diffuseColor.rgb, fogColor * 0.3, damp * 0.6); // the sky in it, on Low
+      #endif
       #ifdef TOY_DUSTED
       {
         // Snow that's been walked on all day: deep in the drifts and filling the hollows between the stones, worn through to the earth elsewhere.
@@ -1144,6 +1147,10 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
               float pool = smoothstep(0.7, 0.712, low);
               diffuseColor.rgb *= mix(vec3(1.0), vec3(0.5, 0.46, 0.42), muddy);
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.04, 0.03), pool * 0.8);
+              #if !defined(USE_ENVMAP) && defined(USE_FOG)
+                // (Low quality has no reflections, and a puddle without the sky in it is a stain.)
+                diffuseColor.rgb = mix(diffuseColor.rgb, fogColor * 0.34, pool * 0.9);
+              #endif
               toySlope *= (1.0 - muddy * 0.5) * (1.0 - pool);
               roughnessFactor = mix(mix(roughnessFactor, 0.5, muddy), 0.045, pool);
               // Straw dropped about, a stalk at a time close to.
