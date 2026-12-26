@@ -235,7 +235,7 @@ export class Atmosphere {
     // How light it is out: the sky says.
     const h = uniforms.horizon.value as THREE.Color;
     const day = this.look.airless ? 1 : THREE.MathUtils.smoothstep(h.r * 0.2126 + h.g * 0.7152 + h.b * 0.0722, 0.004, 0.13);
-    this.lens.exposure = this.renderer.toneMappingExposure = filmFor(this.film, day);
+    this.lens.exposure = this.renderer.toneMappingExposure = filmFor(this.film, day, this.look.airless ? 0 : 1 - THREE.MathUtils.smoothstep(uniforms.sunDirection.value.y, 0.26, 0.45));
     if (this.quality === 'low') return;
     this.clouds?.update(uniforms.sunDirection.value);
     const now = performance.now();

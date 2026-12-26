@@ -233,7 +233,7 @@ const ramp = (day: number, dusk: number, night: number, d: number) => (d < 0.5 ?
 const rampColor = (out: THREE.Color, keys: readonly [THREE.Color, THREE.Color, THREE.Color], d: number) =>
   d < 0.5 ? out.lerpColors(keys[0], keys[1], d * 2) : out.lerpColors(keys[1], keys[2], (d - 0.5) * 2);
 const SKY_KEYS = [DAY_SKY, DUSK_SKY, NIGHT_SKY] as const;
-const HEMI_SKY = [new THREE.Color(0xbfd9ff), new THREE.Color(0xf0b890), new THREE.Color(0x7088c4)] as const;
+const HEMI_SKY = [new THREE.Color(0xbfd9ff), new THREE.Color(0x98a2dc), new THREE.Color(0x7088c4)] as const;
 const HEMI_GROUND = [new THREE.Color(0x3a3226), new THREE.Color(0x4a3428), new THREE.Color(0x1d1b26)] as const;
 const SUN_COLOR = [new THREE.Color(0xfff2d9), new THREE.Color(0xff9a55), new THREE.Color(0xaec4ff)] as const;
 
@@ -838,7 +838,7 @@ export class Game {
     this.fog.far = ramp(1700, 1500, 1250, d);
     rampColor(this.hemi.color, HEMI_SKY, d);
     rampColor(this.hemi.groundColor, HEMI_GROUND, d);
-    this.hemi.intensity = ramp(0.35, 0.4, 0.5, d);
+    this.hemi.intensity = ramp(0.35, 0.62, 0.5, d);
     rampColor(this.sun.color, SUN_COLOR, d);
     this.sun.intensity = ramp(4.6, 3.4, 1.2, d);
     // The sun sinks to the horizon, then the moon takes over its job.

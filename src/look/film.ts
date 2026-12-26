@@ -40,14 +40,15 @@ export const nightfall = { dark: 0 };
 
 /**
  * Opens the camera up as it gets dark, and softens the film (by moonlight there's not much colour to see): `day` is 0 at night and 1 in daylight.
+ * `evening` is 1 once the sun's nearly down: it's still light, but the lamps are on.
  * Gives back the exposure. (On Low, only that changes: its film is written into the shaders.)
  */
-export function filmFor(look: Required<FilmLook>, day: number): number {
+export function filmFor(look: Required<FilmLook>, day: number, evening = 0): number {
   film.contrast = THREE.MathUtils.lerp(Math.min(look.contrast, 1.22), look.contrast, day);
   film.saturation = THREE.MathUtils.lerp(Math.min(look.saturation, 0.95), look.saturation, day);
   const exposure = look.exposure * look.night ** (1 - day);
   glare.value = FILM_DEFAULTS.exposure / exposure;
-  nightfall.dark = 1 - day;
+  nightfall.dark = Math.max(1 - day, evening * 0.62);
   return exposure;
 }
 
