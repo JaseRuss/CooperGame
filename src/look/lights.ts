@@ -285,7 +285,7 @@ void main() {
 
 /** Light falling out of a lit window or a row of them onto the ground, `wide` along X and reaching `far` from z 0. It's at y 0. */
 export function windowLight(wide: number, far: number, color: THREE.ColorRepresentation, strength: number): THREE.Mesh {
-  const spill = lightPool(new THREE.Vector3(), 1, color, { value: strength });
+  const spill = lightPool(new THREE.Vector3(), 1, color, { value: strength * (CHRISTMAS ? 0.5 : 1) }); // (snow's bright enough already)
   spill.scale.set(wide * 0.62, 1, far);
   return spill;
 }

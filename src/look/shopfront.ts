@@ -6,15 +6,15 @@ export interface ShopInside {
   half: number;
   tall: number;
   deep: number;
-  /** Aisles of shelves, or a counter with lit menus over it and tables in front. */
-  kind: 'shelves' | 'counter';
+  /** Aisles of shelves, a counter with lit menus over it and tables in front, or a hall with rows of seats and boards of departures. */
+  kind: 'shelves' | 'counter' | 'hall';
   color: number;
 }
 
 const INSIDE = /* glsl */ `
 struct ShopNight { float dark; };
 uniform ShopNight shopNight;
-uniform vec4 shopSize; // half its width, height, depth, and 1 if it's a counter
+uniform vec4 shopSize; // half its width, height, depth, and 0 for shelves, 1 for a counter or 2 for a hall
 uniform vec3 shopColor;
 varying vec3 vShopAt;
 varying vec3 vShopEye;
@@ -62,12 +62,13 @@ vec3 shopInside(vec3 p, vec3 d) {
   float t = max(min(ends.x, min(ends.y, ends.z)), 0.0);
   int hit = ends.y <= t ? 0 : ends.z <= t ? 1 : 2;
   bool counter = shopSize.w > 0.5;
+  bool hall = shopSize.w > 1.5;
   // The shelves run away from you, so their ends come first and then, down the aisles, their sides.
-  float apart = counter ? 3.1 : 3.4;
+  float apart = hall ? 5.0 : counter ? 3.1 : 3.4;
   float thick = counter ? 0.62 : 0.52;
-  float top = counter ? 1.15 : 1.95;
+  float top = hall ? 0.85 : counter ? 1.15 : 1.95;
   float near = 2.6;
-  float back = room.z - (counter ? 5.0 : 2.4);
+  float back = room.z - (hall ? 9.0 : counter ? 5.0 : 2.4);
   vec3 dress = vec3(0.0); // along, up, and which
   float tEnd = -(near + p.z) / dir.z;
   if (tEnd < t) {
@@ -105,12 +106,22 @@ vec3 shopInside(vec3 p, vec3 d) {
     lit = 1.0;
   } else if (hit == 0) {
     float tile = max(shopBar(at.x / 0.6 + 0.5, 0.02, soft / 0.6), shopBar(at.z / 0.6 + 0.5, 0.02, soft / 0.6)) * (1.0 - smoothstep(0.02, 0.08, blur));
-    c = (counter ? mix(vec3(0.6, 0.12, 0.08), vec3(0.75, 0.7, 0.6), mod(floor(at.x / 0.6) + floor(at.z / 0.6), 2.0)) : vec3(0.5, 0.49, 0.46)) * (1.0 - 0.3 * tile);
+    c = (hall ? vec3(0.44, 0.43, 0.41) : counter ? mix(vec3(0.6, 0.12, 0.08), vec3(0.75, 0.7, 0.6), mod(floor(at.x / 0.6) + floor(at.z / 0.6), 2.0)) : vec3(0.5, 0.49, 0.46)) * (1.0 - 0.3 * tile);
     // Polished: it has the lights in it.
     c += 0.42 * shopLamps((p + dir * t * (1.0 + room.y / max(p.y, 0.3))).xz, 0.7) * pow(1.0 - clamp(-dir.y, 0.0, 1.0), 2.0);
   } else if (hit == 1) {
     c = mix(vec3(0.62, 0.6, 0.55), shopColor, smoothstep(0.0, soft, at.y - 3.1) * smoothstep(0.0, soft, 4.3 - at.y));
-    if (counter) {
+    if (hall) {
+      // The desks, with a board over each, and big boards of flights above them.
+      vec2 desk = vec2(at.x / 4.2, at.y);
+      c = mix(vec3(0.5, 0.36, 0.2) * (0.8 + 0.2 * shopBar(at.x / 0.5, 0.94, soft / 0.5)), shopColor, step(at.y, 3.2) * step(2.5, at.y));
+      c = mix(c, vec3(2.0, 1.9, 1.6), shopBar(desk.x, 0.4, soft / 4.2) * smoothstep(0.0, soft, at.y - 2.65) * smoothstep(0.0, soft, 3.05 - at.y));
+      c = mix(c, mix(vec3(0.7), shopColor * 0.9, shopBar(desk.x, 0.12, soft / 4.2)), step(at.y, 1.1) * shopBar(desk.x, 0.66, soft / 4.2));
+      float board = shopBar(at.x / 16.0, 0.5, soft / 16.0) * smoothstep(0.0, soft, at.y - 3.9) * smoothstep(0.0, soft, 6.1 - at.y);
+      float line = floor(at.y / 0.2);
+      float letters = shopBar(at.y / 0.2, 0.5, soft / 0.2) * step(0.35, shopHash(vec2(floor(at.x / 0.14), line))) * step(0.12, fract(at.x / 1.9 + 0.2 * shopHash(vec2(line, 2.0))));
+      c = mix(c, vec3(0.012) + vec3(2.4, 1.5, 0.35) * mix(0.3, letters, 1.0 - smoothstep(0.04, 0.12, blur)) * step(at.y, 5.9), board);
+    } else if (counter) {
       // The menus, over the kitchen's hatch, and the counter.
       float board = shopBar(at.x / 3.1, 0.92, soft / 3.1) * smoothstep(0.0, soft, at.y - 2.5) * smoothstep(0.0, soft, 3.7 - at.y);
       vec2 on = vec2(fract(at.x / 3.1), at.y);
@@ -127,9 +138,13 @@ vec3 shopInside(vec3 p, vec3 d) {
     }
     lit *= 0.9;
   } else if (hit == 2) {
-    c = counter ? mix(shopColor * 0.8, vec3(0.7, 0.66, 0.58), smoothstep(0.0, soft, at.y - 1.3)) : at.y < 2.4 ? shopGoods(vec2(-at.z, at.y), 8.0, blur) : vec3(0.6, 0.58, 0.53);
+    c = hall ? vec3(0.56, 0.54, 0.49) : counter ? mix(shopColor * 0.8, vec3(0.7, 0.66, 0.58), smoothstep(0.0, soft, at.y - 1.3)) : at.y < 2.4 ? shopGoods(vec2(-at.z, at.y), 8.0, blur) : vec3(0.6, 0.58, 0.53);
   } else if (hit == 5) {
     c = vec3(0.4, 0.38, 0.35);
+  } else if (hall) {
+    // Rows of seats, back to back.
+    c = shopColor * (0.35 + 0.65 * smoothstep(0.3, 0.42, dress.y)) * (hit == 4 ? 0.45 + 0.55 * shopBar(dress.x / 0.62, 0.86, soft / 0.62) : 0.8);
+    c = mix(c, vec3(0.05), step(dress.y, 0.34));
   } else if (counter) {
     // Benches and tables.
     c = mix(vec3(0.55, 0.05, 0.04), vec3(0.62, 0.5, 0.36), smoothstep(0.0, soft, dress.y - 0.95));
@@ -159,7 +174,7 @@ export function shopGlass(shop: ShopInside, front: number): THREE.MeshPhysicalMa
   mat = new THREE.MeshPhysicalMaterial({ color: 0x05070a, roughness: 0.045, emissive: 0xffffff, envMapIntensity: 2.4, ior: 1.9 });
   const uniforms = {
     shopNight: { value: nightfall },
-    shopSize: { value: new THREE.Vector4(shop.half, shop.tall, shop.deep, shop.kind === 'counter' ? 1 : 0) },
+    shopSize: { value: new THREE.Vector4(shop.half, shop.tall, shop.deep, ['shelves', 'counter', 'hall'].indexOf(shop.kind)) },
     shopColor: { value: new THREE.Color(shop.color) },
     shopFront: { value: front },
   };

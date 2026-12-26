@@ -24,7 +24,7 @@ import { waterMaterial, waterMesh } from '../look/water';
 import { buildLakeside } from './lakeside';
 import { underfoot } from './footing';
 import { plastic, ARMY_TAN } from '../utils/plastic';
-import { ironwork, masonry } from '../look/aged';
+import { ironwork } from '../look/aged';
 import { mulberry32 } from '../utils/rng';
 import { PartBuilder } from '../utils/modelKit';
 import { WORLD_SEED } from '../core/config';
@@ -33,41 +33,16 @@ import { WIND } from '../look/smoke';
 import { toyJet } from './jet';
 import { skidMarks } from './skids';
 import { corrugatedArch } from './yard';
+import { TERMINAL, controlTower, hangarDoors, searchRadar, terminal } from './airfield';
 import { SHOP, SHOPS, carParkFittings, carParkLamp, shopsTotem, trolleyShelter } from './retailPark';
 
 const ASPHALT = 0x45484d;
+const APRON_SLABS = 0x8b8c86;
 const LINE_WHITE = 0xf2f0e6;
 /** Where the middles of the shops are, back from the middle of their site. */
 const SHOPS_Z = -56;
 const TROLLEYS = 0x56686a;
 const CAR_SCALE = 1.7; // Kenney Car Kit → roughly tank-length cars
-
-function canvasSign(text: string, bg: string, fg: string, w = 512, h = 128): THREE.MeshStandardMaterial {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext('2d') as CanvasRenderingContext2D;
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = fg;
-  ctx.font = `900 ${Math.floor(h * 0.6)}px "Segoe UI", Impact, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, w / 2, h / 2 + 4);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 });
-}
-
-function box(w: number, h: number, d: number, mat: THREE.Material, parent: THREE.Object3D, x: number, y: number, z: number): THREE.Mesh {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-  m.position.set(x, y, z);
-  m.castShadow = true;
-  m.receiveShadow = true;
-  m.userData.noSnow = true; // ploughed
-  parent.add(m);
-  return m;
-}
 
 /** A flat, ground-hugging surface: tarmac, or with `slab` concrete in slabs that wide (and `edge`: see `pavedMaterial`). */
 function flat(w: number, d: number, color: number, parent: THREE.Object3D, x: number, y: number, z: number, slab = 0, edge?: string): THREE.Mesh {
@@ -284,8 +259,6 @@ export class LandmarkSet {
     const g = this.siteGroup(site);
     const half = siteLocalHalf(site);
     const khaki = ironwork(0xb9a57a, 0.7);
-    const cream = masonry(0xefe3c8);
-    const glass = new THREE.MeshPhysicalMaterial({ color: 0x2d4a6a, roughness: 0.1, clearcoat: 1 });
     const marking = linePaint(LINE_WHITE);
     const yellow = linePaint(0xe0ac2a);
 
@@ -299,7 +272,7 @@ export class LandmarkSet {
     const alongX = `dot(${off}, vec2(${cos}, -(${sin})))`;
     const alongZ = `(dot(${off}, vec2(${sin}, ${cos})) - ${APRON.z.toFixed(1)})`;
     const roads = `max(${(SITE_ROAD_WIDTH / 2).toFixed(1)} - abs(${alongX} - ${AIRPORT_ACCESS_X.toFixed(1)}), ${(SITE_ROAD_WIDTH / 2).toFixed(1)} - abs(${alongZ}))`;
-    flat(APRON.halfX * 2, APRON.halfZ * 2, 0x8b8c86, g, 0, 0.06, APRON.z, 6, `max(min(${APRON.halfX.toFixed(1)} - abs(${alongX}), ${APRON.halfZ.toFixed(1)} - abs(${alongZ})), ${roads})`);
+    flat(APRON.halfX * 2, APRON.halfZ * 2, APRON_SLABS, g, 0, 0.06, APRON.z, 6, `max(min(${APRON.halfX.toFixed(1)} - abs(${alongX}), ${APRON.halfZ.toFixed(1)} - abs(${alongZ})), ${roads})`);
 
     // Landside access road (front edge → apron, between the hangars and the tower) and service
     // roads from each end of the site to the apron: these are where the highways join.
@@ -336,6 +309,11 @@ export class LandmarkSet {
 
     this.dressRunway(g, runwayLen, marking, yellow);
 
+    // Paving from the apron's front to the buildings. (It starts further in, as slabs are missing along that edge.)
+    const pave = (x: number, wide: number, to: number) => {
+      const from = APRON.z + APRON.halfZ - 8;
+      flat(wide, to - from, APRON_SLABS, g, x, 0.09, (from + to) / 2, 6);
+    };
     // Hangars: half-cylinder huts facing the apron.
     for (const x of [-150, -90, -30]) {
       const hangar = new THREE.Group();
@@ -346,49 +324,37 @@ export class LandmarkSet {
       shell.castShadow = true;
       shell.receiveShadow = true;
       hangar.add(shell);
-      const door = new THREE.Mesh(new THREE.CircleGeometry(13.5, 20, 0, Math.PI), plastic(0x2a2a24));
-      door.position.set(0, 0.05, -17.05);
-      door.rotation.y = Math.PI;
-      hangar.add(door);
-      this.destructible(g, hangar, 300, 0xb9a57a);
+      const doors = hangarDoors(Math.round((x + 210) / 60));
+      doors.position.z = -17;
+      doors.rotation.y = Math.PI;
+      hangar.add(doors);
+      this.destructible(g, hangar, 300, 0xb9a57a, shell);
+      pave(x, 29, 118 - 17 + 1);
     }
 
     // Control tower with a spinning radar.
     const tower = new THREE.Group();
     tower.position.set(90, 0, 112);
     g.add(tower);
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 3, 20, 14), cream);
-    shaft.position.y = 10;
-    shaft.castShadow = true;
-    tower.add(shaft);
-    const cab = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 4.5, 4.5, 8), glass);
-    cab.position.y = 22.2;
-    tower.add(cab);
-    const cabRoof = new THREE.Mesh(new THREE.CylinderGeometry(6.2, 6.2, 0.8, 8), plastic(0xd94141));
-    cabRoof.position.y = 24.8;
-    cabRoof.castShadow = true;
-    tower.add(cabRoof);
-    const radar = new THREE.Group();
-    radar.position.y = 26.5;
-    tower.add(radar);
-    box(0.4, 2.4, 0.4, plastic(0x8d9399), radar, 0, 0, 0);
-    box(6, 1.6, 0.3, plastic(0xefefef), radar, 0, 1.4, 0);
+    const radar = searchRadar();
+    radar.position.y = 26.3;
+    const works = controlTower();
+    works.rotation.y = Math.PI; // its door faces the apron
+    tower.add(works, radar);
     this.radars.push(radar);
     this.destructible(g, tower, 220, 0xefe3c8);
+    pave(90, 13, 112 + 6);
 
-    // Terminal building with glass frontage and sign.
-    const terminal = new THREE.Group();
-    terminal.position.set(200, 0, 120);
-    g.add(terminal);
-    box(110, 11, 26, cream, terminal, 0, 5.5, 0);
-    box(106, 5, 0.5, glass, terminal, 0, 4.5, -13.1);
-    box(111, 1, 27, plastic(0x2fa4a8), terminal, 0, 11.3, 0);
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(30, 4), canvasSign('AIRPORT', '#fffaf0', '#2fa4a8'));
-    sign.position.set(0, 13.8, -9);
-    sign.rotation.y = Math.PI;
-    terminal.add(sign);
-    box(30.4, 4.4, 0.3, cream, terminal, 0, 13.8, -8.8);
-    this.destructible(g, terminal, 320, 0xefe3c8);
+    // The terminal, facing the apron.
+    const hall = terminal();
+    hall.position.set(200, 0, 120);
+    hall.rotation.y = Math.PI;
+    g.add(hall);
+    const solid = new THREE.Mesh(new THREE.BoxGeometry(TERMINAL.wide + 1, TERMINAL.tall, TERMINAL.deep + 1).translate(0, TERMINAL.tall / 2, 0));
+    hall.add(solid);
+    this.destructible(g, hall, 320, 0xefe3c8, solid);
+    hall.remove(solid);
+    pave(200, TERMINAL.wide + 16, 120 + TERMINAL.deep / 2 + 6);
 
     // Parked enemy planes on the apron.
     const planeSpots = [-150, -80, 0, 80, 150];
