@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Specks, type Speck, type SpeckKind } from '../look/smoke';
+import { Specks, WIND, type Speck, type SpeckKind } from '../look/smoke';
 import { viewer } from '../look/viewers';
 
 interface Particle extends Speck {
@@ -72,8 +72,6 @@ interface SmokeSource {
 
 const MAX_SMOKE_SOURCES = 24;
 const SMOKE_PUFFS_PER_SEC = 3;
-/** The wind the smoke leans on. */
-const WIND = new THREE.Vector3(1.3, 0, 0.5);
 
 const UP = new THREE.Vector3(0, 1, 0);
 /** A spark's own light: far brighter than white. */

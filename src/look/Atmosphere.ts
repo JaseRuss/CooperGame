@@ -38,6 +38,11 @@ export interface SkyLook {
    * which way (x, z) they're highest, and how hazy they are (1, unless you can see the edge of the level: then less, and there's land beyond it).
    */
   hills?: { tall: number; jagged?: number; color?: number; toward?: [number, number]; haze?: number };
+  /**
+   * Fields and woods from the edge of the level to those hills: their colour, how high up they lie, and how much
+   * the fog may hide (it stops there, so that the land goes on fading instead of ending in a wall of mist).
+   */
+  plain?: { color: number; level?: number; haze: number };
   /** Whose sky Father Christmas may cross at the moment, at Christmas: nobody's if it's empty, and he never comes if it's left out. */
   santa?: () => THREE.Vector3[];
 }
@@ -132,7 +137,16 @@ export class Atmosphere {
       hills: { value: new THREE.Vector4(look.hills?.tall ?? 0, look.hills?.jagged ?? 1, ...(look.hills?.toward ?? [0, 0])) },
       hillColor: { value: new THREE.Color(look.hills?.color ?? 0x59683f) },
       hillHaze: { value: look.hills?.haze ?? 1 },
+      plain: { value: new THREE.Vector4(0, 0, 0, -1e5) },
+      airTo: { value: new THREE.Vector3(1e6, 2e6, 1) },
     };
+    if (look.plain) {
+      const c = new THREE.Color(CHRISTMAS ? 0xb9c3cc : look.plain.color);
+      this.uniforms.plain.value.set(c.r, c.g, c.b, look.plain.level ?? 0);
+      this.uniforms.airTo.value.z = look.plain.haze;
+      const thickens = 'smoothstep( fogNear, fogFar, vFogDepth )';
+      THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace(thickens, `${look.plain.haze.toFixed(3)} * ${thickens}`);
+    }
     if (CHRISTMAS) this.uniforms.hillColor.value.lerp(new THREE.Color(0xc4d0dc), 0.75);
     shareSky(this.uniforms);
     fillWater(this.lens);
@@ -194,6 +208,7 @@ export class Atmosphere {
       air.sun.copy(this.uniforms.sunDirection.value);
       air.near = fog?.near ?? 1e6;
       air.far = fog?.far ?? 2e6;
+      this.uniforms.airTo.value.setX(air.near).setY(air.far);
       air.contact = this.sun.intensity > 0.05 ? 1 : 0;
       air.glow.copy(this.uniforms.sunColor.value).multiplyScalar((this.look.glow ?? 0.25) * (fog ? 1 : 0));
     } else {

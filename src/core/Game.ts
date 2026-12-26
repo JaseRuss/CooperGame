@@ -557,10 +557,10 @@ export class Game {
     container.appendChild(this.renderer.domElement);
 
     // Skip scenery beyond the opaque fog. Night skies also contain distant, unfogged flares.
-    this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, DARK ? 4000 : (JUNGLE ? JUNGLE_FOG_FAR : DAY_FOG_FAR) + 60);
+    this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, JUNGLE ? JUNGLE_FOG_FAR + 60 : 4000);
     this.cameraRig = new CameraRig(this.camera);
     this.cameraRig1 = this.cameraRig;
-    this.camera2 = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, DARK ? 4000 : (JUNGLE ? JUNGLE_FOG_FAR : DAY_FOG_FAR) + 60);
+    this.camera2 = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, JUNGLE ? JUNGLE_FOG_FAR + 60 : 4000);
     this.cameraRig2 = new CameraRig(this.camera2);
     this.input = new InputManager(this.renderer.domElement);
     this.hud = new HUD(container);
@@ -612,7 +612,7 @@ export class Game {
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
     this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, {
-      ...(JUNGLE ? { zenith: 0x7fa8a8, clouds: 0.7, hills: { tall: 0.1, jagged: 1.6, color: 0x2f4a2a } } : { zenith: 0x2f6fc4, clouds: 0.42, hills: { tall: 0.055, jagged: 0.9 } }),
+      ...(JUNGLE ? { zenith: 0x7fa8a8, clouds: 0.7, hills: { tall: 0.1, jagged: 1.6, color: 0x2f4a2a } } : { zenith: 0x2f6fc4, clouds: 0.42, hills: { tall: 0.055, jagged: 0.9 }, plain: { color: 0x858b42, haze: 0.36 } }),
       shadows: { near: 55, far: 420 },
       reflections: 1,
       santa: HAS_NIGHT_SKY ? () => this.darkSkies() : undefined,

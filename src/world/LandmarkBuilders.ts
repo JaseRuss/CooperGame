@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Building } from './Building';
 import { Tree, LAMP_SIZE } from './Tree';
 import type { HitRegistry } from '../combat/HitRegistry';
@@ -22,7 +23,8 @@ import { ironwork, masonry } from '../look/aged';
 import { mulberry32 } from '../utils/rng';
 import { PartBuilder } from '../utils/modelKit';
 import { WORLD_SEED } from '../core/config';
-import { frost } from '../look/ground';
+import { frost, linePaint, pavedMaterial, roadMaterial } from '../look/ground';
+import { WIND } from '../look/smoke';
 
 const ASPHALT = 0x45484d;
 const LINE_WHITE = 0xf2f0e6;
@@ -55,13 +57,15 @@ function box(w: number, h: number, d: number, mat: THREE.Material, parent: THREE
   return m;
 }
 
-/** A flat, ground-hugging painted surface (asphalt, markings). */
-function flat(w: number, d: number, color: number, parent: THREE.Object3D, x: number, y: number, z: number, offset = -2): THREE.Mesh {
-  const m = new THREE.Mesh(
-    new THREE.PlaneGeometry(w, d),
-    new THREE.MeshStandardMaterial({ color, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: offset * 0.15, polygonOffsetUnits: offset }),
-  );
-  m.rotation.x = -Math.PI / 2;
+/** A flat, ground-hugging surface: tarmac, or with `slab` concrete in slabs that wide. */
+function flat(w: number, d: number, color: number, parent: THREE.Object3D, x: number, y: number, z: number, slab = 0): THREE.Mesh {
+  const under = { polygonOffset: true, polygonOffsetFactor: -0.3, polygonOffsetUnits: -2 };
+  const geo = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
+  // Across it and along it, in metres, along being whichever way it's longer.
+  const at = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < at.count; i++) uv.setXY(i, w > d ? at.getZ(i) : at.getX(i), w > d ? at.getX(i) : at.getZ(i));
+  const m = new THREE.Mesh(geo, slab ? pavedMaterial(slab, { color, ...under }) : roadMaterial(Math.min(w, d), { tarmac: color, line: 0, edges: false, ragged: 0.5 }, under));
   m.position.set(x, y, z);
   m.receiveShadow = true;
   parent.add(m);
@@ -123,6 +127,61 @@ function toyJet(color: number): THREE.Group {
   p.buildInto(g);
   return g;
 }
+let arch: THREE.BufferGeometry | null = null;
+/** A hangar's shell, 15 m high and 34 long: sheets of iron with the corrugations running over the top, and flat ends. */
+function corrugatedArch(): THREE.BufferGeometry {
+  if (arch) return arch;
+  const sheet = new THREE.CylinderGeometry(15, 15, 34, 24, 34 * 5, true, -Math.PI / 2, Math.PI);
+  const at = sheet.attributes.position;
+  const nor = sheet.attributes.normal;
+  const TURN = (Math.PI * 2) / 0.85;
+  for (let i = 0; i < at.count; i++) {
+    const [nx, nz, y] = [nor.getX(i), nor.getZ(i), at.getY(i)];
+    const out = 15 + Math.sin(y * TURN) * 0.09;
+    const slope = -Math.cos(y * TURN) * 0.09 * TURN;
+    const long = Math.hypot(1, slope);
+    at.setXYZ(i, nx * out, y, nz * out);
+    nor.setXYZ(i, nx / long, slope / long, nz / long);
+  }
+  const ends = [17, -17].map((y) => new THREE.CircleGeometry(15.05, 24, 0, Math.PI).rotateX(y > 0 ? -Math.PI / 2 : Math.PI / 2).rotateY(y > 0 ? Math.PI : 0).translate(0, y, 0));
+  arch = mergeGeometries([sheet, ...ends])?.rotateX(-Math.PI / 2) ?? sheet;
+  return arch;
+}
+
+let skids: THREE.MeshBasicMaterial | null = null;
+/** Rubber left where wheels touch down: hundreds of black streaks one over another, thickest down two lanes. */
+function skidMarks(): THREE.MeshBasicMaterial {
+  if (skids) return skids;
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 128;
+  const ctx = c.getContext('2d') as CanvasRenderingContext2D;
+  const rng = mulberry32(27);
+  for (let i = 0; i < 420; i++) {
+    const long = 90 + rng() * 330;
+    const x = 512 + (rng() + rng() - 1) * 420 - long / 2;
+    const y = 64 + (rng() < 0.5 ? -1 : 1) * 19 + (rng() + rng() - 1) * 30;
+    const fade = ctx.createLinearGradient(x, 0, x + long, 0);
+    fade.addColorStop(0, 'rgba(12,12,13,0)');
+    fade.addColorStop(0.25 + rng() * 0.4, `rgba(12,12,13,${0.06 + rng() * 0.16})`);
+    fade.addColorStop(1, 'rgba(12,12,13,0)');
+    ctx.fillStyle = fade;
+    ctx.fillRect(x, y, long, 1 + rng() * 2.5);
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  skids = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -0.9, polygonOffsetUnits: -6 });
+  return skids;
+}
+
+const sockCloths = new Map<number, THREE.MeshStandardMaterial>();
+const sockCloth = (color: number): THREE.MeshStandardMaterial => {
+  let mat = sockCloths.get(color);
+  if (!mat) sockCloths.set(color, (mat = new THREE.MeshStandardMaterial({ color, roughness: 0.9, side: THREE.DoubleSide })));
+  return mat;
+};
+
 /** Builds lakes, shopping malls and the airfield. Returns their destructible pieces. */
 export class LandmarkSet {
   readonly buildings: Building[] = [];
@@ -235,7 +294,7 @@ export class LandmarkSet {
 
     // Car park asphalt covering the lot out to its front and side edges, where the highways join.
     flat(half.x * 2, half.z - MALL_LOT_BACK_Z, ASPHALT, g, 0, 0.06, (half.z + MALL_LOT_BACK_Z) / 2);
-    flat(half.x * 2 - 10, 10, 0xc9c3b3, g, 0, 0.07, -27); // pavement along the shopfronts
+    flat(half.x * 2 - 10, 10, 0xb3ada0, g, 0, 0.07, -27, 1.2); // pavement along the shopfronts
 
     shops.forEach((shop, i) => {
       const x = (i - 1) * 50;
@@ -255,7 +314,7 @@ export class LandmarkSet {
     });
 
     // Painted bays: two double rows of stalls.
-    const lineMat = new THREE.MeshBasicMaterial({ color: LINE_WHITE, polygonOffset: true, polygonOffsetFactor: -0.6, polygonOffsetUnits: -4 });
+    const lineMat = linePaint(LINE_WHITE);
     const lineGeo = new THREE.PlaneGeometry(0.3, 5.5).rotateX(-Math.PI / 2);
     const bays: { x: number; z: number; facing: number }[] = [];
     const lines = new THREE.InstancedMesh(lineGeo, lineMat, 200);
@@ -313,14 +372,14 @@ export class LandmarkSet {
     const khaki = ironwork(0xb9a57a, 0.7);
     const cream = masonry(0xefe3c8);
     const glass = new THREE.MeshPhysicalMaterial({ color: 0x2d4a6a, roughness: 0.1, clearcoat: 1 });
-    const marking = new THREE.MeshBasicMaterial({ color: LINE_WHITE, polygonOffset: true, polygonOffsetFactor: -0.6, polygonOffsetUnits: -4 });
-    const yellow = new THREE.MeshBasicMaterial({ color: 0xf2c230, polygonOffset: true, polygonOffsetFactor: -0.6, polygonOffsetUnits: -4 });
+    const marking = linePaint(LINE_WHITE);
+    const yellow = linePaint(0xe0ac2a);
 
     const runwayLen = half.x * 2 - 40;
     flat(runwayLen, 40, ASPHALT, g, 0, 0.06, -70);
     flat(runwayLen - 120, 16, ASPHALT, g, 0, 0.06, -10);
     for (const x of [-runwayLen / 2 + 90, runwayLen / 2 - 90]) flat(16, 60, ASPHALT, g, x, 0.065, -40);
-    flat(APRON.halfX * 2, APRON.halfZ * 2, 0x55595e, g, 0, 0.06, APRON.z);
+    flat(APRON.halfX * 2, APRON.halfZ * 2, 0x8b8c86, g, 0, 0.06, APRON.z, 6);
 
     // Landside access road (front edge → apron, between the hangars and the tower) and service
     // roads from each end of the site to the apron: these are where the highways join.
@@ -355,13 +414,15 @@ export class LandmarkSet {
     taxiLine.position.set(0, 0.12, -10);
     g.add(taxiLine);
 
+    this.dressRunway(g, runwayLen, marking, yellow);
+
     // Hangars: half-cylinder huts facing the apron.
     for (const x of [-150, -90, -30]) {
       const hangar = new THREE.Group();
       hangar.position.set(x, 0, 118);
       g.add(hangar);
       // Half cylinder (the +Z half, caps included) turned so the arch stands up and runs along Z.
-      const shell = new THREE.Mesh(new THREE.CylinderGeometry(15, 15, 34, 20, 1, false, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2), khaki);
+      const shell = new THREE.Mesh(corrugatedArch(), khaki);
       shell.castShadow = true;
       shell.receiveShadow = true;
       hangar.add(shell);
@@ -430,6 +491,77 @@ export class LandmarkSet {
       }
       plane.critExplosionScale = 2.2;
     }
+  }
+
+  /** What else a runway has: its numbers, the marks to land on, the rubber that's left there, lamps down both sides and a windsock. */
+  private dressRunway(g: THREE.Group, long: number, white: THREE.Material, yellow: THREE.Material): void {
+    const Z = -70;
+    const marks: THREE.BufferGeometry[] = [];
+    const mark = (w: number, d: number, x: number, z: number) => marks.push(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, 0.12, z));
+    for (const end of [-1, 1]) {
+      const from = long / 2;
+      for (const s of [-1, 1]) {
+        mark(30, 5, end * (from - 130), Z + s * 8.5);
+        for (let k = 0; k < 3; k++) mark(16, 1.5, end * (from - 86), Z + s * (6 + k * 2.4));
+      }
+      // The number's to be read as you come in to land.
+      const c = document.createElement('canvas');
+      c.width = c.height = 128;
+      const ctx = c.getContext('2d') as CanvasRenderingContext2D;
+      ctx.fillStyle = '#fff';
+      ctx.font = '700 104px "Arial Narrow", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(end < 0 ? '09' : '27', 64, 70);
+      const number = new THREE.Mesh(new THREE.PlaneGeometry(10, 15).rotateX(-Math.PI / 2).rotateY(end < 0 ? -Math.PI / 2 : Math.PI / 2), linePaint(LINE_WHITE, { alphaMap: new THREE.CanvasTexture(c), alphaTest: 0.5 }));
+      number.position.set(end * (from - 50), 0.12, Z);
+      number.receiveShadow = true;
+      g.add(number);
+      const rubber = new THREE.Mesh(new THREE.PlaneGeometry(190, 15).rotateX(-Math.PI / 2), skidMarks());
+      rubber.position.set(end * (from - 135), 0.13, Z);
+      g.add(rubber);
+    }
+    // A line down each edge, and the taxiways' curves on and off.
+    for (const s of [-1, 1]) mark(long - 14, 0.9, 0, Z + s * 18.4);
+    const lines = new THREE.Mesh(mergeGeometries(marks), white);
+    lines.receiveShadow = true;
+    g.add(lines);
+    const links = [-1, 1].map((s) => new THREE.PlaneGeometry(0.6, 42).rotateX(-Math.PI / 2).translate(s * (long / 2 - 90), 0.12, -31));
+    const link = new THREE.Mesh(mergeGeometries(links), yellow);
+    link.receiveShadow = true;
+    g.add(link);
+    // Lamps: white down the runway, blue down the taxiway.
+    const lamps = (color: number, spots: [number, number][]) => {
+      const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.16, 8, 5).scale(1, 1.2, 1), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.6, roughness: 0.3 }), spots.length);
+      const stem = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.06, 0.11, 0.42, 6), plastic(0x3a3d3a), spots.length);
+      const m = new THREE.Matrix4();
+      spots.forEach(([x, z], i) => {
+        mesh.setMatrixAt(i, m.makeTranslation(x, 0.52, z));
+        stem.setMatrixAt(i, m.makeTranslation(x, 0.21, z));
+      });
+      g.add(mesh, stem);
+    };
+    const along = (from: number, to: number, step: number, zs: number[]) => {
+      const out: [number, number][] = [];
+      for (let x = from; x <= to; x += step) for (const z of zs) out.push([x, z]);
+      return out;
+    };
+    lamps(0xfff2d0, along(-long / 2 + 5, long / 2 - 5, 30, [Z - 21, Z + 21]));
+    lamps(0x4a7dff, along(-long / 2 + 110, long / 2 - 110, 24, [-19, -1.2]));
+    // A windsock, out with the wind that the smoke and the grass lean on.
+    const p = new PartBuilder();
+    p.add(new THREE.CylinderGeometry(0.09, 0.14, 7, 8), plastic(0xe8e4d8), 0, 3.5, 0);
+    const out = new THREE.Vector3(WIND.x, 0, WIND.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), -g.rotation.y).normalize();
+    for (let k = 0; k < 5; k++) {
+      const t = 0.35 + k * 0.62;
+      const r = 0.52 - k * 0.065;
+      const sag = -0.05 * k * k;
+      p.add(new THREE.CylinderGeometry(r - 0.065, r, 0.64, 12, 1, true).rotateX(Math.PI / 2), k % 2 ? sockCloth(0xf1ede2) : sockCloth(0xe0561d), out.x * t, 6.75 + sag, out.z * t, k * 0.1, Math.atan2(out.x, out.z), 0);
+    }
+    const sock = new THREE.Group();
+    p.buildInto(sock);
+    sock.position.set(-long / 2 + 150, 0, -102);
+    g.add(sock);
   }
 
   update(dt: number): void {

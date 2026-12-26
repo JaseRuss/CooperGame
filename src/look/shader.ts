@@ -609,6 +609,17 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
         #endif
       }
       #endif
+      #ifdef TOY_LINE
+      {
+        // A painted line: chipped, scuffed and driven over.
+        float chips = mix(0.5, toyNoise(at * 8.0).x * 0.5 + toyNoise(at * 25.0).x * 0.5, toyNear);
+        float trodden = toyNoise(at * 0.35 + 33.0).x * 0.6 + toyNoise(at * 1.4 + 14.0).x * 0.4;
+        if (0.62 + (chips - 0.5) * 0.9 - 0.55 * smoothstep(0.5, 0.85, trodden) < 0.3) discard;
+        diffuseColor.rgb = plain * (0.78 + 0.3 * chips) * (1.0 - 0.3 * smoothstep(0.45, 0.8, trodden));
+        roughnessFactor = 0.7;
+        toySlope = vec2(0.0);
+      }
+      #endif
       #ifdef TOY_SHORE
       {
         // Bare earth, dark and wet where the water laps it, running out raggedly into the grass.
@@ -781,6 +792,12 @@ export function groundDetail<T extends THREE.Material>(mat: T, kind: Ground, wet
  */
 export function pavedDetail<T extends THREE.Material>(mat: T, slab: number, under?: number, snow = false): T {
   define(mat, { TOY_PAVED: slab.toFixed(3), ...(under === undefined ? {} : { TOY_PAVED_UNDER: glsl(under) }), ...(snow ? { TOY_PAVED_SNOW: '' } : {}) });
+  return mat;
+}
+
+/** Makes it a line painted on whatever's under it, long enough ago to have worn. */
+export function lineDetail<T extends THREE.Material>(mat: T): T {
+  define(mat, { TOY_LINE: '' });
   return mat;
 }
 

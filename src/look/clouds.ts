@@ -111,7 +111,10 @@ function heaps(cover: number): THREE.DataTexture {
     // A few big ones, and a lot of scraps.
     const size = (260 + 1250 * rng() ** 2.2) * (0.75 + cover * 0.6);
     // Leave some blue straight overhead, or it's a lid.
-    if (cover < 0.75 && Math.hypot(((x + TILE / 2) % TILE) - TILE / 2, ((z + TILE / 2) % TILE) - TILE / 2) < 1500 + size) continue;
+    const off = Math.hypot(((x + TILE / 2) % TILE) - TILE / 2, ((z + TILE / 2) % TILE) - TILE / 2);
+    if (cover < 0.75 && off < 1500 + size) continue;
+    // A scrap that's nearly overhead is only a smudge, seen from underneath.
+    if (off < 3600 && size < 700) continue;
     const lean = rng() * Math.PI;
     const puffs = 4 + Math.floor(size / 130);
     for (let k = 0; k < puffs; k++) {

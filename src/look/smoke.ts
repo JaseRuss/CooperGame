@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import type { Lens } from './Lens';
 import { TOY_NOISE } from './shader';
 
+/** The wind that smoke leans on. */
+export const WIND = new THREE.Vector3(1.3, 0, 0.5);
+
 /** What a speck in the air is: a puff (smoke, dust, spray, fire), a streak (a spark), or foam lying flat on water. */
 export type SpeckKind = 'puff' | 'streak' | 'foam';
 

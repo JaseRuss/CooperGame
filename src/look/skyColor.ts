@@ -12,6 +12,8 @@ let sky: Record<string, THREE.IUniform> = {
   hills: { value: new THREE.Vector4() },
   hillColor: { value: new THREE.Color(0) },
   hillHaze: { value: 1 },
+  plain: { value: new THREE.Vector4(0, 0, 0, -1e5) },
+  airTo: { value: new THREE.Vector3(1e6, 2e6, 1) },
 };
 export function shareSky(uniforms: Record<string, THREE.IUniform>): void {
   sky = uniforms;
@@ -30,6 +32,9 @@ uniform float cloudy;
 uniform vec4 hills; // how tall they look (as a slope), how jagged, and which way they're highest
 uniform vec3 hillColor;
 uniform float hillHaze; // how much air there is between: 1 where the level's own fog hides everything first
+
+uniform vec4 plain; // the country beyond the edge of the level: its colour, and how high it lies (below -10000: there isn't any)
+uniform vec3 airTo; // where the haze starts and is thickest, and how much it hides there
 
 float hillHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float hillNoise(vec2 p) {
@@ -67,8 +72,62 @@ vec4 hillsAlong(vec3 ray) {
     vec3 c = hillColor * mix(0.6, 1.35, patches) * (horizon * 0.75 + sunColor * sunUp * lit * 0.8);
     // Air between here and there: more of it the further the ridge, and the lower down you look.
     float haze = (0.5 + 0.17 * n) * mix(0.62, 1.0, hillHaze) + 0.42 * hillHaze * smoothstep(top * 0.75, 0.0, rise);
+    if (plain.w > -10000.0) haze = mix(0.84, 0.56 + 0.14 * n, smoothstep(0.0, hills.x * 0.5, rise)); // rising out of the haze over the plain
     seen.rgb += mix(c, horizon, min(haze, 1.0)) * cover;
     seen.a += cover;
+  }
+  return seen;
+}
+
+/** How much haze there is this many metres off. The levels' own fog stops thickening at airTo.y; the far country goes on fading. */
+float hazeAt(float d) {
+  return airTo.z * smoothstep(airTo.x, airTo.y, d) + (0.9 - airTo.z) * (1.0 - exp(-max(d - airTo.y, 0.0) / 6500.0));
+}
+/**
+ * The country between the edge of the level and the feet of the hills: rolling land in four rises, one
+ * behind another, with fields and hedges on the slopes and trees along the tops. Colour, and how much it covers.
+ */
+vec4 countryAlong(vec3 ray) {
+  float level2 = length(ray.xz);
+  float rise = ray.y / max(level2, 0.0001);
+  if (rise > 0.03) return vec4(0.0);
+  vec2 way = ray.xz / max(level2, 0.0001);
+  float round = atan(way.y, way.x);
+  float soft = clamp(fwidth(rise), 0.0002, 0.004) * 0.7;
+  float sunUp = clamp(sunDirection.y * 1.6, 0.0, 1.0);
+  vec3 light = horizon * 0.75 + sunColor * sunUp * 0.72;
+  vec4 seen = vec4(0.0);
+  float d = 2100.0;
+  for (int i = 0; i < 4; i++) {
+    float n = float(i);
+    float crest = hillNoise(way * (2.7 + n * 1.3) + n * 11.3) * 0.7 + hillNoise(way * (8.0 + n * 3.0) + n * 5.1) * 0.3;
+    float land = (plain.w + mix(-6.0, 34.0 + n * 34.0, crest * crest) - cameraPosition.y) / d;
+    // Trees along the top, here and there.
+    float across = round * d;
+    float copse = smoothstep(0.5, 0.56, hillNoise(vec2(across / 330.0, n * 7.0)) * 0.75 + hillNoise(vec2(across / 70.0, n * 7.0 + 3.0)) * 0.25);
+    float leafy = hillNoise(vec2(across / 19.0, n)) * 0.6 + hillNoise(vec2(across / 7.0, n + 4.0)) * 0.4;
+    float top = land + (copse * (5.0 + 9.0 * leafy) + 2.2 * leafy) / d;
+    float cover = smoothstep(soft, -soft, rise - top) * (1.0 - seen.a);
+    if (cover > 0.0) {
+      // Down the slope from the top, as if it fell one in nine.
+      vec2 on = vec2(across, (land - rise) * d * 9.0);
+      float pixel = soft * d * 13.0;
+      vec2 at = on + (vec2(hillNoise(on * 0.004 + n), hillNoise(on * 0.004 + n + 31.0)) - 0.5) * vec2(150.0, 110.0);
+      float row = floor(at.y / 170.0);
+      float along = at.x / 260.0 + hillHash(vec2(row, n)) * 3.0;
+      vec2 field = vec2(floor(along), row + n * 13.0);
+      float crop = hillHash(field);
+      vec3 c = plain.rgb * mix(0.82, 1.16, hillHash(field + 9.0));
+      c = mix(c, plain.rgb * vec3(1.7, 1.4, 1.15), step(0.72, crop) * 0.75);
+      c = mix(c, plain.rgb * vec3(1.0, 0.68, 0.7), step(0.9, crop));
+      float hedge = min(min(fract(along), 1.0 - fract(along)) * 260.0, min(fract(at.y / 170.0), 1.0 - fract(at.y / 170.0)) * 170.0);
+      c *= 1.0 - 0.62 * smoothstep(9.0 + pixel, 3.0, hedge) / (1.0 + pixel * 0.03);
+      float wood = max(smoothstep(0.6, 0.65, hillNoise(on * 0.0043 + n * 9.0) * 0.7 + hillNoise(on * 0.02) * 0.3), smoothstep(land - soft, land + soft, rise));
+      c = mix(c, plain.rgb * vec3(0.4, 0.5, 0.42) * (0.7 + 0.6 * hillNoise(on * vec2(0.09, 0.05))), wood);
+      seen.rgb += mix(c * light, horizon, hazeAt(d)) * cover;
+      seen.a += cover;
+    }
+    d *= 1.6;
   }
   return seen;
 }
@@ -95,6 +154,10 @@ vec3 skyAlong(vec3 ray, float disc) {
   }
   color += sun;
   vec4 land = hillsAlong(ray);
+  if (plain.w > -10000.0) {
+    vec4 near = countryAlong(ray);
+    land = near + land * (1.0 - near.a);
+  }
   return color * (1.0 - land.a) + land.rgb;
 }
 `;
