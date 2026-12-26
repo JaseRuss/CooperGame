@@ -745,15 +745,22 @@ export class Facility {
     const rng = mulberry32(404);
     const boulders = [stoneMaterial(0x6a6c66, 0.15), stoneMaterial(0x55584f, 0.25), stoneMaterial(0x7a7a72, 0.1)];
     let boulderKind = 0;
-    const boulder = (x: number, z: number) => {
-      const r = 1.2 + rng() * 3;
-      this.parts.add(rockGeometry(boulderKind++), boulders[Math.floor(rng() * 3)], x, -0.2 + r * 0.25, z, rng(), rng() * 3, rng(), r, r * (0.7 + rng() * 0.4), r);
+    const boulder = (x: number, z: number, r: number, low = 0) => {
+      this.parts.add(rockGeometry(boulderKind++, r > 1.5), boulders[Math.floor(rng() * 3)], x, r * 0.25 - low, z, rng() * 6, rng() * 6, rng() * 6, r, r * (0.6 + rng() * 0.35), r * (0.75 + rng() * 0.4));
     };
-    for (let x = g.minX - 3; x < g.maxX + 4; x += 3.5) boulder(x + rng() * 2, g.maxZ + 1 + rng() * 3);
-    for (let z = g.minZ + 2; z < g.maxZ; z += 3.5) {
-      boulder(g.minX - 1 - rng() * 3, z + rng() * 2);
-      boulder(g.maxX + 1 + rng() * 3, z + rng() * 2);
-    }
+    // The sea defence: big blocks tipped along the shore and heaped on each other, smaller ones
+    // jammed in between, and a straggle of them out in the water.
+    const defend = (x0: number, z0: number, x1: number, z1: number, nx: number, nz: number) => {
+      const long = Math.hypot(x1 - x0, z1 - z0);
+      const at = (along: number, out: number, r: number, low = 0) => boulder(x0 + ((x1 - x0) * along) / long + nx * out, z0 + ((z1 - z0) * along) / long + nz * out, r, low);
+      for (let m = 0; m < long; m += 2.6) at(m + rng() * 1.6, 1.4 + rng() * 0.9, 1.2 + rng() * 0.9);
+      for (let m = 1; m < long; m += 2.4) at(m + rng() * 1.8, 3.4 + rng() * 1.3, 1.1 + rng() * 1.6, 0.35);
+      for (let m = 0; m < long; m += 1.5) at(m + rng() * 1.4, 0.4 + rng() * 5.4, 0.35 + rng() * 0.5, 0.05);
+      for (let m = 2; m < long; m += 5.5) at(m + rng() * 4, 5.6 + rng() * 3.5, 0.6 + rng() * 1.2, 0.6);
+    };
+    defend(g.minX, g.maxZ, g.maxX, g.maxZ, 0, 1);
+    defend(g.minX, g.minZ + 2, g.minX, g.maxZ, -1, 0);
+    defend(g.maxX, g.minZ + 2, g.maxX, g.maxZ, 1, 0);
     // A few crates for cover in the new parts.
     const boxes = (x: number, z: number, stack = 1) => {
       for (let i = 0; i < stack; i++) {

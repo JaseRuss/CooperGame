@@ -605,17 +605,19 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
     #ifdef TOY_SAND
       // A beach, wet and smooth by the sea (which is at z = TOY_SAND.x, with the land TOY_SAND.y ways from it), dry and trodden above.
       float inland = (toyAt.z - TOY_SAND.x) * TOY_SAND.y + (toyNoise(toyAt.xz * 0.16).x - 0.5) * 5.0;
-      float dry = smoothstep(1.0, 8.0, inland) * smoothstep(-0.55, -0.12, toyAt.y);
-      float ripple = sin(toyAt.z * 9.0 + (toyNoise(toyAt.xz * 0.6).x - 0.5) * 11.0) * 0.5 + 0.5;
+      float dry = (smoothstep(3.6, 4.7, inland) * 0.72 + 0.28 * smoothstep(3.0, 11.0, inland)) * smoothstep(-0.55, -0.12, toyAt.y);
+      float ripple = sin(toyAt.z * 38.0 + toyAt.x * 6.0 + (toyNoise(toyAt.xz * 0.6).x - 0.5) * 24.0 + (toyNoise(toyAt.xz * 2.1).x - 0.5) * 7.0) * 0.5 + 0.5;
       float trodden = toyNoise(toyAt.xz * 1.7).x * 0.55 + toyNoise(toyAt.xz * 4.3).x * 0.3 + toyNoise(toyAt.xz * 11.0).x * 0.15;
       float grain = toyNoise(toyAt.xz * 90.0).x * close;
       // A line of weed and broken shells where the last tide turned.
       float tide = (1.0 - smoothstep(0.1, 0.9, abs(inland - 8.6 - toyNoise(toyAt.xz * 0.5).y * 1.6))) * smoothstep(0.55, 0.8, toyNoise(toyAt.xz * 7.3).x * 0.55 + toyNoise(toyAt.xz * 23.0).x * 0.45);
-      c *= 0.8 + 0.28 * trodden + 0.12 * (grain - 0.5) + 0.12 * (cloudy - 0.5);
-      c = mix(c * vec3(0.43, 0.4, 0.38), c, dry);
+      float blown = smoothstep(0.5, 0.74, toyNoise(toyAt.xz * 0.11 + 5.0).x * 0.7 + toyNoise(toyAt.xz * 0.43).x * 0.3) * smoothstep(7.0, 12.0, inland) * smoothstep(0.03, 0.012, px);
+      c *= 0.74 + 0.36 * trodden + 0.2 * (grain - 0.5) + 0.5 * (cloudy - 0.5);
+      c *= 1.0 + 0.09 * (ripple - 0.5) * blown;
+      c = mix(c * vec3(0.4, 0.365, 0.335), c, dry);
       c = mix(c, vec3(0.09, 0.075, 0.045), tide * 0.7);
-      tall = (trodden * 0.05 + grain * 0.0012) * mix(0.12, 1.0, dry) + ripple * 0.006 * smoothstep(0.3, 0.7, toyNoise(toyAt.xz * 0.11 + 5.0).x);
-      roughnessFactor = mix(0.34, 1.0, dry);
+      tall = (trodden * 0.05 + grain * 0.0012) * mix(0.12, 1.0, dry) * (1.0 - 0.6 * blown) + ripple * 0.007 * blown;
+      roughnessFactor = mix(0.22, 1.0, smoothstep(0.0, 0.5, dry));
     #endif
     #ifdef TOY_HEDGE
       // The mass of a hedge, seen from too far off to make out its leaves.

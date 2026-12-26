@@ -177,6 +177,9 @@ void main() {
     float through = seeing > 0.5 ? max(0.0, (vWaterView.z - zOf(texture2D(seenDepth, here).r)) * far / -vWaterView.z) : 6.0;
     // (A shore wanders in and out, where the ground's own triangles would have it straight.)
     float down = through * glance - toyNoise(at * 1.7).x * 0.035 * min(1.0, 0.4 / chop);
+    // The sea runs up the sand and drains back again, a stretch of the beach at a time.
+    float lap = sin(waterTime * 0.62 + toyNoise(at * 0.07).x * 11.0) * 0.5 + 0.5;
+    if (foam > 0.0) down -= lap * lap * 0.075 + toyNoise(at * 0.55 + 3.0).x * 0.05;
     if (seeing > 0.5 && down <= 0.0) discard;
   #endif
 
@@ -231,12 +234,32 @@ void main() {
   // (The moon's far brighter, next to the night round it, than the light it gives would have you think.)
   color += sparkle * smoothstep(0.0, 0.1, down) / pow(glare, mix(1.1, 1.9, smoothstep(6.0, 60.0, far)));
 
-  if (foam > 0.0) {
-    float lap = sin(waterTime * 0.7 + toyNoise(at * 0.14).x * 9.0) * 0.5 + 0.5;
-    float lace = toyNoise(at * 2.3 + rip.xy * 2.0).x * 0.55 + toyNoise(at * 6.1 - rip.xy).x * 0.45;
-    float edge = smoothstep(0.34 + lap * 0.2, 0.0, down) * smoothstep(0.34, 0.62, lace + smoothstep(0.12, 0.0, down) * 0.35);
-    color = mix(color, (horizon * 0.8 + sunColor * sunUp) * 0.62, edge * foam);
+  #ifndef WATER_BED
+  if (foam > 0.0 && down < 1.1) {
+    // Small waves come in one behind another, each breaking along its front and trailing a net of
+    // foam that opens out and thins away, until the last of it's left along the edge of the sand.
+    float wander = toyNoise(at * 0.075 + 20.0).x * 1.5 + toyNoise(at * 0.31).x * 0.5 + toyNoise(at * 1.3).x * 0.12;
+    float set = down * 2.6 + wander * 1.15 + waterTime * 0.13;
+    float since = fract(set);
+    float each = fract(sin(floor(set) * 12.9898) * 43758.5453);
+    float strength = smoothstep(0.95, 0.4, down + (toyNoise(at * 0.09 + floor(set) * 7.0).x - 0.5) * 0.9) * (0.55 + 0.45 * each);
+    float age = mix(since * 1.75, 0.18 + down * 7.0, smoothstep(0.07, 0.0, down));
+    // The net: bubbles crowded along the edges of cells, finer ones inside those.
+    vec2 on = at + rip.xy * 0.35 + vec2(waterTime * 0.03, 0.0);
+    vec2 pull = (toyNoise(on * 1.1).yz) * 0.22;
+    float cell = 1.0 - abs(toyNoise(on * 2.1 + pull).x + toyNoise(on.yx * 2.9 - pull).x - 1.0) * 2.2;
+    float small = 1.0 - abs(toyNoise(on * 6.3 - pull).x + toyNoise(on.yx * 8.1 + pull).x - 1.0) * 2.2;
+    float fineness = smoothstep(0.35, 0.08, max(wide.x, wide.y) * 6.0);
+    float lace = clamp(cell * 0.62 + mix(0.45, small, fineness) * 0.38, 0.0, 1.0);
+    float soft = 0.07 + (1.0 - fineness) * 0.25;
+    float cut = mix(0.12, 0.97, clamp(age, 0.0, 1.0));
+    float froth = smoothstep(cut - soft, cut + soft, lace) * smoothstep(0.0, 0.025, since) * smoothstep(1.0, 0.75, age) * strength;
+    float hem = smoothstep(0.03, 0.006, down) * smoothstep(0.25, 0.6, lace + 0.15) * 0.8;
+    // Bubbles are bright at the breaking edge, and a thin skin of them lets the water show.
+    vec3 white = (horizon * 0.75 + sunColor * sunUp * 0.9) * (0.5 + 0.18 * small * fineness);
+    color = mix(color, white, clamp(max(froth, hem), 0.0, 1.0) * foam);
   }
+  #endif
   ${CHRISTMAS ? `
   // Skinned over with ice near the shore, and cracked further out.
   float frozen = smoothstep(1.5, 0.25, down + (toyNoise(at * 0.35).x - 0.5) * 1.6);

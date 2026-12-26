@@ -137,8 +137,9 @@ export function starField(count: number, radius: number): THREE.Points<THREE.Buf
       vertexShader: /* glsl */ `
         attribute vec4 look; uniform float tall; uniform float now; varying vec4 vLook; varying vec3 vRay;
         void main() {
-          vec4 at = modelMatrix * vec4(position, 1.0);
-          vRay = normalize(position);
+          // (Always round whoever's looking, or they'd show through the clouds they ought to be behind.)
+          vec4 at = vec4(cameraPosition + mat3(modelMatrix) * position, 1.0);
+          vRay = normalize(at.xyz - cameraPosition);
           float twinkle = 1.0 + 0.35 * sin(now * (2.0 + look.a * 3.0) + position.x * 0.31 + position.z * 0.17) * (1.0 - vRay.y);
           vLook = vec4(look.rgb, look.a * twinkle * smoothstep(0.004, 0.15, vRay.y));
           gl_Position = projectionMatrix * viewMatrix * at;
@@ -151,7 +152,7 @@ export function starField(count: number, radius: number): THREE.Points<THREE.Buf
         void main() {
           float r = length(gl_PointCoord - 0.5) * 2.0;
           float a = exp(-r * r * 4.5) * smoothstep(1.0, 0.7, r);
-          gl_FragColor = vec4(vLook.rgb * (0.05 + vLook.a * 1.1), a * shown * clearOfCloud(normalize(vRay)));
+          gl_FragColor = vec4(vLook.rgb * (0.05 + vLook.a * 1.1), a * shown * pow(clearOfCloud(normalize(vRay)), 2.0));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
