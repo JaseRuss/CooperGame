@@ -3,7 +3,7 @@ import { CARRY_CRATE_AT } from '../../entities/Soldier';
 import { ARMY_GREEN, ARMY_RED, ARMY_TAN, ARMY_BLUE } from '../../utils/plastic';
 import { P, v3, box, ball, cyl, guy, put, built, felt, panel, signTexture, signboard, alien, fishbowl, ufo, twinkle, checkTexture, greeter } from './kit';
 import { cheeseWedge, cracker, jamJar, sandwich, toasterBody } from './models';
-import { cord, upright } from './shapes';
+import { cord, upright } from '../../utils/shapes';
 import { iceVan } from './vehicles';
 import type { WonderTools, WonderAnim } from './types';
 

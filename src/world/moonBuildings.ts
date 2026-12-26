@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { PartBuilder } from '../utils/modelKit';
-import { plastic } from '../utils/plastic';
+import { matt, plastic } from '../utils/plastic';
 import { mulberry32 } from '../utils/rng';
 
 const WHITE = 0xe9e6dd;
@@ -367,16 +367,16 @@ function scorch(): THREE.MeshStandardMaterial {
  * rockets have used it.
  */
 export function landingPad(p: PartBuilder, x: number, z: number, r: number, tall: number, paint: number, burnt = true): void {
-  const concrete = plastic(0x9a978e);
-  const seam = plastic(0x4c4b48);
+  const concrete = matt(0x9a978e);
+  const seam = matt(0x4c4b48);
   const edge = Math.min(0.12, tall * 0.4);
   p.add(new THREE.LatheGeometry([[0, tall], [r - edge, tall], [r - edge * 0.3, tall - edge * 0.3], [r, tall - edge], [r + 0.16, 0]].map(([a, b]) => new THREE.Vector2(a, b)).reverse(), 72), concrete, x, 0, z);
   const flat = (from: number, to: number, mat: THREE.Material, up: number, start = 0, long = Math.PI * 2) => p.add(new THREE.RingGeometry(from, to, Math.max(6, Math.ceil(long * 14)), 1, start, long).rotateX(-Math.PI / 2), mat, x, tall + up, z);
   const wedges = Math.max(8, Math.round((r * Math.PI * 2) / 6));
   for (let i = 0; i < wedges; i++) p.add(box(r * 0.55, 0.012, 0.06).translate(r * 0.7, 0, 0), seam, x, tall, z, 0, (i / wedges) * Math.PI * 2, 0);
   flat(r * 0.42, r * 0.42 + 0.06, seam, 0.006);
-  flat(r * 0.84, r * 0.9, plastic(paint), 0.008);
-  for (let i = 0; i < 24; i++) flat(r * 0.6, r * 0.62, plastic(WHITE), 0.008, (i / 24) * Math.PI * 2, 0.17);
+  flat(r * 0.84, r * 0.9, matt(paint), 0.008);
+  for (let i = 0; i < 24; i++) flat(r * 0.6, r * 0.62, matt(WHITE), 0.008, (i / 24) * Math.PI * 2, 0.17);
   if (burnt) p.add(new THREE.PlaneGeometry(r * 1.9, r * 1.9).rotateX(-Math.PI / 2), scorch(), x, tall + 0.014, z);
   const lamps = 12;
   for (let i = 0; i < lamps; i++) {

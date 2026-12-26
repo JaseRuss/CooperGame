@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { waterMaterial, waterMesh } from '../../look/water';
 import { PartBuilder } from '../../utils/modelKit';
-import { plastic, shade } from '../../utils/plastic';
+import { matt, plastic, shade } from '../../utils/plastic';
 import { createPoseFigure, type Pose } from '../../entities/Soldier';
 
 /** Shorthands the tableaux are built from. */
@@ -31,13 +31,8 @@ export function glow(color: number, intensity = 1.2): THREE.MeshStandardMaterial
   return m;
 }
 
-const feltCache = new Map<number, THREE.MeshStandardMaterial>();
-/** Cloth, fur, bread, a running track: things with no shine on them at all. */
-export function felt(color: number): THREE.MeshStandardMaterial {
-  let m = feltCache.get(color);
-  if (!m) feltCache.set(color, (m = new THREE.MeshStandardMaterial({ color, roughness: 0.96 })));
-  return m;
-}
+/** Cloth, fur, bread, a running track. */
+export const felt = matt;
 
 /** Gold: it shines yellow, not white. */
 export const GOLD = new THREE.MeshStandardMaterial({ color: 0xf0b02c, metalness: 0.62, roughness: 0.34, emissive: 0x5a3a00, emissiveIntensity: 0.25 });

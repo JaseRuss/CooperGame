@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mulberry32 } from '../../utils/rng';
 import { loftGeometry, type PartBuilder } from '../../utils/modelKit';
 import { GLASS, GOLD, P, ball, box, cyl, felt, glow, v3 } from './kit';
-import { cord, flowing, holedSlab, lathe, sheet, sideways, star, upright, type Hole } from './shapes';
+import { cord, flowing, holedSlab, lathe, sheet, sideways, star, upright, type Hole } from '../../utils/shapes';
 
 /** The bigger models in the tableaux: each adds itself to a PartBuilder. */
 

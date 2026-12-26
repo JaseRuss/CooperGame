@@ -6,7 +6,7 @@ import { buildLounger } from '../../world/Moat';
 import { buildDragonParts, DRAGON_NECK } from '../../entities/KnightModels';
 import { P, felt, GOLD, panel, v3, box, ball, cyl, glow, pondWater, guy, put, built, signboard, alien, fishbowl, greeter, signTexture, shade } from './kit';
 import { dinoBody, dinoHead, dinoPrint, yetiInto } from './models';
-import { cord, flowing, lathe } from './shapes';
+import { cord, flowing, lathe } from '../../utils/shapes';
 import { toyCar, type CarKind } from './vehicles';
 import type { WonderTools, WonderAnim } from './types';
 import { rockGeometry, stoneMaterial } from '../../look/rock';

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { PartBuilder } from '../../utils/modelKit';
 import { P, ball, box, built, cyl, glow, panel, shade, signTexture, v3 } from './kit';
-import { sideways } from './shapes';
+import { sideways } from '../../utils/shapes';
 
 const TYRE = 0x1d1e21;
 const CHROME = 0xd6dbe2;

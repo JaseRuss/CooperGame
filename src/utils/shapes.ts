@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { LoftSection } from '../../utils/modelKit';
+import type { LoftSection } from './modelKit';
 
-/** Shapes the bigger tableaux are modelled with, beyond the kit's boxes, balls and cylinders. */
+/** Shapes to model with beyond three's boxes, balls and cylinders: pressed panels, turned things, sheets and cords. */
 
 export const lathe = (pts: number[][], sides = 40) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), sides);
 

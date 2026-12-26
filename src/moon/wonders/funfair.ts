@@ -4,7 +4,7 @@ import { MOON_G, makeCrate } from '../Buggy';
 import { rampHeight } from '../MoonTerrain';
 import { P, felt, GOLD, v3, box, ball, cyl, glow, guy, put, built, signboard, alien, greeter, signTexture, shade } from './kit';
 import { cannonBarrel, cannonCarriage } from './models';
-import { lathe, sideways, upright } from './shapes';
+import { lathe, sideways, upright } from '../../utils/shapes';
 import { bus, roadWheel } from './vehicles';
 import type { WonderTools, WonderAnim } from './types';
 

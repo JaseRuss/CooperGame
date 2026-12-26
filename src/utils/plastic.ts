@@ -11,6 +11,17 @@ export function plastic(color: number): THREE.MeshPhysicalMaterial {
   return moulded(cache, color, false);
 }
 
+const mattCache = new Map<number, THREE.MeshStandardMaterial>();
+/**
+ * Something with no shine on it at all: cloth, concrete, painted tarmac. Broad flat things in
+ * `plastic` turn into a sheet of white when you look across them toward the sun. Shared.
+ */
+export function matt(color: number): THREE.MeshStandardMaterial {
+  let m = mattCache.get(color);
+  if (!m) mattCache.set(color, (m = new THREE.MeshStandardMaterial({ color, roughness: 0.96 })));
+  return m;
+}
+
 /** The same plastic left out in the snow: for scenery that stays put (at Christmas; see `frost`). */
 export function snowPlastic(color: number): THREE.MeshPhysicalMaterial {
   return moulded(snowCache, color, true);

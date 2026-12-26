@@ -5,7 +5,7 @@ import { makeCrate } from '../Buggy';
 import { bulldozer, steamroller, dumpTruck, cementMixer } from '../RoadMachines';
 import { P, felt, GOLD, v3, box, ball, cyl, glow, WATER, guy, put, built, signboard, alien, greeter, signTexture, panel, ufo, twinkle, checkTexture } from './kit';
 import { cottage, pirateShip as shipInto } from './models';
-import { lathe, sheet } from './shapes';
+import { cord, lathe, sheet } from '../../utils/shapes';
 import type { WonderTools, WonderAnim } from './types';
 import { rockGeometry, stoneMaterial } from '../../look/rock';
 
@@ -827,8 +827,13 @@ export function teaBreak(g: THREE.Group, tools: WonderTools): WonderAnim {
   g.add(built((p) => {
     // A camping stove, the kettle and crates to sit on.
     p.add(box(1, 0.6, 1), P(0x3a3e46), 0, 0.3, 2);
-    p.add(ball(0.45, 12, 10), P(0xd9dee6), 0, 0.95, 2, 0, 0, 0, 1, 0.9, 1);
-    p.beam(v3(0.4, 1.0, 2), v3(0.75, 1.3, 2), 0.1, P(0xd9dee6), true);
+    const enamel = P(0xd8443a);
+    const dark = P(0x24262c);
+    p.add(new THREE.TorusGeometry(0.3, 0.04, 6, 26).rotateX(Math.PI / 2), glow(0x4a9aff, 1.4), 0, 0.63, 2);
+    p.add(lathe([[0, 0], [0.42, 0], [0.47, 0.06], [0.45, 0.24], [0.34, 0.46], [0.22, 0.54], [0.22, 0.58], [0.12, 0.64], [0, 0.66]], 34), enamel, 0, 0.67, 2);
+    p.add(ball(0.06), dark, 0, 1.36, 2);
+    p.add(cord([[0.36, 0.84, 2], [0.56, 0.92, 2], [0.62, 1.1, 2], [0.76, 1.24, 2]], 0.065, 20, 10), enamel);
+    p.add(cord([[-0.32, 1.1, 2], [-0.3, 1.45, 2], [0, 1.6, 2], [0.3, 1.45, 2], [0.32, 1.1, 2]], 0.04, 26, 8), dark);
   }));
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2;
