@@ -219,6 +219,7 @@ export function securityFence(): THREE.Group {
     for (let k = 0; k < 14; k++) p.add(new THREE.CylinderGeometry(0.004, 0.004, 0.09, 3), wire, x, y, -long / 2 + (k + 0.5 + i * 0.3) * (long / 14), k * 1.3, 0, 1 + k);
   }
   const { root, inner } = scaled(p, FENCE);
+  for (const m of inner.children) if (m instanceof THREE.Mesh) m.userData.slight = m.material === wire ? 0.12 : m.material === steel ? 0.6 : 0.2;
   const mesh = new THREE.PlaneGeometry(long, h - 0.1).rotateY(Math.PI / 2).translate(0, 0.1 + (h - 0.1) / 2, 0);
   const uv = mesh.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * long, uv.getY(i) * (h - 0.1));

@@ -10,6 +10,7 @@ import { PartBuilder, loftGeometry, sandbagGeometry, tubeX, tubeZ, type LoftSect
 import { buildJeep, buildTruck } from './Vehicles';
 import { CHRISTMAS } from '../core/season';
 import { bulbs, candyCane, christmasTree, festiveMesh, lightString, presents, put, reindeer, snowman, v3, wreath, type Parts } from '../look/festive';
+import { COARSE_FROM, fromAfar } from '../look/viewers';
 import { frost, pavedMaterial } from '../look/ground';
 import { flyingFlag } from '../look/flag';
 import { ridgeTent } from './tent';
@@ -590,6 +591,7 @@ export class HomeBase {
       }
     });
     bags.count = n;
+    fromAfar(bags, 0.9, COARSE_FROM, bagGeo.userData.coarse as THREE.BufferGeometry);
     this.root.add(bags);
 
     // Colliders in ~10° chunks, skipping the gate.

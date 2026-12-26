@@ -3,6 +3,8 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import type { HitRegistry } from '../combat/HitRegistry';
 import { Tree, type ToppleSize } from './Tree';
 import { groveIn, speciesOf } from '../look/flora/Grove';
+import { fromAfar } from '../look/viewers';
+import { sizeOf } from '../utils/instancing';
 
 /**
  * Instanced copies of `template` that each fall over when a tank drives into them (trees, lamp
@@ -37,7 +39,7 @@ export function toppleInstances(
   template.rotation.set(0, 0, 0);
   template.scale.set(1, 1, 1);
   template.updateMatrixWorld(true);
-  const meshes: { instanced: THREE.InstancedMesh; local: THREE.Matrix4 }[] = [];
+  const meshes: { instanced: THREE.InstancedMesh; local: THREE.Matrix4; size: number }[] = [];
   template.traverse((child) => {
     if (!(child instanceof THREE.Mesh)) return;
     const instanced = new THREE.InstancedMesh(child.geometry, child.material, placements.length);
@@ -45,7 +47,7 @@ export function toppleInstances(
     instanced.castShadow = shadows && !child.userData.noShadow;
     instanced.receiveShadow = shadows;
     scene.add(instanced);
-    meshes.push({ instanced, local: child.matrixWorld.clone() });
+    meshes.push({ instanced, local: child.matrixWorld.clone(), size: sizeOf(child, new THREE.Matrix4().makeScale(placements[0].scale, placements[0].scale, placements[0].scale)) });
   });
 
   const out = placements.map((p, index) => {
@@ -59,7 +61,8 @@ export function toppleInstances(
     return new Tree(world, hitRegistry, staticBody, scene, null, p.x, p.y, p.z, p.yaw, p.scale, writeTransform, size);
   });
   // Bounds must cover every instance even once they've toppled, so pad them out.
-  for (const { instanced } of meshes) {
+  for (const { instanced, size: big } of meshes) {
+    fromAfar(instanced, big);
     instanced.computeBoundingSphere();
     if (instanced.boundingSphere) instanced.boundingSphere.radius += 20;
   }

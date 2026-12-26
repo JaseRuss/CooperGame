@@ -13,7 +13,7 @@ import { makeSoil } from './soil';
 import { fillWater } from './water';
 import { fillSmoke } from './smoke';
 import { Sunlight, type ShadowReach } from './Sunlight';
-import { drawnFrom } from './viewers';
+import { drawingFor, drawnFrom } from './viewers';
 import { lookTime } from './shader';
 
 export interface SkyLook {
@@ -96,6 +96,7 @@ const REST = 1500;
  * draw each view with `render`, in place of the renderer's own.
  */
 export class Atmosphere {
+  private readonly view = new THREE.Vector4();
   readonly lens: Lens;
   private readonly sunlight: Sunlight;
   private readonly clouds: Clouds | null = null;
@@ -233,6 +234,7 @@ export class Atmosphere {
     this.meadow?.tend(camera);
     tendGroves(this.renderer, scene, camera, this.sunlight.reach.near * 1.7, this.quality === 'low' ? 0 : this.sunlight.reach.far * 1.5);
     this.renderer.shadowMap.needsUpdate = true;
+    drawingFor(camera, this.renderer.getViewport(this.view).w, this.quality === 'low' ? 5 : 3);
     this.lens.render(scene, camera);
   }
 

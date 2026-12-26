@@ -410,7 +410,7 @@ function powerPole(): { pole: THREE.Group; attach: THREE.Vector3[] } {
   for (let i = 0; i < 9; i++) p.add(new THREE.CylinderGeometry(0.014, 0.014, 0.42, 5), iron, 0, 2.6 + i * 0.5, 0, 0, i % 2 ? 0.5 : -0.5, Math.PI / 2);
   p.add(new THREE.BoxGeometry(0.16, 0.22, 0.02), plastic(0xd9b53a), 0, 1.7, 0.17);
   const pole = new THREE.Group();
-  p.buildInto(pole);
+  for (const m of p.buildInto(pole)) if (m.material === iron || m.material === china) m.userData.slight = 0.2;
   return { pole, attach };
 }
 
