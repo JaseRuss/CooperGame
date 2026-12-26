@@ -22,7 +22,7 @@ const EDGE_MARGIN = 6;
 const ROAD_WIDTH = 7.5;
 const ROAD_FLAT_FROM = 6;
 const ROAD_FLAT_TO = 28;
-const DIRT = 0xa09588;
+const DIRT = 0x918f8b;
 
 /** A flat circle of ground (the base, a camp) that blends into the plain beyond `r`. */
 export interface FlatZone {
@@ -205,7 +205,8 @@ export class MoonTerrain {
       h += depth * 0.45 * Math.exp(-(((q - 1) / 0.24) ** 2));
     }
     // Mountains round the rim of the world, with the canyon and the Weird Side's valley carved out of them.
-    const edge = Math.max(Math.abs(x), Math.abs(z));
+    // (How far out it is, in a square with rounded corners: a sharp one puts a crease up the mountains there.)
+    const edge = (Math.abs(x) ** 7 + Math.abs(z) ** 7) ** (1 / 7);
     const mountains = (smooth(edge, PLAY_HALF - 30, EXTENT) ** 1.4) * moonMountains(x, z);
     if (mountains > 0.01) h += mountains * (1 - openness(x, z));
     let calm = (1 - smooth(roadD, ROAD_FLAT_FROM, ROAD_FLAT_TO)) * 0.82;
@@ -327,11 +328,12 @@ export class MoonTerrain {
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, regolith(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })));
+    mesh.renderOrder = -1; // (the roads' edges fade into it)
     mesh.receiveShadow = true;
     return mesh;
   }
 
-  /** One road's strip of dirt, following the ground. Six indices per three-metre step, so it can be drawn a bit at a time. */
+  /** One road's strip of dirt, following the ground. Eighteen indices per three-metre step, so it can be drawn a bit at a time. */
   private roadMesh(pts: THREE.Vector2[], mat: THREE.Material): THREE.Mesh {
     const lift = 0.09;
     const pos: number[] = [];
@@ -349,11 +351,17 @@ export class MoonTerrain {
       const lz = p.y + nz;
       const rx = p.x - nx;
       const rz = p.y - nz;
-      pos.push(lx, this.heightAt(lx, lz) + lift, lz, rx, this.heightAt(rx, rz) + lift, rz);
-      uv.push(-ROAD_WIDTH / 2, along, ROAD_WIDTH / 2, along);
+      // (Down flush with the ground along each edge.)
+      for (const [t, up] of [[0, 0.01], [0.2, lift], [0.8, lift], [1, 0.01]]) {
+        const [x, z] = [lx + (rx - lx) * t, lz + (rz - lz) * t];
+        pos.push(x, this.heightAt(x, z) + up, z);
+        uv.push((t - 0.5) * ROAD_WIDTH, along);
+      }
       if (i > 0) {
-        const k = (i - 1) * 2;
-        idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+        for (let c = 0; c < 3; c++) {
+          const k = (i - 1) * 4 + c;
+          idx.push(k, k + 4, k + 1, k + 1, k + 4, k + 5);
+        }
       }
     });
     const g = new THREE.BufferGeometry();
@@ -371,7 +379,7 @@ export class MoonTerrain {
     return regolith(new THREE.MeshStandardMaterial({ color: DIRT, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), ROAD_WIDTH / 2, true);
   }
 
-  /** The roads that are built later, each hidden: show `mesh.geometry.setDrawRange(0, steps * 6)` to lay it. */
+  /** The roads that are built later, each hidden: show `mesh.geometry.setDrawRange(0, steps * 18)` to lay it. */
   buildLaterRoads(): THREE.Mesh[] {
     const lit = this.roadMaterial();
     return this.paths.slice(this.shownRoads).map((pts) => {
@@ -400,7 +408,7 @@ export class MoonTerrain {
           const d = (ring / rings) * patch.r;
           const x = patch.x + Math.cos(a) * d;
           const z = patch.z + Math.sin(a) * d;
-          pos.push(x, this.heightAt(x, z) + lift, z);
+          pos.push(x, this.heightAt(x, z) + (ring < rings ? lift : 0.01), z);
           uv.push(d, 0);
         }
       }
@@ -454,6 +462,42 @@ export class MoonTerrain {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.instanceMatrix.needsUpdate = true;
+    return mesh;
+  }
+
+  /** Stones too small to matter to a buggy, thickest round the boulders and in drifts: only something to look at. */
+  buildStones(keepClear: FlatZone[]): THREE.InstancedMesh {
+    const rng = mulberry32(90210);
+    const count = 1500;
+    const mesh = new THREE.InstancedMesh(rockGeometry(1, 'pebble'), stoneMaterial(0xffffff, 0), count);
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    const color = new THREE.Color();
+    let placed = 0;
+    let [cx, cz, spread] = [0, 0, 0];
+    for (let tries = 0; placed < count && tries < 20000; tries++) {
+      if (tries % 14 === 0) {
+        cx = (rng() - 0.5) * 2 * PLAY_HALF;
+        cz = (rng() - 0.5) * 2 * PLAY_HALF;
+        spread = 5 + rng() * 26;
+      }
+      const a = rng() * Math.PI * 2;
+      const d = rng() * spread;
+      const [x, z] = [cx + Math.cos(a) * d, cz + Math.sin(a) * d];
+      if (this.zones.some((s) => Math.hypot(x - s.x, z - s.z) < s.r)) continue;
+      if (keepClear.some((s) => Math.hypot(x - s.x, z - s.z) < s.r * 0.7)) continue;
+      if (this.roadDistAt(x, z) < ROAD_WIDTH / 2 + 0.3) continue;
+      const s = 0.09 + rng() ** 4 * 0.75;
+      e.set(rng() * 3, rng() * 3, rng() * 3);
+      m.compose(new THREE.Vector3(x, this.heightAt(x, z) + s * 0.18, z), q.setFromEuler(e), new THREE.Vector3(s, s * (0.55 + rng() * 0.4), s * (0.7 + rng() * 0.5)));
+      mesh.setMatrixAt(placed, m);
+      mesh.setColorAt(placed, color.setHex(MOON_GREY).multiplyScalar(0.5 + rng() * 0.35));
+      placed++;
+    }
+    mesh.count = placed;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     return mesh;
   }
 

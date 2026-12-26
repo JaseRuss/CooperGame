@@ -181,13 +181,13 @@ export class MoonGame {
     container.appendChild(this.loadingLabel);
 
     this.scene.background = new THREE.Color(0x02030a);
-    this.scene.add(new THREE.HemisphereLight(0x8a92a8, 0x3a3836, 0.42));
-    this.sun = new THREE.DirectionalLight(0xfff4e4, 3.7);
+    this.scene.add(new THREE.HemisphereLight(0x84888f, 0x3c3b39, 0.24));
+    this.sun = new THREE.DirectionalLight(0xfff8ee, 4.7);
     this.sun.castShadow = true;
     this.scene.add(this.sun, this.sun.target);
-    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { airless: true, reflections: 0.3, shadows: { near: 40, far: 320 } });
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { airless: true, reflections: 0.3, shadows: { near: 40, far: 620 } });
     // A soft fill from the other side, so the faces turned away from the low sun aren't lost in the dark.
-    const fill = new THREE.DirectionalLight(0xdce2f2, 0.34);
+    const fill = new THREE.DirectionalLight(0xe2e5ee, 0.16);
     fill.position.set(-0.35, 0.55, 0.75);
     this.scene.add(fill);
 
@@ -203,7 +203,8 @@ export class MoonGame {
     this.terrain = new MoonTerrain(roads, zones, [], [northRoad(), valleyLoop()]);
     this.scene.add(this.terrain.buildMesh(), this.terrain.buildFarHills());
     this.scene.add(this.terrain.buildRoads([...FACTIONS.map((f) => ({ x: f.camp.x, z: f.camp.z, r: CAMP_R - 8 }))]));
-    this.scene.add(this.terrain.buildRocks([{ x: 0, z: -10, r: 90 }, ...campZones().map((z) => ({ ...z, r: z.r + 6 }))]));
+    const clear = [{ x: 0, z: -10, r: 90 }, ...campZones().map((z) => ({ ...z, r: z.r + 6 }))];
+    this.scene.add(this.terrain.buildRocks(clear), this.terrain.buildStones(clear));
     this.laterRoads = this.terrain.buildLaterRoads();
     for (const m of this.laterRoads) this.scene.add(m);
     this.roadWorks = new RoadWorks(this.scene, this.terrain, this.laterRoads);

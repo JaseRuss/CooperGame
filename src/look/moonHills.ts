@@ -54,5 +54,7 @@ export function farMoonHills(from: [number, number, number, number], color: numb
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
-  return new THREE.Mesh(g, regolith(new THREE.MeshStandardMaterial({ color, roughness: 1 })));
+  const mesh = new THREE.Mesh(g, regolith(new THREE.MeshStandardMaterial({ color, roughness: 1 })));
+  mesh.receiveShadow = true;
+  return mesh;
 }

@@ -9,12 +9,12 @@ const cache = new Map<string, THREE.BufferGeometry>();
  * then been worn. There are a handful of `kind`s; turn and stretch them and no two look the same.
  * `fine` is for big ones you can walk up to.
  */
-export function rockGeometry(kind: number, fine = true): THREE.BufferGeometry {
+export function rockGeometry(kind: number, fine: boolean | 'pebble' = true): THREE.BufferGeometry {
   const key = `${kind % 6}${fine}`;
   let g = cache.get(key);
   if (g) return g;
   const rng = mulberry32(977 + (kind % 6) * 131);
-  g = new THREE.IcosahedronGeometry(1, fine ? 7 : 3);
+  g = new THREE.IcosahedronGeometry(1, fine === 'pebble' ? 1 : fine ? 7 : 3);
   const planes = Array.from({ length: 11 }, () => {
     const y = rng() * 1.7 - 0.7;
     const a = rng() * Math.PI * 2;

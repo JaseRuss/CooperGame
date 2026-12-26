@@ -662,7 +662,9 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
     #ifdef TOY_TRACK
       float edge = TOY_TRACK - abs(vRoad.x) + (toyNoise(at * 0.7).x - 0.5) * 1.3 + (toyNoise(at * 3.1).x - 0.5) * 0.7;
       edge = min(edge, vRoad.y * 0.8 + 0.3); // (and rounded off where it starts)
-      if (edge < 0.1 + 0.35 * toyNoise(at * 11.0).x) discard;
+      // (Its edge fades into the dust.)
+      diffuseColor.a = smoothstep(0.05, 0.9, edge + (toyNoise(at * 4.7).x - 0.5) * 0.7);
+      if (diffuseColor.a <= 0.0) discard;
       smoothed = smoothstep(0.2, 1.6, edge);
     #endif
     vec3 pits = vec3(0.0);
@@ -688,8 +690,8 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
     vec2 one = at * 0.42;
     vec2 two = turn * at * 0.273 + 0.37;
     float blend = smoothstep(0.38, 0.62, toyNoise(at * 0.55 + 3.0).x);
-    vec4 grit = mix(texture(toySoil.shape, vec3(one, 1.0)), texture(toySoil.shape, vec3(two, 1.0)), blend);
-    float speck = mix(texture(toySoil.look, vec3(one, 1.0)).g, texture(toySoil.look, vec3(two, 1.0)).g, blend) * 2.5;
+    vec4 grit = mix(texture(toySoil.shape, vec3(one, 2.0)), texture(toySoil.shape, vec3(two, 2.0)), blend);
+    float speck = mix(texture(toySoil.look, vec3(one, 2.0)).g, texture(toySoil.look, vec3(two, 2.0)).g, blend) * 2.5;
     float n1 = 1.0 - smoothstep(60.0, 200.0, toyFar);
     float n2 = 1.0 - smoothstep(14.0, 48.0, toyFar);
     // (Nothing that size stays sharp on the side of a mountain.)
@@ -707,8 +709,7 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
     #ifdef TOY_TRACK
       // Packed down, and darker for it, with the marks of tyres.
       tone *= mix(1.0, 0.72, smoothed);
-      diffuseColor.rgb = mix(vec3(0.36, 0.355, 0.342), diffuseColor.rgb, smoothed); // the plain's own grey at the edge
-      #ifdef TOY_TRACK_RUTS
+            #ifdef TOY_TRACK_RUTS
         float weave = (toyNoise(vec2(vRoad.y * 0.045, 4.0)).x - 0.5) * 1.6;
         for (int i = 0; i < 2; i++) {
           float off = vRoad.x - (i == 0 ? weave : 0.9 - weave * 1.4);
@@ -1124,6 +1125,7 @@ export function snowy<T extends THREE.Material>(mat: T, amount = 1, from = 0.55,
  * uv must be metres from its middle, and along it. \`ruts\` are the marks of wheels.
  */
 export function regolith<T extends THREE.Material>(mat: T, track?: number, ruts = false): T {
+  if (track !== undefined) feathered(mat);
   define(mat, { TOY_REGOLITH: '', ...(track === undefined ? {} : { TOY_TRACK: track.toFixed(3) }), ...(ruts ? { TOY_TRACK_RUTS: '' } : {}) });
   return mat;
 }

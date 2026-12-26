@@ -177,9 +177,9 @@ export class RoadWorks {
   /** Lays the north road up to `s` metres, and the ring road's first `loop` fraction. */
   private lay(s: number, loop: number): void {
     const steps = this.northLen.findIndex((d) => d >= s);
-    this.roads[0].geometry.setDrawRange(0, Math.max(0, steps < 0 ? Infinity : steps * 6));
+    this.roads[0].geometry.setDrawRange(0, Math.max(0, steps < 0 ? Infinity : steps * 18));
     const loopSteps = Math.floor(loop * (this.loopLen / 3));
-    this.roads[1].geometry.setDrawRange(0, loop >= 1 ? Infinity : loopSteps * 6);
+    this.roads[1].geometry.setDrawRange(0, loop >= 1 ? Infinity : loopSteps * 18);
   }
 
   /** Where the lead machine is, `t` seconds into the scene. */

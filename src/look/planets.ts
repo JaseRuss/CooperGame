@@ -147,14 +147,14 @@ void main() {
   float ragged = layers(p * 9.0);
   vec2 jog = vec2(ragged - 0.49, layers(p.zxy * 9.0 + 5.0) - 0.49);
   vec2 there = texture2D(map, at + jog * vec2(0.022, 0.03)).rg;
-  float land = smoothstep(0.42, 0.56, there.r);
+  float land = smoothstep(0.4, 0.6, there.r);
   float shelf = smoothstep(0.02, 0.5, there.r);
   float cold = abs(lat) * 57.3 + (ragged - 0.5) * 22.0;
   float dry = smoothstep(0.25, 0.75, there.g + (ragged - 0.5) * 0.7);
-  vec3 sea = mix(vec3(0.004, 0.014, 0.05), vec3(0.01, 0.05, 0.1), shelf);
+  vec3 sea = mix(vec3(0.006, 0.016, 0.042), vec3(0.012, 0.05, 0.085), shelf * shelf);
   vec3 green = mix(vec3(0.03, 0.05, 0.02), vec3(0.09, 0.085, 0.035), smoothstep(8.0, 45.0, cold));
   green = mix(green, vec3(0.05, 0.06, 0.034), smoothstep(45.0, 60.0, cold));
-  vec3 ground = mix(green, vec3(0.36, 0.23, 0.115) * (0.7 + 0.6 * ragged), dry);
+  vec3 ground = mix(green, vec3(0.3, 0.21, 0.125) * (0.7 + 0.6 * ragged), dry);
   float ice = smoothstep(66.0, 76.0, cold);
   vec3 c = mix(mix(sea, ground, land), vec3(0.72, 0.76, 0.8), ice * mix(0.75, 1.0, land));
   // Weather: storms rolled up in the middle latitudes, thunderheads along the Equator, clear skies over the deserts.
@@ -163,12 +163,15 @@ void main() {
   float puff = layers(p * vec3(3.4, 6.0, 3.4) + roll * 3.6 + vec3(2.0, 0.0, 5.0));
   float fine = layers(p * 26.0 + roll * 7.0);
   float belt = 0.09 * exp(-pow((lat * 57.3 - 5.0) / 8.0, 2.0)) - 0.09 * exp(-pow((abs(lat) * 57.3 - 24.0) / 10.0, 2.0)) + 0.08 * smoothstep(34.0, 52.0, abs(lat) * 57.3);
-  float cloud = smoothstep(0.49, 0.69, puff + (fine - 0.5) * 0.28 + belt - there.g * 0.07);
+  // Fronts wound round the lows, one to every few thousand kilometres.
+  float wound = layers(p * vec3(2.2, 3.1, 2.2) + roll * 6.5 + 11.0);
+  float wisp = layers(p * 52.0 + roll * 16.0);
+  float cloud = smoothstep(0.43, 0.72, puff * 0.62 + wound * 0.4 + (fine - 0.5) * 0.24 + (wisp - 0.5) * 0.16 + belt - there.g * 0.09);
   float n = dot(vOut, sun);
   vec3 away = normalize(vSeen);
-  float glint = pow(max(dot(reflect(-sun, vOut), away), 0.0), 60.0) * (1.0 - land) * (1.0 - cloud) * 0.5;
-  c = mix(c, vec3(0.86, 0.88, 0.9) * (0.75 + 0.5 * fine), cloud * 0.94);
-  float day = smoothstep(-0.06, 0.32, n) * max(n, 0.12);
+  float glint = pow(max(dot(reflect(-sun, vOut), away), 0.0), 22.0) * (1.0 - land) * (1.0 - cloud) * 0.16;
+  c = mix(c, vec3(0.86, 0.88, 0.9) * (0.62 + 0.5 * fine + 0.25 * wisp), cloud * 0.95);
+  float day = smoothstep(-0.1, 0.42, n) * max(n, 0.1);
   float rim = 1.0 - max(dot(vOut, away), 0.0);
   c = c * day * vec3(1.0, 0.97, 0.93) + glint * day;
   // The air scatters blue over everything, more towards the edge where there's more of it.
