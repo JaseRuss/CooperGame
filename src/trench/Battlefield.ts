@@ -96,6 +96,9 @@ export function layTrenchTurf(x: number, z: number, out: Turf): void {
   out.color.copy(GRASS).lerp(TUFTS, muddy);
 }
 
+/** Water stands in the bottoms of the deepest shell holes, each up to its own level. */
+const POOLS = HOLES.filter((h, i) => h.r > 4 && i % 5 < 3 && zoneOf(h.x, h.z) === 2).map((h) => ({ x: h.x, z: h.z, r: h.r * 0.8, top: heightAt(h.x, h.z) + h.deep * 0.24 }));
+
 function buildGround(scene: THREE.Scene, world: RAPIER.World): void {
   const h = (i: number, j: number) => heights[clamp(j, 0, NZ - 1) * NX + clamp(i, 0, NX - 1)];
   const bx = Math.floor((NX - 1) / BLOCK);
@@ -143,6 +146,8 @@ function buildGround(scene: THREE.Scene, world: RAPIER.World): void {
         positions.push(x, h(i, j), z);
         normals.push(nx / l, 1 / l, nz / l);
         groundColor(x, z, h(i, j), 1 / l, tint);
+        // The mud's darker for a hand or two above the water in a hole, and under it.
+        for (const p of POOLS) if (Math.hypot(x - p.x, z - p.z) < p.r) tint.multiplyScalar(lerp(0.42, 1, smooth(h(i, j) - p.top, 0.04, 0.34)));
         colors.push(tint.r, tint.g, tint.b);
         return v;
       };
@@ -843,8 +848,8 @@ function buildNoMansLand(scene: THREE.Scene, d: Dressing, solids: Solids, rng: (
   }
   // Water in the bottoms of the deepest holes (skinned with ice, at Christmas).
   const disc = new THREE.CircleGeometry(1, 26).rotateX(-Math.PI / 2);
-  const pools = HOLES.filter((h, i) => h.r > 4 && i % 5 < 3 && zoneOf(h.x, h.z) === 2).map((h) => disc.clone().scale(h.r * 0.8, 1, h.r * 0.8).translate(h.x, heightAt(h.x, h.z) + h.deep * 0.24, h.z));
-  scene.add(waterMesh(mergeGeometries(pools), waterMaterial({ deep: 0x4a3f28, clear: 0.35, chop: 0.16 })));
+  const pools = POOLS.map((p) => disc.clone().scale(p.r, 1, p.r).translate(p.x, p.top, p.z));
+  scene.add(waterMesh(mergeGeometries(pools), waterMaterial({ deep: 0x3d3322, clear: 0.13, chop: 0.2 })));
   // The wreck.
   const tank = wreck();
   const at = grounded(WRECK, -0.35);

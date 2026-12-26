@@ -175,7 +175,9 @@ void main() {
     float through = down / max(glance, 0.35);
   #else
     float through = seeing > 0.5 ? max(0.0, (vWaterView.z - zOf(texture2D(seenDepth, here).r)) * far / -vWaterView.z) : 6.0;
-    float down = through * glance;
+    // (A shore wanders in and out, where the ground's own triangles would have it straight.)
+    float down = through * glance - toyNoise(at * 1.7).x * 0.035 * min(1.0, 0.4 / chop);
+    if (seeing > 0.5 && down <= 0.0) discard;
   #endif
 
   // What's on the bottom, bent by the ripples, and drowned in the water's own colour as it gets deeper.
@@ -250,6 +252,8 @@ void main() {
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
+  // (What's seen through the shallows has its share of the haze already.)
+  if (seeing > 0.5) gl_FragColor.rgb = mix(texture2D(seen, here).rgb, gl_FragColor.rgb, smoothstep(0.0, 0.07, down));
 }`;
 
 /**
