@@ -9,6 +9,7 @@ import { SantaFlight } from './SantaFlight';
 import { Snowfall } from './Snowfall';
 import { Meadow, type Lay, type MeadowLook } from './Meadow';
 import { makeSoil } from './soil';
+import { fillWater } from './water';
 import { Sunlight, type ShadowReach } from './Sunlight';
 import { drawnFrom } from './viewers';
 import { lookTime } from './shader';
@@ -153,6 +154,7 @@ export class Atmosphere {
       cloudy: { value: 0 },
     };
     if (!look.airless) {
+      fillWater(this.lens, this.uniforms);
       if (look.clouds !== 0) {
         this.clouds = new Clouds(renderer, look.clouds ?? 0.5);
         this.uniforms.cloudMap = this.clouds.map;

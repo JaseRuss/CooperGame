@@ -1,0 +1,257 @@
+import * as THREE from 'three';
+import { CHRISTMAS } from '../core/season';
+import { SKY_GLSL } from './Atmosphere';
+import type { Lens } from './Lens';
+import { lookTime, TOY_NOISE } from './shader';
+
+export interface WaterLook {
+  /** What it looks like where it's too deep to see the bottom. */
+  deep?: number;
+  /** How far down you can see, in metres. */
+  clear?: number;
+  /** How choppy it is: 0 for a puddle, 1 for a breezy lake, 2 for the open sea. */
+  chop?: number;
+  /** Which way it runs, and how fast (metres a second). */
+  flow?: THREE.Vector2;
+  /** How much foam it leaves where it meets the land. */
+  foam?: number;
+  /**
+   * For water laid on flat ground with no bed under it: how deep to make out it is, which the
+   * geometry gives for each corner as `bed` (metres).
+   */
+  bed?: boolean;
+}
+
+/** What all the water on a level shares: the sky it reflects, and the picture behind it. Set by the Atmosphere. */
+const shared: { lens: Lens | null; uniforms: Record<string, THREE.IUniform> } = { lens: null, uniforms: {} };
+export function fillWater(lens: Lens, sky: Record<string, THREE.IUniform>): void {
+  shared.lens = lens;
+  shared.uniforms = {
+    ...sky,
+    seen: lens.grabbed.color,
+    seenDepth: lens.grabbed.depth,
+    seenSize: lens.grabbed.size,
+    seenEye: lens.grabbed.eye,
+    seeing: lens.grabbed.on,
+    waterTime: lookTime,
+  };
+}
+
+const VERTEX = /* glsl */ `
+#include <fog_pars_vertex>
+varying vec3 vWaterAt;
+varying vec3 vWaterView;
+#ifdef WATER_BED
+  attribute float bed;
+  varying float vBed;
+#endif
+void main() {
+  vec4 at = modelMatrix * vec4(position, 1.0);
+  vWaterAt = at.xyz;
+  vec4 mvPosition = viewMatrix * at;
+  vWaterView = mvPosition.xyz;
+  #ifdef WATER_BED
+    vBed = bed;
+  #endif
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}`;
+
+const FRAGMENT = /* glsl */ `
+#include <common>
+#include <fog_pars_fragment>
+${TOY_NOISE}
+${SKY_GLSL}
+uniform sampler2D seen;
+uniform sampler2D seenDepth;
+uniform vec2 seenSize;
+uniform vec4 seenEye;
+uniform float seeing;
+uniform float waterTime;
+uniform vec3 deep;
+uniform float clearness;
+uniform float chop;
+uniform float foam;
+uniform vec2 flow;
+varying vec3 vWaterAt;
+varying vec3 vWaterView;
+#ifdef WATER_BED
+  varying float vBed;
+#endif
+
+float zOf(float depth) { return seenEye.z * seenEye.w / ((seenEye.w - seenEye.z) * depth - seenEye.w); }
+vec2 onPicture(vec3 p) { return p.xy / (seenEye.xy * -p.z) * 0.5 + 0.5; }
+
+/** Ripples: the slope of the surface (xy), and how much of it is too fine to draw at this distance (z). */
+vec3 ripples(vec2 at, float pixel) {
+  vec2 slope = vec2(0.0);
+  float lost = 0.0;
+  float size = 0.42;
+  float tall = 0.085;
+  mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
+  mat2 back = mat2(1.0);
+  vec2 p = at - flow * waterTime;
+  // Patches of flat calm between the cat's-paws.
+  float gust = toyNoise(at * 0.021 + waterTime * 0.013).x * 0.65 + toyNoise(at * 0.067 - waterTime * 0.02).x * 0.35;
+  gust = mix(0.35, 1.35, smoothstep(0.25, 0.7, gust));
+  for (int i = 0; i < 6; i++) {
+    float drawn = 1.0 - smoothstep(0.18, 0.7, size * pixel);
+    vec2 drift = vec2(0.31, 0.19) * waterTime * sqrt(size) * (i % 2 == 0 ? 1.0 : -0.75);
+    vec2 s = toyNoise(p * size * vec2(1.0, 0.72) + drift).yz;
+    slope += s * back * tall * drawn;
+    lost += tall * tall * (1.0 - drawn);
+    p = turn * p;
+    back = turn * back;
+    size *= 1.93;
+    tall *= 0.86;
+  }
+  return vec3(slope * chop * gust, sqrt(lost) * chop * gust);
+}
+
+/** What's along a reflected ray: the scene, where it's in the picture, or else the sky. */
+vec3 mirrored(vec3 from, vec3 ray, vec3 worldRay, float jitter) {
+  vec3 sky = skyAlong(worldRay, 0.0);
+  if (seeing < 0.5) return sky;
+  float t = 0.0;
+  float stride = 0.25 - from.z * 0.012;
+  for (int i = 0; i < 26; i++) {
+    float before = t;
+    t += stride * (i == 0 ? jitter + 0.3 : 1.0);
+    stride *= 1.2;
+    vec3 q = from + ray * t;
+    if (q.z > -seenEye.z) break;
+    vec2 uv = onPicture(q);
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;
+    float behind = zOf(texture2D(seenDepth, uv).r) - q.z;
+    if (behind > 0.0 && behind < stride * 1.6 + 1.0) {
+      // Somewhere in that last step: halve it a few times to find just where.
+      float a = before;
+      float b = t;
+      for (int k = 0; k < 5; k++) {
+        float m = (a + b) * 0.5;
+        vec3 r = from + ray * m;
+        if (zOf(texture2D(seenDepth, onPicture(r)).r) > r.z) b = m; else a = m;
+      }
+      uv = onPicture(from + ray * b);
+      vec2 rim = smoothstep(vec2(0.0), vec2(0.09), uv) * smoothstep(vec2(0.0), vec2(0.09), 1.0 - uv);
+      return mix(sky, min(texture2D(seen, uv).rgb, vec3(8.0)), rim.x * rim.y);
+    }
+  }
+  return sky;
+}
+
+void main() {
+  vec3 toWater = normalize(vWaterAt - cameraPosition);
+  float far = length(vWaterView);
+  vec2 at = vWaterAt.xz;
+  vec2 wide = fwidth(at);
+  vec3 rip = ripples(at, max(wide.x, wide.y) * 0.75 + far * 0.0004);
+  vec3 normal = normalize(vec3(-rip.x, 1.0, -rip.y));
+
+  // How much water you're looking through.
+  vec2 here = gl_FragCoord.xy / seenSize;
+  float glance = max(-toWater.y, 0.03);
+  #ifdef WATER_BED
+    float down = vBed;
+    float through = down / max(glance, 0.35);
+  #else
+    float through = seeing > 0.5 ? max(0.0, (vWaterView.z - zOf(texture2D(seenDepth, here).r)) * far / -vWaterView.z) : 6.0;
+    float down = through * glance;
+  #endif
+
+  // What's on the bottom, bent by the ripples, and drowned in the water's own colour as it gets deeper.
+  float sunUp = max(sunDirection.y, 0.0);
+  vec3 glow = horizon * 0.62 + sunColor * (0.25 + 0.75 * sunUp) * 0.55;
+  vec3 body = deep * glow;
+  vec3 under = body;
+  float alpha = 1.0;
+  if (seeing > 0.5) {
+    vec2 bend = rip.xy * min(down, 1.4) * 0.5 / (seenEye.xy * far) * vec2(1.0, 0.6);
+    vec2 uv = clamp(here + bend, 0.0, 1.0);
+    // Not something that's standing in front of the water.
+    if (zOf(texture2D(seenDepth, uv).r) > vWaterView.z) uv = here;
+    vec3 dim = exp(-(through + down) * vec3(1.35, 0.8, 1.0) / clearness);
+    vec3 bottom = texture2D(seen, uv).rgb * mix(vec3(1.0), vec3(0.62, 0.66, 0.6), smoothstep(0.0, 0.12, down)); // wet things are darker
+    // Light gathered into a net on the bottom of the shallows.
+    float net = 1.0 - abs(toyNoise(at * 1.9 + rip.xy * 3.0 + waterTime * 0.22).x + toyNoise(at * 2.7 - waterTime * 0.19).x - 1.0);
+    bottom *= 1.0 + pow(net, 9.0) * 0.55 * smoothstep(0.05, 0.4, down) * min(chop, 1.0) * sunUp;
+    under = mix(body, bottom, dim);
+  } else {
+    alpha = mix(0.9, 0.97, clamp(1.0 - glance, 0.0, 1.0));
+  }
+
+  // The ripples too fine to see still scatter the light: far water's reflections are smeared upright.
+  vec3 ray = reflect(toWater, normal);
+  ray.y = abs(ray.y) + rip.z * 0.35;
+  ray = normalize(ray);
+  float facing = max(dot(-toWater, normal), 0.0);
+  float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0) / (1.0 + rip.z * 9.0);
+  fresnel *= smoothstep(0.0, 0.05, down);
+  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  vec3 mirror = mirrored(vWaterView, normalize((viewMatrix * vec4(ray, 0.0)).xyz), ray, jitter);
+  vec3 color = mix(under, mirror, clamp(fresnel, 0.0, 1.0));
+
+  // Sun glitter, spread wider the more there is that's too fine to draw.
+  vec3 half1 = normalize(sunDirection - toWater);
+  float rough = 0.0009 + rip.z * rip.z * 0.9 + 0.0006 * chop;
+  float nh = max(dot(normal, half1), 0.0);
+  float spread = nh * nh * (rough - 1.0) + 1.0;
+  float glint = rough / (3.14159 * spread * spread);
+  vec3 sparkle = sunColor * min(glint * 0.25, 60.0) * (0.02 + 0.98 * pow(1.0 - max(dot(-toWater, half1), 0.0), 5.0)) * step(0.0, sunDirection.y);
+  color += sparkle * smoothstep(0.0, 0.1, down);
+
+  if (foam > 0.0) {
+    float lap = sin(waterTime * 0.7 + toyNoise(at * 0.14).x * 9.0) * 0.5 + 0.5;
+    float lace = toyNoise(at * 2.3 + rip.xy * 2.0).x * 0.55 + toyNoise(at * 6.1 - rip.xy).x * 0.45;
+    float edge = smoothstep(0.34 + lap * 0.2, 0.0, down) * smoothstep(0.34, 0.62, lace + smoothstep(0.12, 0.0, down) * 0.35);
+    color = mix(color, (horizon * 0.8 + sunColor * sunUp) * 0.62, edge * foam);
+  }
+  ${CHRISTMAS ? `
+  // Skinned over with ice near the shore, and cracked further out.
+  float frozen = smoothstep(1.5, 0.25, down + (toyNoise(at * 0.35).x - 0.5) * 1.6);
+  float grain = toyNoise(at * 1.7).x * 0.5 + toyNoise(at * 5.3).x * 0.3 + toyNoise(at * 14.0).x * 0.2;
+  float split = smoothstep(0.035, 0.0, abs(toyNoise(at * 0.5 + toyNoise(at * 1.3).yz * 0.12).x - 0.5));
+  vec3 ice = (vec3(0.5, 0.6, 0.68) * (0.72 + grain * 0.4) + split * 0.18) * (horizon * 0.65 + sunColor * sunUp * 0.8);
+  color = mix(color, mix(ice, mirror, 0.05 + 0.5 * pow(1.0 - glance, 5.0)), frozen * 0.88);` : ''}
+  gl_FragColor = vec4(color, alpha);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  #include <fog_fragment>
+}`;
+
+/**
+ * Water: it mirrors the sky and whatever's standing by it, you can see down into it, and it
+ * breaks the sun up into glitter. On Low it only has the sky. Use `waterMesh`, which looks after
+ * the copy of the picture that it needs.
+ */
+export function waterMaterial(look: WaterLook = {}): THREE.ShaderMaterial {
+  const mist = (THREE.ShaderLib.standard.uniforms as Record<string, THREE.IUniform>).mist;
+  const mat = new THREE.ShaderMaterial({
+    name: 'water',
+    vertexShader: VERTEX,
+    fragmentShader: FRAGMENT,
+    defines: look.bed ? { WATER_BED: '' } : {},
+    uniforms: {
+      ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+      ...(mist ? { mist } : {}),
+      ...shared.uniforms,
+      deep: { value: new THREE.Color(look.deep ?? 0x24423c) },
+      clearness: { value: look.clear ?? 1.6 },
+      chop: { value: look.chop ?? 1 },
+      foam: { value: CHRISTMAS ? 0 : (look.foam ?? 0) },
+      flow: { value: look.flow ?? new THREE.Vector2() },
+    },
+    transparent: true,
+    fog: true,
+  });
+  return mat;
+}
+
+/** A sheet of water. It's drawn once everything solid is, so that there's something to see in it. */
+export function waterMesh(geometry: THREE.BufferGeometry, material: THREE.ShaderMaterial): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.renderOrder = -1000;
+  mesh.userData.noSnow = true;
+  mesh.onBeforeRender = () => shared.lens?.grab();
+  return mesh;
+}

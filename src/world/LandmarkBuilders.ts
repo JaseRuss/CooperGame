@@ -16,6 +16,7 @@ import {
   SITE_ROAD_WIDTH,
   type Site,
 } from './Landmarks';
+import { waterMaterial, waterMesh } from '../look/water';
 import { plastic, shade, ARMY_TAN } from '../utils/plastic';
 import { mulberry32 } from '../utils/rng';
 import { PartBuilder } from '../utils/modelKit';
@@ -183,20 +184,10 @@ export class LandmarkSet {
   // ---------- lakes ----------
 
   private buildLake(cx: number, cz: number, radius: number, level: number, rng: () => number): void {
-    const water = new THREE.Mesh(
-      new THREE.CircleGeometry(radius + 1.5, 72),
-      new THREE.MeshPhysicalMaterial({
-        color: 0x3d8fd4,
-        roughness: 0.12,
-        clearcoat: 1,
-        clearcoatRoughness: 0.08,
-        transparent: true,
-        opacity: 0.85,
-      }),
-    );
+    // (Wider than the lake: the ground rises through it, and that's what draws the shoreline.)
+    const water = waterMesh(new THREE.CircleGeometry(radius + 14, 72), waterMaterial({ foam: 0.35 }));
     water.rotation.x = -Math.PI / 2;
     water.position.set(cx, level + 0.02, cz);
-    water.receiveShadow = true;
     this.scene.add(water);
 
     // Deep water is a solid slab: tanks can wade the shallows but not drive under, and
