@@ -282,7 +282,7 @@ const PAINT: Record<Spray, { tone: Tone; draw: (p: Painter, tone: Tone) => void 
       }
     },
   },
-  palm: { tone: { h: 76, s: 0.44, l: 0.3 }, draw: (p, t) => frond(p, t, { pairs: 62, half: (x) => 238 * Math.pow(Math.sin(Math.PI * (0.13 + x * 0.82)), 0.6), width: 11, rake: 0.42, droop: 0.12, gaps: 0.04, rib: { h: 56, s: 0.4, l: 0.42 }, ribWidth: 8 }) },
+  palm: { tone: { h: 84, s: 0.4, l: 0.27 }, draw: (p, t) => frond(p, t, { pairs: 50, half: (x) => 244 * Math.pow(Math.sin(Math.PI * (0.1 + x * 0.84)), 0.7), width: 8.5, rake: 0.5, droop: 0.16, gaps: 0.05, rib: { h: 62, s: 0.36, l: 0.38 }, ribWidth: 7 }) },
   fern: { tone: { h: 92, s: 0.5, l: 0.31 }, draw: (p, t) => frond(p, t, { pairs: 40, half: (x) => 205 * Math.pow(1 - x, 0.75) * Math.min(1, x * 7 + 0.4), width: 19, rake: 0.3, droop: 0.05, gaps: 0, rib: { h: 62, s: 0.35, l: 0.28 }, ribWidth: 6 }) },
   banana: {
     tone: { h: 88, s: 0.5, l: 0.33 },

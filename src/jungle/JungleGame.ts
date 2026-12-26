@@ -17,6 +17,7 @@ import { FRIEND_SHOTS, ENEMY_SHOTS, WALLS_ONLY } from '../prison/groups';
 import { ARMY_GREEN, ARMY_TAN, ARMY_BLUE } from '../utils/plastic';
 import { mulberry32 } from '../utils/rng';
 import { Forest, type Clearing, inside } from './Forest';
+import { Floor } from './Floor';
 import { Terrain, type Zone } from './Terrain';
 import { Roads } from './Roads';
 import { Weather } from './Weather';
@@ -30,12 +31,11 @@ import { CookOff } from './CookOff';
 import { JungleMap } from './JungleMap';
 import { Solids, Lookout, Target, buildOutpost, buildAirbase, buildCamp, type Outpost, type Airbase, type Camp } from './Props';
 import { builtOver } from '../look/cover';
-import { groundMaterial, wornAt } from '../look/ground';
+import { wornAt } from '../look/ground';
 import { CHRISTMAS } from '../core/season';
 
 /** The jungle is a square this many metres either side of the middle. */
 /** Leaf mould with a green cast: the ground's half litter and half low growth. */
-const FLOOR_COLOR = 0x4d5a30;
 const HALF = 230;
 /** He starts a few steps off the road, facing across it (yaw -90 degrees: east). */
 const START = { x: -10, z: 205, yaw: -Math.PI / 2 };
@@ -267,7 +267,7 @@ export class JungleGame {
 
     this.fog = new THREE.Fog(0xb3c8c4, 28, 235);
     this.scene.fog = this.fog;
-    this.hemi = new THREE.HemisphereLight(0xd2e2ea, 0x2f3622, 0.4);
+    this.hemi = new THREE.HemisphereLight(0xd4e4d2, 0x4d4a2e, 0.85);
     this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xfff1d8, 4.2);
     this.sun.castShadow = true;
@@ -306,10 +306,6 @@ export class JungleGame {
     );
 
     // The ground, and the edge of the map.
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), groundMaterial('litter', { color: FLOOR_COLOR }));
-    floor.receiveShadow = true;
-    floor.renderOrder = -1; // (tracks and banks fade into it at their edges)
-    this.scene.add(floor);
     this.solids.box(0, -0.5, 0, 450, 0.5, 450);
     for (const [x, z, hx, hz] of [[0, -HALF - 1, HALF + 4, 1], [0, HALF + 1, HALF + 4, 1], [-HALF - 1, 0, 1, HALF + 4], [HALF + 1, 0, 1, HALF + 4]]) this.solids.box(x, 15, z, hx, 15, hz);
 
@@ -344,16 +340,19 @@ export class JungleGame {
     ];
     this.forest = new Forest(this.world, this.scene, assets, HALF, clearings, 20241011);
     const built = builtOver(this.world);
-    const floorColor = new THREE.Color(FLOOR_COLOR);
+    const floor = new Floor(clearings);
+    this.scene.add(floor.mesh);
     const { strip } = this.airbase;
     const worn = [...this.outposts, ...this.camps].map((c) => ({ x: c.x, z: c.z, r: c.r + 4, places: c.worn }));
     this.atmosphere.sow(
       this.scene,
       (x, z, spot) => {
-        spot.color.copy(floorColor);
-        // Rank and tall under the trees, and trodden down where people come and go.
-        const bare = clearings.some((c) => inside(c, x, z, -1.2));
-        spot.grow = this.terrain.isWater(x, z) || inside(strip, x, z, -0.4) || worn.some((w) => inside(w, x, z, 0) && wornAt(w.places, x, z) < 0.3) || built(x, 0, z) ? 0 : bare ? 0.12 : 0.8;
+        floor.color(x, z, spot.color);
+        // Rank out in the light, thin and patchy in under the trees.
+        const shade = floor.shade(x, z);
+        const patch = Math.sin(x * 0.31 + Math.sin(z * 0.23) * 2) * Math.sin(z * 0.37 + Math.sin(x * 0.19) * 2);
+        const thick = 0.75 * (1 - shade) + Math.max(0, patch - 0.25) * 0.55 * shade;
+        spot.grow = this.terrain.isWater(x, z) || inside(strip, x, z, -0.4) || worn.some((w) => inside(w, x, z, 0) && wornAt(w.places, x, z) < 0.3) || built(x, 0, z) ? 0 : thick;
       },
       { height: 0.5, near: 9, flowers: 0.15 },
     );

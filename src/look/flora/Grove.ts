@@ -229,7 +229,7 @@ export class Grove extends THREE.Group {
       const radius = model.spread * size * 1.05;
       if (this.castsShadow) {
         if (real < sharp + radius) put(this.shadowNear, counts.shadowNear++, i);
-        if (real < wide + radius && real > sharp * 0.35) put(this.shadowFar, counts.shadowFar++, i);
+        if (!species.low && real < wide + radius && real > sharp * 0.35) put(this.shadowFar, counts.shadowFar++, i);
       }
       if (d > c) continue;
       _sphere.center.set(x, y, z);

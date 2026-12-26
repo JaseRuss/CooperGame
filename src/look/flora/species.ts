@@ -16,6 +16,8 @@ export interface Species {
   reach: [number, number, number];
   /** Whether it's big enough for its shadow to matter. */
   shadow: boolean;
+  /** Too low for its shadow to be missed further off, where shadows are only broad ones. */
+  low?: boolean;
   /** How far it leans in the wind, as a share of its height. */
   sway: number;
   /** Has no picture of itself for the distance (a hedge: it'd turn to face you). Something solid of the same shape should stand in it. */
@@ -48,6 +50,9 @@ interface Leafy {
   rise?: number;
   /** Several trunks from the ground (a bush has only these). */
   bush?: boolean;
+  /** Creepers hanging out of the crown, and how thickly others climb the trunk (in leaf cards). */
+  vines?: number;
+  ivy?: number;
 }
 
 /** A tree or bush whose leaves are in masses, each on a limb of its own: what gives a real crown its billows and gaps. */
@@ -87,6 +92,27 @@ function leafy(g: Grower, o: Leafy, detail: Detail): void {
     g.stem([0, 0.18, 0.42, 0.7, 1].map(trunkAt), (t) => o.trunk.radius * (1 - t * 0.62), o.trunk.bark, { sides: near ? 9 : 5, round: 2, repeat: 2.2, flare: o.trunk.flare ?? 0.7, shade: (t) => 1 - t * 0.45 });
   }
   const crownCentre = middle.clone().add(v3(bend[0], -deep * 0.35, bend[1]));
+  const creeper = new THREE.Color(0xd2e8a4);
+  for (let i = 0; i < Math.round((o.ivy ?? 0) * (near ? 1 : 0.4)); i++) {
+    const t = Math.pow(rng(), 1.3) * 0.86 + 0.02;
+    const a = o.seed + g.r(-1.7, 1.7) + t * 3;
+    const out = v3(Math.cos(a), 0, Math.sin(a));
+    const from = trunkAt(t).addScaledVector(out, o.trunk.radius * (1 - t * 0.6) * 0.9);
+    const long = o.card * g.r(0.36, 0.62) * (near ? 1 : 1.5);
+    g.card(from, out.clone().multiplyScalar(g.r(0.3, 0.9)).add(v3(g.r(-0.5, 0.5), g.r(-0.3, 1), g.r(-0.5, 0.5))), out, long, long, o.spray, { segments: 1, shade: g.r(0.42, 0.72), tint: creeper, around: trunkAt(t), own: 0.4, flutter: 0.4 });
+  }
+  for (let i = 0; i < (o.vines ?? 0); i++) {
+    const spot = spots[Math.floor(rng() * o.clumps)];
+    const foot = Math.max(0.02, g.r(-0.12, 0.5)) * spot.y;
+    const pull = v3(-spot.x, 0, -spot.z).multiplyScalar(g.r(-0.15, 0.4));
+    const hang = (t: number) => spot.clone().addScaledVector(pull, Math.sin(t * Math.PI * 0.5)).setY(spot.y + (foot - spot.y) * t);
+    g.stem([0, 0.35, 0.7, 1].map((t) => hang(t).add(v3(g.r(-0.12, 0.12), 0, g.r(-0.12, 0.12)))), () => (near ? 0.03 : 0.042), 'jungle', { sides: 3, repeat: 1.2, shade: () => 0.6 });
+    for (let k = 0; k < (near ? 5 : 2); k++) {
+      const long = o.card * g.r(0.22, 0.42) * (near ? 1 : 1.4);
+      const a = g.r(0, 6.3);
+      g.card(hang(g.r(0.1, 0.95)), v3(Math.cos(a), g.r(-1.2, 0.2), Math.sin(a)), v3(g.r(-1, 1), 0.4, g.r(-1, 1)), long, long, o.spray, { shade: g.r(0.5, 0.85), tint: creeper, around: crownCentre, own: 0.4, flutter: 1.4 });
+    }
+  }
   for (const [i, spot] of spots.entries()) {
     const size = o.clump * g.r(0.86, 1.16);
     const limbs = near || i % 2 === 0;
@@ -180,6 +206,7 @@ interface Palmy {
   fronds: number;
   frond: number;
   skirt: number;
+  nuts?: number;
 }
 
 /** A palm: a ringed trunk with a lean to it, and long fronds that arch up, out and down, with old brown ones hanging under them. */
@@ -191,7 +218,7 @@ function palm(g: Grower, o: Palmy, detail: Detail): void {
     g.stem([at(0), at(0.5), at(1)], () => o.radius, 'palm', { sides: 3 });
     for (let k = 0; k < 8; k++) {
       const a = (k / 8) * Math.PI * 2;
-      g.card(head, v3(Math.cos(a), 0.35, Math.sin(a)), v3(0, 1, 0), o.frond * 0.9, o.frond * 0.34, 'palm', { segments: 2, droop: 0.42 });
+      g.card(head, v3(Math.cos(a), 0.5, Math.sin(a)), v3(0, 1, 0), o.frond * 0.9, o.frond * 0.3, 'palm', { segments: 2, droop: 0.6 });
     }
     return;
   }
@@ -202,22 +229,30 @@ function palm(g: Grower, o: Palmy, detail: Detail): void {
     // Youngest in the middle, standing up; each older one lower.
     const age = (k + 0.5) / count;
     const a = k * 2.39996 + o.seed;
-    const lift = 1.25 - age * 1.62 + g.r(-0.1, 0.1);
+    const lift = 1.36 - age * 1.7 + g.r(-0.12, 0.12);
     const out = v3(Math.cos(a), 0, Math.sin(a));
     const way = out.clone().multiplyScalar(Math.cos(lift)).add(v3(0, Math.sin(lift), 0));
     const long = o.frond * (0.72 + 0.36 * Math.sin(Math.PI * Math.min(1, age + 0.22))) * g.r(0.9, 1.08);
     const from = head.clone().addScaledVector(out, o.radius * 0.8).add(v3(0, (0.5 - age) * o.radius * 2, 0));
     const roll = g.r(-0.5, 0.5);
     const face = v3(-Math.sin(a) * roll, 1, Math.cos(a) * roll).addScaledVector(out, -Math.sin(lift));
-    const old = age > 0.88 ? new THREE.Color(1.15, 0.82, 0.5) : undefined;
-    g.card(from, way, face, long, long * (near ? 0.42 : 0.5), 'palm', { segments: near ? 7 : 3, droop: 0.36 + age * 0.2, fold: near ? -0.12 : 0, shade: (1 - age * 0.38) * g.r(0.86, 1.1), tint: old, around: head.clone().add(v3(0, -o.frond * 0.55, 0)), own: 0.5, flutter: 1.5 });
+    const old = age > 0.9 ? new THREE.Color(1.22, 0.98, 0.62) : undefined;
+    // (The ribbons hang from the rib, either side of it, like a ridge tent.)
+    g.card(from, way, face, long, long * (near ? 0.37 : 0.4), 'palm', { segments: near ? 8 : 3, droop: 0.52 + age * 0.16, fold: near ? -0.2 : 0, shade: (1 - age * 0.42) * g.r(0.8, 1.12), tint: old, around: head.clone().add(v3(0, -o.frond * 0.45, 0)), own: 0.55, flutter: 1.5 });
   }
   const dead = near ? o.skirt : Math.round(o.skirt / 2);
   for (let k = 0; k < dead; k++) {
     const a = k * 2.1 + o.seed;
     const out = v3(Math.cos(a), 0, Math.sin(a));
     const long = o.frond * g.r(0.45, 0.7);
-    g.card(head.clone().addScaledVector(out, o.radius * 0.9).add(v3(0, -o.radius, 0)), out.clone().multiplyScalar(0.55).add(v3(0, -0.6, 0)), out, long, long * 0.36, 'palm', { segments: near ? 3 : 1, droop: 0.5, shade: 0.72, tint: new THREE.Color(1.5, 0.86, 0.5), around: head, own: 0.5, flutter: 0.8 });
+    g.card(head.clone().addScaledVector(out, o.radius * 0.9).add(v3(0, -o.radius, 0)), out.clone().multiplyScalar(0.55).add(v3(0, -0.6, 0)), out, long, long * 0.36, 'palm', { segments: near ? 3 : 1, droop: 0.5, shade: 0.62, tint: new THREE.Color(1.5, 1.02, 0.72), around: head, own: 0.5, flutter: 0.8 });
+  }
+  // Coconuts, up under the leaves.
+  if (o.nuts) for (let k = 0; k < (near ? o.nuts : 3); k++) {
+    const a = k * 2.4 + 0.7;
+    const r = 0.13 * g.r(0.8, 1.15);
+    const hang = head.clone().add(v3(Math.cos(a) * (o.radius + r * 0.7), -o.radius * g.r(0.9, 2.2), Math.sin(a) * (o.radius + r * 0.7)));
+    g.stem([hang.clone().add(v3(0, r * 1.15, 0)), hang.clone().add(v3(0, -r * 1.15, 0))].flatMap((p, i, both) => (i ? [p] : [p, both[0].clone().lerp(both[1], 0.5)])), (t) => r * Math.sqrt(Math.max(0.02, 1 - (t * 2 - 1) ** 2)), 'palm', { sides: near ? 7 : 4, repeat: 4, tint: new THREE.Color(k % 3 ? 0x7f9a3c : 0xa88444), shade: () => 0.8 });
   }
 }
 
@@ -338,22 +373,25 @@ export const WOODLAND: Species[] = [
 
 /** The jungle's trees. */
 export const JUNGLE_TREES: Species[] = [
-  species('palm-tall', 1.4, 1, (g, d) => palm(g, { seed: 1, tall: 10, radius: 0.2, bend: 1.2, fronds: 21, frond: 4.1, skirt: 4 }, d), { sway: 0.016 }),
-  species('palm-bent', 1.35, 2, (g, d) => palm(g, { seed: 2, tall: 8.6, radius: 0.21, bend: 2.9, fronds: 19, frond: 4, skirt: 3 }, d), { sway: 0.016 }),
-  species('palm-stout', 1.2, 4, (g, d) => palm(g, { seed: 4, tall: 5.6, radius: 0.34, bend: 0.5, fronds: 27, frond: 3.9, skirt: 9 }, d), { trim: 'bunch' }),
-  broad('kapok', 1.45, { seed: 21, tall: 13, crown: { width: 7.6, depth: 4.6 }, trunk: { radius: 0.34, bark: 'jungle', lean: 0.04, flare: 1.6 }, spray: 'jungle', clumps: 15, clump: 2.7, cards: 14, card: 1.65, flat: 1, rise: 0.12 }),
-  broad('mahogany', 1.4, { seed: 23, tall: 12, crown: { width: 6.6, depth: 7.4 }, trunk: { radius: 0.27, bark: 'jungle', lean: 0.07, flare: 1 }, spray: 'jungle', clumps: 17, clump: 2.5, cards: 14, card: 1.55, flat: 0.5, tint: 0xe6f0d0 }, { trim: 'baubles' }),
-  broad('fig', 1.2, { seed: 27, tall: 10, crown: { width: 8, depth: 5.8 }, trunk: { radius: 0.46, bark: 'jungle', lean: 0.06, flare: 1.8 }, spray: 'jungle', clumps: 17, clump: 2.8, cards: 15, card: 1.6, flat: 0.8, tint: 0xffffe0 }),
-  broad('thin', 1.5, { seed: 29, tall: 12.5, crown: { width: 4.4, depth: 6 }, trunk: { radius: 0.15, bark: 'jungle', lean: 0.1, flare: 0.6 }, spray: 'birch', clumps: 12, clump: 2, cards: 12, card: 1.35, flat: 0.4, tint: 0xc8e0a8 }),
+  species('palm-tall', 1.4, 1, (g, d) => palm(g, { seed: 1, tall: 10, radius: 0.2, bend: 1.2, fronds: 25, frond: 5.1, skirt: 5, nuts: 9 }, d), { sway: 0.016 }),
+  species('palm-bent', 1.35, 2, (g, d) => palm(g, { seed: 2, tall: 8.6, radius: 0.21, bend: 2.9, fronds: 23, frond: 4.9, skirt: 4, nuts: 7 }, d), { sway: 0.016 }),
+  species('palm-stout', 1.2, 4, (g, d) => palm(g, { seed: 4, tall: 5.6, radius: 0.34, bend: 0.5, fronds: 30, frond: 4.4, skirt: 12 }, d), { trim: 'bunch' }),
+  broad('kapok', 1.45, { seed: 21, tall: 13, crown: { width: 7.6, depth: 4.6 }, trunk: { radius: 0.34, bark: 'jungle', lean: 0.04, flare: 1.6 }, spray: 'jungle', clumps: 15, clump: 2.7, cards: 14, card: 1.65, flat: 1, rise: 0.12, vines: 6, ivy: 26 }),
+  broad('mahogany', 1.4, { seed: 23, tall: 12, crown: { width: 6.6, depth: 7.4 }, trunk: { radius: 0.27, bark: 'jungle', lean: 0.07, flare: 1 }, spray: 'jungle', clumps: 17, clump: 2.5, cards: 14, card: 1.55, flat: 0.5, tint: 0xe6f0d0, vines: 4, ivy: 14 }, { trim: 'baubles' }),
+  broad('fig', 1.2, { seed: 27, tall: 10, crown: { width: 8, depth: 5.8 }, trunk: { radius: 0.46, bark: 'jungle', lean: 0.06, flare: 1.8 }, spray: 'jungle', clumps: 17, clump: 2.8, cards: 15, card: 1.6, flat: 0.8, tint: 0xffffe0, vines: 8, ivy: 34 }),
+  broad('thin', 1.5, { seed: 29, tall: 12.5, crown: { width: 4.4, depth: 6 }, trunk: { radius: 0.15, bark: 'jungle', lean: 0.1, flare: 0.6 }, spray: 'birch', clumps: 12, clump: 2, cards: 12, card: 1.35, flat: 0.4, tint: 0xc8e0a8, vines: 2, ivy: 8 }),
 ];
 
 /** What grows under the jungle's trees. */
 export const UNDERGROWTH: Species[] = [
-  broad('bush', 0.27, { seed: 41, tall: 1.5, crown: { width: 2, depth: 1.45 }, trunk: { radius: 0.035, bark: 'jungle' }, spray: 'jungle', clumps: 9, clump: 0.8, cards: 8, card: 0.62, flat: 0.8, bush: true }, { reach: PLANT_REACH, shadow: true, sway: 0.02 }),
-  species('fern', 0.17, 43, (g) => rosette(g, { seed: 1, leaves: 15, long: 1.15, wide: 0.42, spray: 'fern', lift: [0.25, 1.15], droop: 0.46, fold: -0.06 }, 'near'), { reach: PLANT_REACH, shadow: true, sway: 0.03 }),
-  species('banana', 0.42, 45, (g, d) => rosette(g, { seed: 2, leaves: 9, long: 1.7, wide: 0.36, spray: 'banana', lift: [0.55, 1.4], droop: 0.42, stalk: 0.7, fold: 0.1 }, d), { reach: PLANT_REACH, shadow: true, sway: 0.03 }),
+  broad('bush', 0.27, { seed: 41, tall: 1.5, crown: { width: 2, depth: 1.45 }, trunk: { radius: 0.035, bark: 'jungle' }, spray: 'jungle', clumps: 9, clump: 0.8, cards: 8, card: 0.62, flat: 0.8, bush: true }, { reach: PLANT_REACH, shadow: true, low: true, sway: 0.02 }),
+  species('fern', 0.17, 43, (g, d) => rosette(g, { seed: 1, leaves: 15, long: 1.15, wide: 0.42, spray: 'fern', lift: [0.25, 1.15], droop: 0.46, fold: -0.06 }, d), { reach: [16, 34, 260], shadow: true, low: true, sway: 0.03 }),
+  species('banana', 0.42, 45, (g, d) => rosette(g, { seed: 2, leaves: 9, long: 1.7, wide: 0.36, spray: 'banana', lift: [0.55, 1.4], droop: 0.42, stalk: 0.7, fold: 0.1 }, d), { reach: PLANT_REACH, shadow: true, low: true, sway: 0.03 }),
   species('bamboo', 0.92, 47, (g, d) => bamboo(g, { seed: 3, tall: 4.6, canes: 9, spread: 0.55 }, d), { reach: [6, 16, 110], shadow: true, sway: 0.022 }),
-  species('palmetto', 0.3, 49, (g, d) => rosette(g, { seed: 5, leaves: 12, long: 1.6, wide: 0.5, spray: 'palm', lift: [0.3, 1.25], droop: 0.42, fold: -0.08 }, d), { reach: PLANT_REACH, shadow: true, sway: 0.03 }),
+  species('palmetto', 0.3, 49, (g, d) => rosette(g, { seed: 5, leaves: 12, long: 1.6, wide: 0.5, spray: 'palm', lift: [0.3, 1.25], droop: 0.42, fold: -0.08 }, d), { reach: PLANT_REACH, shadow: true, low: true, sway: 0.03 }),
+  // A young tree, all stalk and big leaves, and the seedlings that come up through the dead leaves.
+  broad('sapling', 0.72, { seed: 53, tall: 3.4, crown: { width: 1.5, depth: 2.7 }, trunk: { radius: 0.03, bark: 'jungle', lean: 0.09, flare: 0.2 }, spray: 'jungle', clumps: 8, clump: 0.7, cards: 4, card: 0.8, flat: 0, rise: 0.06, tint: 0xd8f0b0 }, { reach: [8, 22, 110], low: true, sway: 0.03 }),
+  species('seedling', 0.13, 55, (g, d) => rosette(g, { seed: 7, leaves: 7, long: 0.62, wide: 0.95, spray: 'jungle', lift: [0.1, 1.2], droop: 0.35, tint: 0xd4eca8 }, d), { reach: [14, 44, 320], shadow: false, sway: 0.03 }),
 ];
 
 /** Hedgerow and garden bushes, reeds and rough grass, for open country. */

@@ -196,7 +196,7 @@ export function cutout(points: [number, number][], width: number, bevel = 0.008)
 }
 
 /** A sleeve or a trouser leg round a bend: thickness at the top, the joint and the end, with the cloth rucked up at the joint. */
-export function cloth(a: V, joint: V, b: V, top: number, mid: number, end: number, folds = 0.07, steps = 9): THREE.BufferGeometry {
+export function cloth(a: V, joint: V, b: V, top: number, mid: number, end: number, folds = 0.07, steps = 11): THREE.BufferGeometry {
   // Rounds the bend without letting it cut the corner.
   const near = (p: V, q: V, k: number) => p.clone().lerp(q, k);
   const path = new THREE.CatmullRomCurve3([a, near(joint, a, 0.35), near(joint, near(a, b, 0.5), 0.05), near(joint, b, 0.35), b], false, 'catmullrom', 0.35);
@@ -206,11 +206,12 @@ export function cloth(a: V, joint: V, b: V, top: number, mid: number, end: numbe
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     const r = t < bend ? THREE.MathUtils.lerp(top, mid, t / bend) : THREE.MathUtils.lerp(mid, end, (t - bend) / (1 - bend));
-    const ruck = folds * (i % 2 ? 1 : -1) * (0.35 + 0.65 * Math.max(0, 1 - Math.abs(t - bend) * 3.2));
+    // Creased where it bends, and hanging smoother between.
+    const ruck = folds * (i % 2 ? 1 : -1) * (0.3 + 1.1 * Math.max(0, 1 - Math.abs(t - bend) * 3.4));
     rings.push([path.getPoint(t), r * (1 + ruck), r * (1 - ruck * 0.4)]);
   }
   const along = b.clone().sub(a).normalize();
-  return sweep(rings, 8, Math.abs(along.x) > 0.75 ? v3(0, 0, 1) : v3(1, 0, 0), [0.6, 0.35]);
+  return sweep(rings, 10, Math.abs(along.x) > 0.75 ? v3(0, 0, 1) : v3(1, 0, 0), [0.6, 0.35]);
 }
 
 /**
@@ -670,11 +671,11 @@ function arms(kind: Arms, hips: V, R: V, L: V, suit: boolean): THREE.BufferGeome
   const slung = () => laid(garand(), v(0.02, 0.2, 0.33), v3(-0.38, 1, 0.02), 0);
   switch (kind) {
     case 'rifle': {
-      // The elbow stuck right out, the butt in the shoulder, and the left hand well forward under the stock.
+      // The elbow well out, the butt in the shoulder, and the left hand well forward under the stock.
       const at = v(AIM_X, AIM_Y - 0.024, -0.17);
       return [
         ...laid(garand(), at, v3(0, 0, -1)),
-        ...right(v(0.4, 0.4, -0.1), v(AIM_X + 0.012, AIM_Y - 0.062, -0.12), v3(0, 0.5, -1)),
+        ...right(v(0.355, 0.315, -0.13), v(AIM_X + 0.012, AIM_Y - 0.062, -0.12), v3(0, 0.5, -1)),
         ...left(v(-0.09, 0.27, -0.36), v(AIM_X - 0.012, AIM_Y - 0.068, -0.5), v3(0.2, 0, -1)),
       ];
     }
