@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { CHRISTMAS } from '../core/season';
-import { SKY_GLSL } from './Atmosphere';
 import type { Lens } from './Lens';
 import { lookTime, TOY_NOISE } from './shader';
+import { SKY_GLSL } from './skyColor';
 
 export interface WaterLook {
   /** What it looks like where it's too deep to see the bottom. */
