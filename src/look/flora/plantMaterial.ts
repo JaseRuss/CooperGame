@@ -114,7 +114,9 @@ ${SWAY_GLSL}`)
 vBark = plant.z;
 ${FADE_VERTEX}`)
       // The outside of a crown catches the sun: light gets a little way in before the leaves stop it.
-      .replace('#include <shadowmap_vertex>', `if (plant.z < 0.5) worldPosition.xyz += normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal) * plantStand.x * length(instanceMatrix[1].xyz) * 0.05;
+      .replace('#include <shadowmap_vertex>', `#ifdef USE_SHADOWMAP
+        if (plant.z < 0.5) worldPosition.xyz += normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal) * plantStand.x * length(instanceMatrix[1].xyz) * 0.05;
+      #endif
 #include <shadowmap_vertex>`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
