@@ -315,7 +315,7 @@ function hedge(g: Grower, o: { seed: number; long: number; tall: number; thick: 
       const face = out.clone().add(v3(g.r(-0.8, 0.8), g.r(-0.2, 0.9), g.r(-0.8, 0.8)));
       const long = g.r(0.24, 0.34) * (near ? 1 : 1.7);
       const low = Math.min(1, Math.max(0, from.y / o.tall));
-      g.card(from, way, face, long, long * 1.05, o.spray, { shade: (0.55 + low * 0.45) * g.r(0.82, 1.12), tint, around: from.clone().addScaledVector(out, -0.8).add(v3(0, -0.35, 0)), own: 0.3, flutter: 0.5 });
+      g.card(from, way, face, long, long * 1.05, o.spray, { shade: (0.7 + low * 0.35) * g.r(0.82, 1.12), tint, around: from.clone().addScaledVector(out, -0.8).add(v3(0, -0.35, 0)), own: 0.3, flutter: 0.5 });
     }
   };
   const [x, y, z] = [v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1)];
@@ -429,7 +429,7 @@ export const HEDGE_PIECE: Species = {
   solid: true,
   build(detail) {
     const g = new Grower(71);
-    hedge(g, { seed: 71, ...HEDGE, spray: 'birch', tint: 0xa9c486 }, detail);
+    hedge(g, { seed: 71, ...HEDGE, spray: 'birch', tint: 0xd6eca6 }, detail);
     return g.finish(1, 1); // (built to size)
   },
 };

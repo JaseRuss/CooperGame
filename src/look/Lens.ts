@@ -524,7 +524,8 @@ void main() {
     }
     shade = sum / weight;
   }
-  float open = mix(1.0, pow(shade.x, 1.35), strength) * mix(0.62, 1.0, shade.y);
+  // (However shut in it is, some light finds its way by bouncing about in there: without it, leaves went black.)
+  float open = mix(1.0, 0.24 + 0.76 * pow(shade.x, 1.35), strength) * mix(0.62, 1.0, shade.y);
   float toSun = max(dot(normalize(p), sun), 0.0);
   float ring = pow(toSun, 6.0) * 0.35 + pow(toSun, 40.0) * 0.5;
   gl_FragColor = vec4(glow * ring * fogged * fogged, mix(open, 1.0, fogged));
