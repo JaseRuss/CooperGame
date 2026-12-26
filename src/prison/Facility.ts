@@ -746,7 +746,7 @@ export class Facility {
     const boulders = [stoneMaterial(0x6a6c66, 0.15), stoneMaterial(0x55584f, 0.25), stoneMaterial(0x7a7a72, 0.1)];
     let boulderKind = 0;
     const boulder = (x: number, z: number, r: number, low = 0) => {
-      this.parts.add(rockGeometry(boulderKind++, r > 1.5), boulders[Math.floor(rng() * 3)], x, r * 0.25 - low, z, rng() * 6, rng() * 6, rng() * 6, r, r * (0.6 + rng() * 0.35), r * (0.75 + rng() * 0.4));
+      this.parts.add(rockGeometry(boulderKind++, r > 2.6), boulders[Math.floor(rng() * 3)], x, r * 0.25 - low, z, rng() * 6, rng() * 6, rng() * 6, r, r * (0.6 + rng() * 0.35), r * (0.75 + rng() * 0.4));
     };
     // The sea defence: big blocks tipped along the shore and heaped on each other, smaller ones
     // jammed in between, and a straggle of them out in the water.

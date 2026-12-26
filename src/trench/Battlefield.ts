@@ -245,6 +245,8 @@ const FABRICS: Record<Fabric, () => THREE.MeshStandardMaterial> = {
 /** Collects thousands of small coloured parts into a mesh for each patch of the map and each fabric. */
 class Dressing {
   private readonly piles = new Map<string, Pile>();
+  /** The same patches of sandbags, but with plainer bags in, to draw from further off (see `viewers.ts`). */
+  private readonly plainer = new Map<string, Pile>();
   private readonly flat = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
   private count = 0;
   private readonly at = new THREE.Vector3();
@@ -256,14 +258,19 @@ class Dressing {
    * Anything with texture coordinates of its own (in metres) keeps them; wood gets its grain.
    */
   add(geo: THREE.BufferGeometry, hex: number, m: THREE.Matrix4, ground?: number, fabric: Fabric = FABRIC_OF.get(geo) ?? 'wood'): void {
+    this.heap(this.piles, geo, hex, m, ground, fabric);
+    if (fabric === 'sack') this.heap(this.plainer, geo === BAG ? PLAIN_BAG : geo, hex, m, ground, fabric);
+  }
+
+  private heap(piles: Map<string, Pile>, geo: THREE.BufferGeometry, hex: number, m: THREE.Matrix4, ground: number | undefined, fabric: Fabric): void {
     let raw = this.flat.get(geo);
     if (!raw) this.flat.set(geo, (raw = geo.index ? geo.toNonIndexed() : geo));
     const p = raw.attributes.position.array;
     const n = raw.attributes.normal.array;
     const e = m.elements;
     const key = `${fabric},${Math.floor((e[12] + SCENERY_HALF) / 50)},${Math.floor((e[14] - Z0) / 38)}`;
-    let pile = this.piles.get(key);
-    if (!pile) this.piles.set(key, (pile = { position: [], normal: [], color: [], uv: [] }));
+    let pile = piles.get(key);
+    if (!pile) piles.set(key, (pile = { position: [], normal: [], color: [], uv: [] }));
     this.turn.getNormalMatrix(m);
     const { r, g, b } = this.tint.set(hex);
     for (let i = 0; i < p.length; i += 3) {
@@ -284,16 +291,24 @@ class Dressing {
       const fabric = key.split(',')[0] as Fabric;
       let material = made.get(fabric);
       if (!material) made.set(fabric, (material = FABRICS[fabric]()));
-      const geo = new THREE.BufferGeometry();
-      for (const name of ['position', 'normal', 'color'] as const) geo.setAttribute(name, new THREE.Float32BufferAttribute(pile[name], 3));
-      if (pile.uv.length) geo.setAttribute('uv', new THREE.Float32BufferAttribute(pile.uv, 2));
-      geo.computeBoundingSphere();
+      const geo = this.made(pile);
+      const plainer = this.plainer.get(key);
+      if (plainer) geo.userData.coarse = this.made(plainer);
       const mesh = new THREE.Mesh(geo, material);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       scene.add(frost(mesh));
     }
     this.piles.clear();
+    this.plainer.clear();
+  }
+
+  private made(pile: Pile): THREE.BufferGeometry {
+    const geo = new THREE.BufferGeometry();
+    for (const name of ['position', 'normal', 'color'] as const) geo.setAttribute(name, new THREE.Float32BufferAttribute(pile[name], 3));
+    if (pile.uv.length) geo.setAttribute('uv', new THREE.Float32BufferAttribute(pile.uv, 2));
+    geo.computeBoundingSphere();
+    return geo;
   }
 }
 
@@ -325,6 +340,8 @@ function board(w: number, h: number, d: number, faces: string): THREE.BufferGeom
 
 /** A sandbag about 0.88 m long, with no more to it than it needs (there are thousands). */
 const BAG = sack(0.9, 0.33, 0.45, 8, [0.45, 0.82, 1]);
+/** And one with less still, for the other side of no man's land. */
+const PLAIN_BAG = sack(0.9, 0.33, 0.45, 5, [0.7, 1]);
 /** The same as a plain block, for out beyond the wire. */
 const FAR_BAG = board(0.86, 0.27, 0.36, 'fbt');
 

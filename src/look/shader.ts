@@ -899,7 +899,9 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
       diffuseColor.rgb = mix(soilColor * (1.0 + tone) * earth.rgb, turfColor * turf.rgb, over) * 2.5;
       diffuseColor.rgb *= mix(1.0, shape.b, 0.85);
       toySlope = (shape.xy - 0.5) * mix(2.6, 1.5, over) + mid.yz * 0.07 * midFade + (swell.xy - 0.5) * over * tussocky * 1.2;
-      float damp = shape.a * TOY_GROUND_WET * (1.0 - over);
+      // Wet lies in some places and not in others, or every hollow in the photograph would be a spot on a leopard.
+      float soaked = toyNoise(at * 0.13 + 19.0).x * 0.6 + toyNoise(at * 0.43 + 71.0).x * 0.4;
+      float damp = shape.a * TOY_GROUND_WET * (1.0 - over) * smoothstep(0.42, 0.62, soaked);
       roughnessFactor = mix(mix(roughnessFactor, 0.72, TOY_GROUND_WET * (1.0 - over) * 0.7), 0.06, damp);
       toySlope *= 1.0 - damp;
       diffuseColor.rgb *= 1.0 - damp * 0.45;
