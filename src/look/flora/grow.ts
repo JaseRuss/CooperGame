@@ -70,8 +70,10 @@ export class Grower {
     const n = v3(0, 0, 0);
     let side = v3(1, 0, 0);
     let before = -1;
-    for (let i = 0; i <= rings; i++) {
-      const t = i / rings;
+    // (Where the roots spread it curves out sharply, so it's in more, shorter pieces there.)
+    const steps = Array.from({ length: rings + 1 }, (_, i) => i / rings);
+    if (options.flare && sides > 6) steps.splice(1, 0, ...[0.012, 0.03, 0.058].filter((t) => t < steps[1] * 0.8));
+    for (const [i, t] of steps.entries()) {
       const at = curve.getPoint(t);
       const along = curve.getTangent(t).normalize();
       side = side.clone().addScaledVector(along, -side.dot(along));
@@ -97,6 +99,45 @@ export class Grower {
         }
         before = first;
       }
+    }
+  }
+
+  /**
+   * A buttress: a thin fin of root that runs down a jungle tree and out along the ground, in the direction `a`,
+   * `tall` up the trunk and `out` along the ground from `foot`, where the trunk's `r` across.
+   */
+  buttress(foot: THREE.Vector3, a: number, r: number, tall: number, out: number, bark: Bark, repeat: number): void {
+    const layer = 1 + BARKS.indexOf(bark);
+    const way = v3(Math.cos(a), 0, Math.sin(a));
+    const side = v3(-way.z, 0, way.x);
+    const bend = (this.rng() - 0.5) * 0.7;
+    const N = 7;
+    let before = -1;
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      // It leaves the trunk almost upright and ends almost flat, snaking a little.
+      const top = tall * Math.pow(1 - t, 2.3) + 0.05 * (1 - t);
+      const at = foot.clone().addScaledVector(way, r * 0.55 + out * t).addScaledVector(side, bend * t * t * out * 0.5);
+      const thick = r * (0.2 - 0.1 * t);
+      const lean = v3(0, 0, 0).addScaledVector(way, tall / out).addScaledVector(UP, 0.8 + t).normalize();
+      const first = this.pos.length / 3;
+      const shade = 0.72 + 0.2 * t;
+      for (const [s, y, n] of [
+        [-1.5, -0.5, side.clone().negate()],
+        [-1, top * 0.72, side.clone().negate().addScaledVector(lean, 0.25).normalize()],
+        [-0.45, top * 0.97, lean.clone().addScaledVector(side, -0.6).normalize()],
+        [0.45, top * 0.97, lean.clone().addScaledVector(side, 0.6).normalize()],
+        [1, top * 0.72, side.clone().addScaledVector(lean, 0.25).normalize()],
+        [1.5, -0.5, side.clone()],
+      ] as [number, number, THREE.Vector3][]) {
+        this.point(at.clone().addScaledVector(side, s * thick).setY(foot.y + y), n, (out * t) / repeat + 0.13 * a, y / repeat, WHITE, y < 0 ? shade * 0.8 : shade, 0, 0, layer);
+      }
+      if (before >= 0) for (let k = 0; k < 5; k++) {
+        const p = before + k;
+        const q = first + k;
+        this.index.push(p, p + 1, q, q, p + 1, q + 1);
+      }
+      before = first;
     }
   }
 
