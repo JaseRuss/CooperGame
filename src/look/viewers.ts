@@ -58,7 +58,8 @@ THREE.Frustum.prototype.intersectsObject = function (this: THREE.Frustum, object
   const reach = ball.radius * object.matrixWorld.getMaxScaleOnAxis();
   const far = middle.copy(ball.center).applyMatrix4(object.matrixWorld).distanceTo(eye.at);
   if (look?.coarse && (object.geometry === look.fine || object.geometry === look.coarse)) object.geometry = Math.max(0, far - reach) * eye.zoom > look.beyond ? look.coarse : look.fine;
-  return look ? look.size > Math.max(0, far - reach) * eye.least : reach > far * eye.least;
+  // (A bullet or a shell on its way is small, but you'd miss it. One that glows is always drawn.)
+  return look ? look.size > Math.max(0, far - reach) * eye.least : object.material instanceof THREE.MeshBasicMaterial || reach > far * eye.least * 0.5;
 };
 
 /** What `fromAfar` was told. */
@@ -94,4 +95,9 @@ export function drawingFor(camera: THREE.PerspectiveCamera, tall: number, specks
   camera.getWorldPosition(eye.at);
   eye.zoom = Math.min(1, Math.tan((camera.fov * Math.PI) / 360) / NORMAL);
   eye.least = (specks * Math.tan((camera.fov * Math.PI) / 360)) / Math.min(tall, 1080);
+}
+
+/** That camera's picture is done: whatever's drawn next (a tree's portrait, the sky's reflections) isn't seen from there. */
+export function drawingDone(): void {
+  eye.least = 0;
 }

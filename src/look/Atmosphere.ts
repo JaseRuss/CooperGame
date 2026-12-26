@@ -13,7 +13,7 @@ import { makeSoil } from './soil';
 import { fillWater } from './water';
 import { fillSmoke } from './smoke';
 import { Sunlight, type ShadowReach } from './Sunlight';
-import { drawingFor, drawnFrom } from './viewers';
+import { drawingDone, drawingFor, drawnFrom } from './viewers';
 import { lookTime } from './shader';
 
 export interface SkyLook {
@@ -236,6 +236,7 @@ export class Atmosphere {
     this.renderer.shadowMap.needsUpdate = true;
     drawingFor(camera, this.renderer.getViewport(this.view).w, this.quality === 'low' ? 5 : 3);
     this.lens.render(scene, camera);
+    drawingDone();
   }
 
   private follow(): void {

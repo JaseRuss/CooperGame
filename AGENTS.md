@@ -38,10 +38,17 @@ where the player is, by day and by night, and with and without Christmas.
   constructor). A level that sets `scene.background` or the fog keeps doing so: the sky follows them.
 - `Lens.ts` draws the frame: in HDR, then soft shading in corners, bloom, and the film (`film.ts`)
   that turns light into colours. So colours can be brighter than 1, and should be for things that
-  shine (`shining`, `lampGlow`, `jet`, `flame`). Low quality skips the lens: check that too.
+  shine (`shining`, `lampGlow`, `jet`, `flame`). Low quality skips the lens, and has a plain light
+  (`fill`) in place of the sky's reflections: check that too.
+- `film.ts` prints each level so its darkest and lightest parts land where a photograph's do. If a
+  picture looks milky or muddy, that's where to look, before changing any colours.
 - `glare` in `film.ts` is how bright a thing that isn't really a light should be (markers, beads);
-  `nightfall.dark` goes from 0 by day to 1 at night, and lamps and windows come on by it.
+  `nightfall.dark` goes from 0 by day to 1 at night, and lamps and windows come on by it. Something
+  that only lights up after dark is `litByNight`.
 - `Sunlight.ts` has one sun with a sharp shadow map near the camera and a broad one beyond.
+- `viewers.ts` leaves out, for each camera, meshes too far off to be more than a speck. An
+  `InstancedMesh` is only left out if you tell it how big each copy is, with `fromAfar`, which can
+  also give it a coarser shape for the distance. `sandbagGeometry` brings its own.
 - Never write light that can go below zero or to infinity: one such pixel blooms into a flash.
   `shader.ts` clamps the standard materials; a `ShaderMaterial` has to look after itself.
 
@@ -58,6 +65,12 @@ where the player is, by day and by night, and with and without Christmas.
 - Lay things on the ground with a small `polygonOffset` (a big one spoils the corner shading),
   mark roads, yards and pads `underfoot`, and stand things on `footingAt(x, z)`, never `heightAt`:
   the drawn surface can be half a metre above it (`src/world/footing.ts`).
+- `roadMaterial`, `yardGround`, `wornGround` and paving with an `edge` fade into what they lie on, so
+  that has to be drawn first: give it a `renderOrder` below theirs.
+- Don't rotate the ground's coordinates by an angle that varies from place to place: the pattern
+  swirls. Use a few fixed angles and choose between them.
+- Pavements round the towns' blocks come from `src/world/pavements.ts`; soldiers and players step up
+  onto things with `stepUp`. The kits' buildings have their fronts on their -Z side.
 - `windows.ts` finds the glass and the walls in the towns' models, for rooms behind the one and
   brick, render or tiles on the other.
 - Don't lay the edge of a large ground plane exactly in a camera's plane: the dungeon's ground did,
@@ -65,16 +78,19 @@ where the player is, by day and by night, and with and without Christmas.
 
 **Growing things and the rest**
 
-- `flora/` grows the trees and plants (`species.ts`). Plant them with a `Grove`, which draws them
+- `flora/` grows the trees and plants (`species.ts`). Find a species by its name, not its place in a
+  list such as `HEDGEROW`. Plant them with a `Grove`, which draws them
   near, further off, and as pictures of themselves in the distance. `Meadow.ts` is the grass
   round the camera.
 - Smoke, dust, sparks, spray and earth are `Specks` (`smoke.ts`), through `ImpactEffects`. Tell it
   how high the ground is and what colour its earth is. Fire that stays put is `flame`.
 - Two players have two cameras: anything that turns to face the camera, or depends on how far off
   it is, has to do it per camera (`viewers.ts`, `onBeforeRender` or in the shader).
-- `src/world/yard.ts`, `stores.ts`, `tent.ts`, `rubble.ts` and `jet.ts` have containers, fences, tanks,
-  crates, drums, sandbag walls, tents, wreckage and planes to use again, and `src/look/flag.ts` makes
-  a flag stream.
+- `src/world/Fields.ts` lays out the countryside's fields and hedges, and `src/jungle/Floor.ts` what
+  grows on the jungle's floor.
+- `src/world/` has things to use again: containers, fences and tanks (`yard.ts`), crates, drums and
+  sandbag walls (`stores.ts`), `tent.ts`, `rubble.ts`, `jet.ts`, `checkpoint.ts`, `workshop.ts` and
+  `lakeside.ts`. `src/look/flag.ts` makes a flag stream.
 
 ## The soldiers: `src/entities/armyMen.ts`
 
@@ -111,6 +127,9 @@ where the player is, by day and by night, and with and without Christmas.
   a roof) and `src/audio/carols.ts`.
 - A new level or model needs to look right both ways. Check it with the computer's clock (or
   Playwright's `page.clock.setFixedTime`) before and after 1 January.
+- `frost` everything you build outdoors, or it'll be the one thing with no snow on it. Snow lies on
+  leaves by `snowy(..., leafy)` and on bare earth by `dusted`.
+- `christmasTree` is a real fir, grown when `festiveMesh` draws it.
 - Watch the triangle count: anything placed by the hundred should use `bauble`, `wreath(r, true)`
   and no shadow.
 
