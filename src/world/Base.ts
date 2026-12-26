@@ -12,7 +12,7 @@ import { buildJeep, buildTruck } from './Vehicles';
 import { CHRISTMAS } from '../core/season';
 import { bulbs, candyCane, christmasTree, festiveMesh, lightString, presents, put, reindeer, snowman, v3, wreath, type Parts } from '../look/festive';
 import { COARSE_FROM, fromAfar } from '../look/viewers';
-import { frost, linePaint, pavedMaterial } from '../look/ground';
+import { frost, linePaint, painted, pavedMaterial } from '../look/ground';
 import { flyingFlag } from '../look/flag';
 import { ridgeTent } from './tent';
 import { bagWall, crate, drum } from './stores';
@@ -557,7 +557,7 @@ export class HomeBase {
     this.root.add(underfoot(circle));
 
     // A flat glowing stripe marks the repair zone (a raised ring would poke through the tracks).
-    const healRing = new THREE.Mesh(new THREE.RingGeometry(padR - 1.2, padR - 0.2, 96), this.healRingMaterial);
+    const healRing = painted(new THREE.Mesh(new THREE.RingGeometry(padR - 1.2, padR - 0.2, 96), this.healRingMaterial));
     healRing.rotation.x = -Math.PI / 2;
     healRing.position.y = PAD_TOP + 0.03;
     this.root.add(healRing);

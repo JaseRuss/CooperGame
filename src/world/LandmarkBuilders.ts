@@ -28,7 +28,7 @@ import { ironwork } from '../look/aged';
 import { mulberry32 } from '../utils/rng';
 import { PartBuilder } from '../utils/modelKit';
 import { WORLD_SEED } from '../core/config';
-import { frost, linePaint, pavedMaterial, roadMaterial } from '../look/ground';
+import { frost, linePaint, painted, pavedMaterial, roadMaterial } from '../look/ground';
 import { WIND } from '../look/smoke';
 import { toyJet } from './jet';
 import { skidMarks } from './skids';
@@ -200,7 +200,7 @@ export class LandmarkSet {
     const lineMat = linePaint(LINE_WHITE);
     const lineGeo = new THREE.PlaneGeometry(0.14, 5.5).rotateX(-Math.PI / 2);
     const bays: { x: number; z: number; facing: number }[] = [];
-    const lines = new THREE.InstancedMesh(lineGeo, lineMat, 200);
+    const lines = painted(new THREE.InstancedMesh(lineGeo, lineMat, 200));
     let n = 0;
     const m = new THREE.Matrix4();
     for (const rowZ of [-1, 45]) {
@@ -285,7 +285,7 @@ export class LandmarkSet {
 
     // Runway centreline dashes and threshold "piano keys"; taxiway centreline.
     const dashGeo = new THREE.PlaneGeometry(14, 0.9).rotateX(-Math.PI / 2);
-    const dashes = new THREE.InstancedMesh(dashGeo, marking, 64);
+    const dashes = painted(new THREE.InstancedMesh(dashGeo, marking, 64));
     let n = 0;
     const m = new THREE.Matrix4();
     for (let x = -runwayLen / 2 + 60; x < runwayLen / 2 - 60 && n < 64; x += 30) {
@@ -294,7 +294,7 @@ export class LandmarkSet {
     dashes.count = n;
     g.add(dashes);
     const keyGeo = new THREE.PlaneGeometry(26, 1.8).rotateX(-Math.PI / 2);
-    const keys = new THREE.InstancedMesh(keyGeo, marking, 24);
+    const keys = painted(new THREE.InstancedMesh(keyGeo, marking, 24));
     n = 0;
     for (const end of [-1, 1]) {
       for (let i = 0; i < 10; i++) {
@@ -303,7 +303,7 @@ export class LandmarkSet {
     }
     keys.count = n;
     g.add(keys);
-    const taxiLine = new THREE.Mesh(new THREE.PlaneGeometry(runwayLen - 120, 0.6).rotateX(-Math.PI / 2), yellow);
+    const taxiLine = painted(new THREE.Mesh(new THREE.PlaneGeometry(runwayLen - 120, 0.6).rotateX(-Math.PI / 2), yellow));
     taxiLine.position.set(0, 0.12, -10);
     g.add(taxiLine);
 
@@ -399,7 +399,7 @@ export class LandmarkSet {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(end < 0 ? '09' : '27', 64, 70);
-      const number = new THREE.Mesh(new THREE.PlaneGeometry(10, 15).rotateX(-Math.PI / 2).rotateY(end < 0 ? -Math.PI / 2 : Math.PI / 2), linePaint(LINE_WHITE, { alphaMap: new THREE.CanvasTexture(c), alphaTest: 0.5 }));
+      const number = painted(new THREE.Mesh(new THREE.PlaneGeometry(10, 15).rotateX(-Math.PI / 2).rotateY(end < 0 ? -Math.PI / 2 : Math.PI / 2), linePaint(LINE_WHITE, { alphaMap: new THREE.CanvasTexture(c), alphaTest: 0.5 })));
       number.position.set(end * (from - 50), 0.12, Z);
       number.receiveShadow = true;
       g.add(number);
@@ -409,11 +409,11 @@ export class LandmarkSet {
     }
     // A line down each edge, and the taxiways' curves on and off.
     for (const s of [-1, 1]) mark(long - 14, 0.9, 0, Z + s * 18.4);
-    const lines = new THREE.Mesh(mergeGeometries(marks), white);
+    const lines = painted(new THREE.Mesh(mergeGeometries(marks), white));
     lines.receiveShadow = true;
     g.add(lines);
     const links = [-1, 1].map((s) => new THREE.PlaneGeometry(0.6, 42).rotateX(-Math.PI / 2).translate(s * (long / 2 - 90), 0.12, -31));
-    const link = new THREE.Mesh(mergeGeometries(links), yellow);
+    const link = painted(new THREE.Mesh(mergeGeometries(links), yellow));
     link.receiveShadow = true;
     g.add(link);
     // Lamps: white down the runway, blue down the taxiway.

@@ -51,6 +51,9 @@ where the player is, by day and by night, and with and without Christmas.
   also give it a coarser shape for the distance. `sandbagGeometry` brings its own.
 - Never write light that can go below zero or to infinity: one such pixel blooms into a flash.
   `shader.ts` clamps the standard materials; a `ShaderMaterial` has to look after itself.
+- Low has no reflections, so glass is black there unless something puts a sky in it: `windowPanes`,
+  `shopGlass` and `carPaint` do (`plainSkyInGlass`). Light from windows and lamps on the ground is
+  `windowLight` and `lightPool`, which work on Low too.
 
 **Surfaces**
 
@@ -62,6 +65,16 @@ where the player is, by day and by night, and with and without Christmas.
   `sacking`...), `rock.ts` for stone, `ground.ts` for ground, `water.ts` for water. They're drawn
   by where they are in the world, so they'd swim on something that moves: give that `plastic`.
   `masonry` draws its own joints; don't model any.
+- For the same reason, cloth, concrete and rough things that move are `matt(color)`
+  (`src/utils/plastic.ts`), and rocks on the move are a plain material, not `stoneMaterial`.
+- Detail finer than a pixel turns to dots, dashes or rings. Fade it out by `fwidth`, and draw a thin
+  line a pixel wide but fainter, never thinner. Don't draw cracks where some noise crosses a level:
+  they come out as squiggles. Use the edges between cells, or planes.
+- What's laid on from above (craters, grass, grit) is stretched on steep ground: fade it with the slope.
+- Paint on the ground is `linePaint`, and its meshes go through `painted`, so they're drawn after what
+  they're on.
+- Build a wall in one piece. Boxes end to end let dots of light through where they meet, and little
+  ledges beside a shaded wall catch the sun as dotted lines.
 - Lay things on the ground with a small `polygonOffset` (a big one spoils the corner shading),
   mark roads, yards and pads `underfoot`, and stand things on `footingAt(x, z)`, never `heightAt`:
   the drawn surface can be half a metre above it (`src/world/footing.ts`).
@@ -91,7 +104,11 @@ where the player is, by day and by night, and with and without Christmas.
 - `src/world/` has things to use again: containers, fences and tanks (`yard.ts`), crates, drums,
   drum fires and sandbag walls (`stores.ts`), radio masts, dishes, solar panels and huts (`mast.ts`),
   `tent.ts`, `rubble.ts`, `jet.ts`, `checkpoint.ts`, `workshop.ts` and `lakeside.ts`.
+  `retailPark.ts`, `airfield.ts` and `moonBuildings.ts` are the big shops, the airport and the Moon's
+  domes and pads. `signLetters` only has the letters on the signs so far (see its list) and the numbers 1 to 3.
   `src/look/flag.ts` makes a flag stream.
+- `src/utils/shapes.ts` has the shapes primitives can't make: `lathe`, `flowing`, `sheet`, `cord`,
+  `holedSlab`... A `lathe` profile runs from the bottom up, or you'll see its inside.
 - Part of a sphere is a shell with one side: from inside, there's nothing there. The enemy's radar
   dishes were invisible for that reason. Use `dish` or `turningDish`.
 - A cone with few sides makes a poor roof, as its shading is round and surfaces swirl on it. Use
@@ -119,6 +136,14 @@ where the player is, by day and by night, and with and without Christmas.
   with `route`, and that nobody dithers on the way.
 - `Mist.ts` adds to three's own fog chunks, so it must be made before anything is drawn, and is only
   for this level. A new material needs `fog` left on to be in the mist.
+
+## Indoors at the prison: `src/prison/`
+
+- The moon, the sky and the lamps outside would shine through the walls, as nothing stops them. So
+  `Indoors.ts` replaces all of it, for whatever's inside, with light worked out from the lamps in the
+  plan it's given (`INDOORS` in `Facility.ts`). A new room or lamp in there has to go in the plan.
+- It also paints the walls and waxes the floor. It must be set up before anything's drawn, as `Mist.ts` must.
+- The furniture is in `cellFittings.ts`; the colliders are apart from it, in `Facility.ts`.
 
 ## The Christmas version
 

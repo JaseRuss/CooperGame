@@ -6,7 +6,7 @@ import { lightColumn } from '../look/lights';
 import { plastic, shade } from '../utils/plastic';
 import { CHRISTMAS } from '../core/season';
 import { christmasTree, festiveMesh, put, snowman } from '../look/festive';
-import { frost, linePaint, roadMaterial, wornGround, type Worn } from '../look/ground';
+import { frost, linePaint, painted, roadMaterial, wornGround, type Worn } from '../look/ground';
 import { flagCloth, streaming } from '../look/flag';
 import { canvasCloth, ironwork, masonry, sacking, thatch, timber, windowGlass } from '../look/aged';
 import { fieldGun } from '../trench/Guns';
@@ -332,7 +332,7 @@ export function buildAirbase(scene: THREE.Scene, solids: Solids, x: number, z: n
   const bars = new PartBuilder();
   const white = linePaint(0xd8d4c4);
   for (const e of [-1, 1]) for (let i = 0; i < 8; i++) bars.add(new THREE.PlaneGeometry(6, 0.9).rotateX(-Math.PI / 2), white, x + e * 44.5, 0.036, z - 5.6 + i * 1.6);
-  bars.buildInto(scene as unknown as THREE.Object3D, false);
+  bars.buildInto(scene as unknown as THREE.Object3D, false).forEach(painted);
   // The hangar at the far end.
   const shed = hangar();
   frost(shed);

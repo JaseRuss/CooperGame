@@ -326,6 +326,8 @@ float toyClear = 0.0; // (how much of this is bare glass)
     toyClear = 1.0;
   } else {
     roughnessFactor = mix(0.75, 0.3, smoothstep(0.05, 0.16, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))));
+    // (The kit's colours go right up to full strength, which no paint does: in the sun they'd glow.)
+    diffuseColor.rgb *= 0.72;
   }
 #endif
 #if defined(TOY_WINDOWS) || defined(TOY_CAR)
@@ -1076,7 +1078,11 @@ float toyClear = 0.0; // (how much of this is bare glass)
         // A painted line: chipped, scuffed and driven over.
         float chips = mix(0.5, toyNoise(at * 8.0).x * 0.5 + toyNoise(at * 25.0).x * 0.5, toyNear);
         float trodden = toyNoise(at * 0.35 + 33.0).x * 0.6 + toyNoise(at * 1.4 + 14.0).x * 0.4;
-        if (0.62 + (chips - 0.5) * 0.9 - 0.55 * smoothstep(0.5, 0.85, trodden) < 0.3) discard;
+        // (Softly, by how much of it changes across a pixel: cut off sharply, it'd be a scatter of specks.)
+        float stuck = 0.62 + (chips - 0.5) * 0.9 - 0.55 * smoothstep(0.5, 0.85, trodden) - 0.3;
+        float soften = 0.03 + min(fwidth(chips) * 0.9, 0.3);
+        diffuseColor.a *= smoothstep(-soften, soften, stuck);
+        if (diffuseColor.a < 0.02) discard;
         diffuseColor.rgb = plain * (0.78 + 0.3 * chips) * (1.0 - 0.3 * smoothstep(0.45, 0.8, trodden));
         roughnessFactor = 0.7;
         toySlope = vec2(0.0);
@@ -1506,8 +1512,9 @@ export function pavedDetail<T extends THREE.Material>(mat: T, slab: number, unde
   return mat;
 }
 
-/** Makes it a line painted on whatever's under it, long enough ago to have worn. */
+/** Makes it a line painted on whatever's under it, long enough ago to have worn. (See `painted` in ground.ts.) */
 export function lineDetail<T extends THREE.Material>(mat: T): T {
+  feathered(mat);
   define(mat, { TOY_LINE: '' });
   return mat;
 }

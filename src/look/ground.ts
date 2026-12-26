@@ -31,7 +31,13 @@ export function pavedMaterial(slab: number, params: THREE.MeshStandardMaterialPa
   return pavedDetail(groundDetail(new THREE.MeshStandardMaterial({ roughness: 0.9, ...params }), 'grit', 0.1), slab, under, CHRISTMAS, roof, edge);
 }
 
-/** Paint on the ground: lines, numbers and arrows, a hair above whatever they're on. */
+/** For whatever's drawn with `linePaint`: it has to be drawn after what it's painted on, so that it can wear thin. */
+export function painted<T extends THREE.Object3D>(mesh: T): T {
+  mesh.renderOrder = 0.5;
+  return mesh;
+}
+
+/** Paint on the ground: lines, numbers and arrows, a hair above whatever they're on. Put its meshes through `painted`. */
 export function linePaint(color: number, params: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
   return lineDetail(groundDetail(new THREE.MeshStandardMaterial({ color, polygonOffset: true, polygonOffsetFactor: -0.6, polygonOffsetUnits: -4, ...params }), 'grit', 0));
 }

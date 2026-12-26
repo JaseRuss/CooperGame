@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { canvasCloth, ironwork, masonry, sheeting, windowGlass } from '../look/aged';
 import { plastic } from '../utils/plastic';
 import { PartBuilder } from '../utils/modelKit';
-import { groundMaterial, linePaint } from '../look/ground';
+import { groundMaterial, linePaint, painted } from '../look/ground';
 import { litByNight, streetLight, windowLight } from '../look/lights';
 import { shopGlass, type ShopInside } from '../look/shopfront';
 import { HEDGE, HEDGE_PIECE } from '../look/flora/species';
@@ -434,6 +434,6 @@ export function carParkFittings(g: THREE.Group, half: { x: number; z: number }, 
     for (let k = 0; k < 11; k++) flat(strip(0.3, 0.6), s * (half.x - 1), side - 5 + k);
   }
   for (let k = 0; k < 14; k++) flat(strip(4.2, 0.62), 0, back + 5 + k * 1.3);
-  for (const mesh of paint.buildInto(g, false)) mesh.userData.noSnow = true;
+  for (const mesh of paint.buildInto(g, false)) painted(mesh).userData.noSnow = true;
   return hedges;
 }
