@@ -105,7 +105,7 @@ function install(): void {
   varying vec4 vPaint; // rgb, and how much it glows (-1: not painted)
   const vec3 TOY_PALETTE[${NAMES.length}] = vec3[${NAMES.length}](${NAMES.map((n) => glsl(PALETTE[n])).join(', ')});
 #endif
-#if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER) || defined(TOY_TILES_LAID) || defined(TOY_BARK) || defined(TOY_TRACK)
+#if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER) || defined(TOY_TILES_LAID) || defined(TOY_BARK) || defined(TOY_TRACK) || defined(TOY_TOWN)
   varying vec2 vRoad; // metres from the middle (or the water's edge), and along it
 #endif
 #ifdef TOY_CROSSING
@@ -120,7 +120,7 @@ function install(): void {
   if (pane.x > 0.0) vPane.x = 1.0 + fract(pane.x * 7.31 + dot(modelMatrix[3].xz, vec2(0.0137, 0.0291)));
   vHouse = fract(sin(dot(floor(modelMatrix[3].xz * 4.0), vec2(12.9898, 78.233))) * 43758.5453);
 #endif
-#if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER) || defined(TOY_TILES_LAID) || defined(TOY_BARK) || defined(TOY_TRACK)
+#if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER) || defined(TOY_TILES_LAID) || defined(TOY_BARK) || defined(TOY_TRACK) || defined(TOY_TOWN)
   vRoad = uv;
 #endif
 #ifdef TOY_CROSSING
@@ -151,7 +151,7 @@ function install(): void {
 #ifdef TOY_PAINT
   varying vec4 vPaint;
 #endif
-#if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER) || defined(TOY_TILES_LAID) || defined(TOY_BARK) || defined(TOY_TRACK)
+#if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER) || defined(TOY_TILES_LAID) || defined(TOY_BARK) || defined(TOY_TRACK) || defined(TOY_TOWN)
   varying vec2 vRoad;
 #endif
 #ifdef TOY_CROSSING
@@ -323,6 +323,13 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
       // On a roof, up it is up the slope.
       if (side.y < 0.97) on = vec2(side.x > side.z ? toyAt.z : toyAt.x, toyAt.y / max(length(toyUp.xz), 0.2));
     #endif
+    #ifdef TOY_TOWN
+      // (The town's houses face every way there is, so it's measured along each wall and up each roof.)
+      if (side.y < 0.985) {
+        vec2 level2 = normalize(vec2(toyUp.z, -toyUp.x));
+        on = vec2(dot(toyAt.xz, level2), toyAt.y / max(length(toyUp.xz), 0.2));
+      }
+    #endif
     float close = 1.0 - smoothstep(6.0, 34.0, toyFar);
     float px = toyFar * 0.0013;
     float tall = 0.0;
@@ -483,6 +490,72 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
         c = diffuseColor.rgb;
         tall = 0.0;
         roughnessFactor = 0.07;
+      }
+    #endif
+    #ifdef TOY_TOWN
+      // A new estate: harled walls or brick, and slates. Which is which goes by the colour.
+      float light = dot(c, vec3(0.3, 0.59, 0.11));
+      float speck = toyNoise(on * 11.0).x * 0.55 + toyNoise(on * 37.0).x * 0.45;
+      roughnessFactor = 0.92;
+      if (vRoad.x > 0.5) {
+        roughnessFactor = 0.42; // plastic trimmings
+        c *= 0.86 + 0.2 * cloudy;
+      } else if (side.y > 0.25 && light > 0.035 && c.b < c.r * 1.9) {
+        // Slates: 300 mm across, with 230 mm of each showing.
+        float row = floor(on.y / 0.23);
+        float lap = on.y / 0.23 - row;
+        float along = on.x / 0.3 + 0.5 * mod(row, 2.0) + 0.04 * toyHash(vec2(row, 3.0));
+        float id = toyHash(vec2(floor(along), row));
+        float side2 = min(fract(along), 1.0 - fract(along));
+        float seen = side.y > 0.97 ? 0.0 : 1.0 / (1.0 + px * 42.0);
+        float shade = max(1.0 - smoothstep(0.03, 0.1 + px * 4.0, lap - 0.04 * id), 0.7 * (1.0 - smoothstep(0.01, 0.03 + px * 4.0, side2)));
+        c *= (0.8 + 0.36 * id * seen + 0.18 * (1.0 - seen)) * (1.0 - 0.55 * shade * seen) * (0.8 + 0.4 * cloudy);
+        c = mix(c, vec3(0.16, 0.165, 0.1), smoothstep(0.63, 0.82, toyNoise(on * 2.7 + 31.0).x * 0.62 + cloudy * 0.38) * 0.4);
+        tall = (lap * -0.012 + id * 0.003 - shade * 0.004) * seen;
+        roughnessFactor = 0.62 + 0.2 * id;
+      } else if (side.y < 0.3 && light > 0.07) {
+        float dirt = 1.0;
+        if (c.r - c.b > 0.13) {
+          // Bricks: 215 by 65 mm, and 10 mm of mortar.
+          float row = floor(on.y / 0.075);
+          float along = on.x / 0.225 + 0.5 * mod(row, 2.0);
+          vec2 brick = vec2(floor(along), row);
+          vec2 inside = vec2(fract(along) * 0.225, on.y - row * 0.075);
+          vec2 rim = min(inside, vec2(0.225, 0.075) - inside);
+          float seen = 1.0 / (1.0 + px * 55.0);
+          float joint = 1.0 - smoothstep(0.004, 0.008 + px * 0.9, min(rim.x, rim.y));
+          float id = toyHash(brick);
+          vec3 fired = c * mix(1.0, 0.7 + 0.52 * id, max(seen, 0.3)) * mix(vec3(1.0), vec3(1.1, 0.94, 0.86), toyHash(brick + 7.0) * seen);
+          c = mix(fired, vec3(light) * vec3(0.98, 0.94, 0.86) * 1.05, joint * mix(0.2, 0.75, seen));
+          c *= mix(1.0, 0.84 + 0.32 * speck, close);
+          tall = -joint * 0.004 * seen + speck * 0.0012 * close;
+        } else {
+          // Harling: small stones thrown at wet lime, then painted over.
+          float stones = toyNoise(on * 46.0).x * 0.6 + toyNoise(on * 95.0 + 3.0).x * 0.4;
+          float seen = 1.0 - smoothstep(0.004, 0.016, px);
+          c *= mix(1.0, 0.8 + 0.4 * stones, seen * 0.8) * (0.95 + 0.1 * speck);
+          tall = stones * 0.006 * seen;
+          dirt = 0.75;
+        }
+        c *= 0.88 + 0.22 * cloudy;
+        // Streaks where the rain comes off the roof, and splashes off the ground with green in them.
+        float stray = on.x + (toyNoise(on * vec2(2.3, 0.9) + 17.0).x - 0.5) * 0.4;
+        float runs = smoothstep(0.62, 0.9, toyNoise(vec2(stray * 3.4, on.y * 0.11 + 3.0)).x * 0.75 + cloudy * 0.25);
+        c *= 1.0 - runs * 0.14 * dirt;
+        float foot = vRoad.y + (cloudy - 0.5) * 0.5 + (speck - 0.5) * 0.25;
+        c = mix(c, c * vec3(0.66, 0.67, 0.55), (1.0 - smoothstep(0.05, 0.75, foot)) * 0.75);
+        c *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.12, vRoad.y));
+      } else if (c.b > c.r * 1.9 && light < 0.06) {
+        // Solar panels: cells behind glass.
+        vec2 cell = abs(fract(on / vec2(0.166, 0.166)) - 0.5) * 0.166;
+        vec2 sheet = abs(fract(on / vec2(1.0, 1.66)) - 0.5) * vec2(1.0, 1.66);
+        float wire = 1.0 - smoothstep(0.001, 0.003 + px, 0.083 - max(cell.x, cell.y));
+        float frame2 = 1.0 - smoothstep(0.012, 0.02 + px, min(0.5 - sheet.x, 0.83 - sheet.y));
+        c = mix(vec3(0.006, 0.009, 0.022), vec3(0.05, 0.055, 0.065), wire / (1.0 + px * 160.0));
+        c = mix(c, vec3(0.16), frame2 / (1.0 + px * 30.0));
+        roughnessFactor = mix(0.12, 0.5, frame2);
+      } else {
+        roughnessFactor = 0.55;
       }
     #endif
     #ifdef TOY_THATCH
@@ -1049,6 +1122,15 @@ install();
  */
 export function builtDetail<T extends THREE.Material>(mat: T, homely: boolean): T {
   define(mat, { TOY_PLAIN_GREYS: '0.16', TOY_WINDOWS: '', TOY_AGED: '', TOY_HOUSE: '', ...(homely ? { TOY_HOUSE_HOMELY: '' } : {}) });
+  return mat;
+}
+
+/**
+ * For the houses of a real town, all in one mesh coloured corner by corner: harling, brick, slates and
+ * solar panels, told apart by their colour. `uv.y` is how far up a wall a corner is from the ground.
+ */
+export function estateDetail<T extends THREE.Material>(mat: T): T {
+  define(mat, { TOY_TOWN: '', TOY_AGED: '' });
   return mat;
 }
 

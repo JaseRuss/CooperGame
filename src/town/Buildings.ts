@@ -14,7 +14,7 @@ import { groveIn } from '../look/flora/Grove';
 import { HEDGE, HEDGE_PIECE, HEDGEROW, WOODLAND, type Species } from '../look/flora/species';
 import { frost } from '../look/ground';
 import { placement } from '../utils/instancing';
-import { paint, snowy, twinkle } from '../look/shader';
+import { estateDetail, paint, snowy, twinkle } from '../look/shader';
 import { hedgeMass, ironwork, masonry, sacking, timber } from '../look/aged';
 import { flyingFlag } from '../look/flag';
 import { crate, drum } from '../world/stores';
@@ -79,22 +79,39 @@ class Writer {
   readonly pos: number[] = [];
   readonly col: number[] = [];
   readonly norm: number[] = [];
+  /** Whether it's plain plastic (gutters, bargeboards) rather than what its colour says, and how far up from the ground it is. */
+  readonly uv: number[] = [];
+  /** Set while putting up plastic trimmings. */
+  plain = false;
   private readonly c = new THREE.Color();
 
-  tri(a: THREE.Vector3, b: THREE.Vector3, d: THREE.Vector3, color: number): void {
+  tri(a: THREE.Vector3, b: THREE.Vector3, d: THREE.Vector3, color: number, up?: (p: THREE.Vector3) => number): void {
     this.c.setHex(color);
     const n = b.clone().sub(a).cross(d.clone().sub(a)).normalize();
     for (const p of [a, b, d]) {
       this.pos.push(p.x, p.y, p.z);
       this.norm.push(n.x, n.y, n.z);
       this.col.push(this.c.r, this.c.g, this.c.b);
+      this.uv.push(this.plain ? 1 : 0, up ? up(p) : 9);
     }
   }
 
   /** A quad a-b-c-d, counter-clockwise seen from the side it faces. */
-  quad(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, color: number): void {
-    this.tri(a, b, c, color);
-    this.tri(a, c, d, color);
+  quad(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, color: number, up?: (p: THREE.Vector3) => number): void {
+    this.tri(a, b, c, color, up);
+    this.tri(a, c, d, color, up);
+  }
+
+  /** A pipe or gutter from `a` to `b`, `r` thick, with `n` sides (or, with `half`, only the lower half of one). */
+  pipe(a: THREE.Vector3, b: THREE.Vector3, r: number, color: number, n = 6, half = false): void {
+    const along = b.clone().sub(a).normalize();
+    const u = Math.abs(along.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0).cross(along).normalize();
+    const v = along.clone().cross(u);
+    const at = (p: THREE.Vector3, k: number) => {
+      const q = half ? Math.PI + (k / n) * Math.PI : (k / n) * Math.PI * 2;
+      return p.clone().addScaledVector(u, Math.cos(q) * r).addScaledVector(v, Math.sin(q) * r);
+    };
+    for (let k = 0; k < n; k++) this.quad(at(a, k), at(a, k + 1), at(b, k + 1), at(b, k), color);
   }
 
   build(material: THREE.Material): THREE.Mesh {
@@ -102,6 +119,7 @@ class Writer {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.norm, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, material);
     m.castShadow = true;
@@ -312,7 +330,7 @@ export class Buildings {
     const rng = mulberry32(2611);
     for (const b of town.buildings) this.building(b, walls, rng);
     this.school = this.buildSchool();
-    const mesh = walls.build(snowed(withDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), 'building')));
+    const mesh = walls.build(snowed(estateDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }))));
     if (CHRISTMAS) this.fairyLights();
     this.group.add(mesh);
     this.group.add(this.openings.build());
@@ -483,7 +501,10 @@ export class Buildings {
         this.wall(w, at(cs + a0, b0, y1), at(cs + a1, b1, y1), at(cs + a1, b1, cy), at(cs + a0, b0, cy), 0x9a8a7a, false);
       }
       w.quad(at(cs - 0.4, -0.35, cy), at(cs - 0.4, 0.35, cy), at(cs + 0.4, 0.35, cy), at(cs + 0.4, -0.35, cy), 0x5a4a40);
+      for (const p of [-0.18, 0.18]) w.pipe(at(cs + p, 0, cy), at(cs + p, 0, cy + 0.34), 0.11, 0xa8623f, 8);
     }
+    const look = hash(r.c.x, r.c.z);
+    this.trimmings(w, at, L, W, eave, ridge, o, hip, roofColor, look, garage);
     // Windows along both long sides, a storey at a time, and the front door on the street side.
     const n = Math.max(1, Math.floor((2 * L) / 3.1));
     // The front faces the road: a long side, or an end when the road runs past that end instead
@@ -499,7 +520,6 @@ export class Buildings {
       else this.eaves.push([at(-L - o, front * (W + o + 0.03), y), at(L + o, front * (W + o + 0.03), y)]);
     }
     const doorAt = n > 1 ? Math.floor(n / 2) : -1;
-    const look = hash(r.c.x, r.c.z);
     // The way each long side faces (+t), and each end (+s).
     const sideN = (side: number) => [-r.uz * side, r.ux * side] as const;
     const endN = (side: number) => [r.ux * side, r.uz * side] as const;
@@ -539,6 +559,88 @@ export class Buildings {
       if (wide) end(W * 0.4, floor + 0.95, 0.6, 1.2, win, 'sill');
       for (let lv = 1; lv < levels; lv++) end(0, floor + 0.95 + lv * storey, 0.6, 1.2, win, 'sill');
     }
+    // The ends have a small window or two: the landing's and the bathroom's, and downstairs perhaps one by the sink.
+    if (W < 2.4) return;
+    for (const side of [-1, 1]) {
+      if (endOn && side === (Math.sign(ds) || 1)) continue;
+      const pick = hash(r.c.x + side * 3.1, r.c.z);
+      const end = (t: number, yb: number, hw: number, h: number) => this.opening(w, at(side * (L + 0.03), t, yb), ...endN(side), hw, h, win, 'sill');
+      for (let lv = 1; lv < levels; lv++) if (pick < 0.85) end(W * (pick < 0.5 ? -0.32 : 0.28), floor + 1.15 + lv * storey, 0.42, 1);
+      if (pick * 13 % 1 < 0.55) end(W * (pick < 0.5 ? 0.34 : -0.3), floor + 1.05, 0.5, 1.05);
+      // Where the gas and electricity are read, and a vent or two.
+      const box = (t: number, yb: number, hw: number, h: number, out: number, color: number) => {
+        const [nx, nz] = endN(side);
+        const q = (s: number, y: number, d: number) => new THREE.Vector3(nx * d, y, nz * d).add(at(side * L, t + s * side, yb));
+        const [f0, f1, f2, f3] = [q(-hw, 0, out), q(hw, 0, out), q(hw, h, out), q(-hw, h, out)];
+        const [b0, b1, b2, b3] = [q(-hw, 0, 0), q(hw, 0, 0), q(hw, h, 0), q(-hw, h, 0)];
+        w.plain = true;
+        for (const [a, b, c, d] of [[f0, f1, f2, f3], [f3, f2, b2, b3], [b0, f0, f3, b3], [f1, b1, b2, f2]]) w.quad(a, b, c, d, color);
+        w.plain = false;
+      };
+      if (pick > 0.35) box(-W * 0.72, floor + 0.55, 0.24, 0.6, 0.09, 0xe6e4dc);
+      box(W * 0.05, floor + 2.3, 0.11, 0.11, 0.025, 0xcfccc4);
+      if (levels > 1) box(W * 0.62, floor + storey + 2.1, 0.11, 0.11, 0.025, 0xcfccc4);
+    }
+  }
+
+  /**
+   * What runs along the edges of a pitched roof: boards and a gutter at the eaves, pipes down at the
+   * corners, bargeboards up the gables, and tiles over the ridge and the hips. Nothing to bump into.
+   */
+  private trimmings(w: Writer, at: (s: number, t: number, y: number) => THREE.Vector3, L: number, W: number, eave: number, ridge: number, o: number, hip: boolean, roofColor: number, look: number, garage: boolean): void {
+    const board = look * 5 % 1 < 0.55 ? 0xe9e8e2 : look * 5 % 1 < 0.8 ? 0x3c4043 : 0x6b4f38;
+    const pipes = look * 5 % 1 < 0.35 ? 0xe4e3de : 0x2e3133;
+    const deep = garage ? 0.12 : 0.18;
+    const both = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3) => {
+      w.quad(a, b, c, d, board);
+      w.quad(d, c, b, a, board);
+    };
+    w.plain = true;
+    const down = new THREE.Vector3(0, -deep, 0);
+    const rim: [THREE.Vector3, THREE.Vector3][] = [
+      [at(-L - o, W + o, eave), at(L + o, W + o, eave)],
+      [at(L + o, -W - o, eave), at(-L - o, -W - o, eave)],
+    ];
+    if (hip) rim.push([at(L + o, W + o, eave), at(L + o, -W - o, eave)], [at(-L - o, -W - o, eave), at(-L - o, W + o, eave)]);
+    for (const [a, b] of rim) {
+      both(a.clone().add(down), b.clone().add(down), b, a);
+      // The gutter hangs just outside its board (which way is out: to the right of a to b, seen from above).
+      const out = b.clone().sub(a).normalize();
+      out.set(-out.z, -0.045, out.x).multiplyScalar(0.06);
+      out.y = -0.05;
+      w.pipe(a.clone().add(out), b.clone().add(out), 0.058, pipes, 5, true);
+      // (and its inside, seen from an upstairs window)
+      w.pipe(b.clone().add(out), a.clone().add(out), 0.05, pipes, 4, true);
+    }
+    if (!hip) {
+      for (const s of [-L - o, L + o]) for (const t of [-W - o, W + o]) both(at(s, t, eave - deep), at(s, 0, ridge - deep), at(s, 0, ridge + 0.02), at(s, t, eave + 0.02));
+    }
+    // Down at the corners of each long side, back under the eaves to the wall.
+    const spots: [number, number][] = garage ? [[-L + 0.12, W]] : [[-L + 0.16, W], [L - 0.16, -W], ...(L > 9 ? ([[L - 0.16, W], [-L + 0.16, -W]] as [number, number][]) : [])];
+    for (const [s, t] of spots) {
+      const sign = Math.sign(t);
+      const top = at(s, t + sign * (o + 0.04), eave - 0.09);
+      const bend = at(s, t + sign * 0.06, eave - 0.45);
+      const foot = at(s, t + sign * 0.06, 0);
+      foot.y = this.ground(foot) + 0.08;
+      w.pipe(top, bend, 0.034, pipes);
+      w.pipe(bend, foot, 0.034, pipes);
+      w.pipe(foot, at(s, t + sign * 0.17, foot.y - 0.07), 0.034, pipes);
+    }
+    w.plain = false;
+    // Ridge tiles, and down the hips.
+    const cap = new THREE.Color(roofColor).multiplyScalar(0.82).getHex();
+    const lay = (a: THREE.Vector3, b: THREE.Vector3) => {
+      const across = new THREE.Vector3(0, 1, 0).cross(b.clone().sub(a)).normalize().multiplyScalar(0.13);
+      const over = new THREE.Vector3(0, 0.05, 0);
+      const drop = new THREE.Vector3(0, -0.035, 0);
+      const [a1, b1] = [a.clone().add(over), b.clone().add(over)];
+      w.quad(a.clone().add(across).add(drop), b.clone().add(across).add(drop), b1, a1, cap);
+      w.quad(b.clone().sub(across).add(drop), a.clone().sub(across).add(drop), a1, b1, cap);
+    };
+    const rl = hip ? Math.max(0, L - W) : L + o;
+    if (rl > 0.05) lay(at(-rl, 0, ridge), at(rl, 0, ridge));
+    if (hip) for (const s of [-1, 1]) for (const t of [-1, 1]) lay(at(s * (L + o), t * (W + o), eave), at(s * rl, 0, ridge));
   }
 
   /**
@@ -583,7 +685,7 @@ export class Buildings {
 
   /** A wall quad, and (unless it's a chimney) the same two triangles in the collider. */
   private wall(w: Writer, a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, color: number, solid = true): void {
-    w.quad(a, b, c, d, color);
+    w.quad(a, b, c, d, color, solid ? (p) => p.y - this.ground(p) : undefined);
     if (solid) this.colliderTris.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, a.x, a.y, a.z, c.x, c.y, c.z, d.x, d.y, d.z);
   }
 

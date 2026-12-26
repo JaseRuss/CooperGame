@@ -397,7 +397,17 @@ vec3 normalAt(vec3 p, vec2 uv) {
   vec3 l = p - viewAt(uv - vec2(texel.x, 0.0));
   vec3 u = viewAt(uv + vec2(0.0, texel.y)) - p;
   vec3 d = p - viewAt(uv - vec2(0.0, texel.y));
-  return normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
+  vec3 sharp = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
+  // Something only a few centimetres high, a long way off, is a pixel tall and all front: on its own that'd
+  // be a wall, so if what's round it is level (near enough, for the distance) it's taken as part of that.
+  vec2 wide = texel * 3.0;
+  vec3 r3 = viewAt(uv + vec2(wide.x, 0.0)) - p;
+  vec3 l3 = viewAt(uv - vec2(wide.x, 0.0)) - p;
+  vec3 u3 = viewAt(uv + vec2(0.0, wide.y)) - p;
+  vec3 d3 = viewAt(uv - vec2(0.0, wide.y)) - p;
+  vec3 broad = normalize(cross(r3 - l3, u3 - d3));
+  float off = max(max(abs(dot(r3, broad)), abs(dot(l3, broad))), max(abs(dot(u3, broad)), abs(dot(d3, broad))));
+  return off < 0.008 - p.z * 0.005 ? broad : sharp;
 }
 
 void main() {
@@ -416,6 +426,7 @@ void main() {
   float reach = REACH + far * 0.02;
   vec2 radius = min(vec2(reach) / (eye.xy * far) * 0.5, vec2(0.16));
   float open = 0.0;
+  float lip = 0.006 + far * 0.0034;
   for (int s = 0; s < SLICES; s++) {
     float phi = (float(s) + spin) * PI / float(SLICES);
     vec2 way = vec2(cos(phi), sin(phi));
@@ -434,6 +445,8 @@ void main() {
         float t = (float(i) + jitter + 0.1) / float(STEPS);
         t *= t;
         vec3 there = viewAt(vUv + side * way * (radius * t + texel * 1.2)) - p;
+        // (A step too small to make out at this distance shades nothing: seen almost edge on, it'd draw a black line.)
+        there -= n * clamp(dot(there, n), 0.0, lip);
         float d2 = dot(there, there);
         float w = clamp(1.0 - d2 / (reach * reach), 0.0, 1.0);
         horizon = max(horizon, mix(low, dot(there, v) / sqrt(d2 + 1e-6), w));

@@ -25,6 +25,7 @@ import { Explosives, type Blast } from '../jungle/Explosives';
 import { TownData, type Pt } from './TownData';
 import { TownTerrain } from './TownTerrain';
 import { TownRoads } from './Roads';
+import { walkOn } from '../world/footing';
 import { Buildings, type Roadblock, type Pen } from './Buildings';
 import { TownMap } from './TownMap';
 import { buildDepot, buildNest, UPGRADE_NAME, type Depot, type Upgrade } from './Depot';
@@ -312,12 +313,12 @@ export class TownGame {
     // A bright, breezy Midlothian day with a little haze over the Pentlands.
     this.scene.background = new THREE.Color(0xb7cde0);
     this.scene.fog = new THREE.Fog(0xb7cde0, 90, 620);
-    this.hemi = new THREE.HemisphereLight(0xe4eef8, 0x4a5a3a, 0.35);
+    this.hemi = new THREE.HemisphereLight(0xeef2f4, 0x5e5c44, 0.62);
     this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xfff2d8, 4.4);
     this.sun.castShadow = true;
     this.scene.add(this.sun, this.sun.target);
-    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x4078b8, clouds: 0.5, hills: { tall: 0.1, jagged: 0.8, color: 0x66693f, toward: [-0.45, -0.35] }, plain: { color: 0x7f8745, level: 6, haze: 0.4 }, shadows: { near: 28, far: 200 }, reflections: 1 });
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x4078b8, clouds: 0.5, hills: { tall: 0.1, jagged: 0.8, color: 0x66693f, toward: [-0.45, -0.35] }, plain: { color: 0x7f8745, level: 6, haze: 0.27 }, shadows: { near: 28, far: 200 }, reflections: 1 });
 
     window.addEventListener('resize', () => this.onResize());
     void this.init();
@@ -338,7 +339,7 @@ export class TownGame {
     Trooper.ground = ground;
     const quality = this.settings.graphicsQuality;
     this.terrain = new TownTerrain(this.world, this.scene, this.town, quality === 'low' ? 2048 : 4096);
-    new TownRoads(this.town, this.scene);
+    walkOn(new TownRoads(this.town, this.scene).group, (x, z) => this.town.heightAt(x, z));
     this.buildings = new Buildings(this.world, this.scene, this.town);
     this.explosives = new Explosives(this.scene, this.world, ground);
     const built = builtOver(this.world);

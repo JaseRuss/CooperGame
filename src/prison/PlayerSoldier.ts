@@ -1,3 +1,4 @@
+import { stepUp } from '../world/footing';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { createFigureMesh, figureGeometry, showDetail, MUZZLE_AT, type Pose } from '../entities/Soldier';
@@ -325,7 +326,7 @@ export class PlayerSoldier {
   private applyTransform(hop: number): void {
     this.root.position.copy(this.pos);
     showDetail(this.figure, this.pos);
-    this.figure.position.set(0, hop, 0);
+    this.figure.position.set(0, hop + stepUp(this.pos), 0);
     this.figure.rotation.set(0, this.yaw, 0);
     // Knocked down: flat on his back until he gets up.
     if (this.isDown) this.figure.rotation.set(Math.PI / 2, this.yaw, 0, 'YXZ');

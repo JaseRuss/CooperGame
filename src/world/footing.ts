@@ -18,6 +18,27 @@ export function underfoot<T extends THREE.Object3D>(mesh: T): T {
   return mesh;
 }
 
+/** The bare ground. */
+let ground: (x: number, z: number) => number = surfaceHeightAt;
+let walked = false;
+
+/**
+ * For a level on foot, where soldiers walk on the ground itself (`height`) and what's laid on it is only
+ * drawn: from then on `stepUp` says how much higher to draw them.
+ */
+export function walkOn(root: THREE.Object3D, height: (x: number, z: number) => number): void {
+  ground = height;
+  walked = true;
+  layFooting(root);
+}
+
+/** How much higher than `at` to draw somebody whose feet are there, to stand on the road and not in it. */
+export function stepUp(at: THREE.Vector3): number {
+  if (!walked) return 0;
+  const g = ground(at.x, at.z);
+  return Math.abs(at.y - g) < 0.35 ? Math.max(0, footingAt(at.x, at.z) - Math.max(g, at.y)) : 0;
+}
+
 /** Takes in everything under `root` that's marked with `underfoot`. Call it once the world's built. */
 export function layFooting(root: THREE.Object3D): void {
   squares.clear();
@@ -51,7 +72,7 @@ export function layFooting(root: THREE.Object3D): void {
 
 /** How high the surface you can see is at (x, z): the ground, or whatever's been laid on it. */
 export function footingAt(x: number, z: number): number {
-  let top = surfaceHeightAt(x, z);
+  let top = ground(x, z);
   const t = squares.get(key(Math.floor(x / SQUARE), Math.floor(z / SQUARE)));
   if (!t) return top;
   for (let i = 0; i < t.length; i += 9) {

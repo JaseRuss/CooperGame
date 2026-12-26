@@ -45,7 +45,11 @@ float hillNoise(vec2 p) {
   return mix(mix(hillHash(i), hillHash(i + vec2(1.0, 0.0)), f.x), mix(hillHash(i + vec2(0.0, 1.0)), hillHash(i + 1.0), f.x), f.y);
 }
 float ridge(vec2 p) {
-  return hillNoise(p) * 0.62 + hillNoise(p * 2.6 + 3.1) * 0.26 + (hillNoise(p * 6.7 + 7.0) * 0.12 + hillNoise(p * 16.0) * 0.045) * hills.y;
+  // (Each size of lump is turned against the last, or they'd line up into scallops.)
+  const mat2 turned = mat2(0.8, 0.6, -0.6, 0.8);
+  vec2 q = turned * p;
+  float rough = hillNoise(q * 6.7 + 7.0) * 0.12 + hillNoise(turned * q * 14.3) * 0.05 + hillNoise(q * 33.0 + 2.0) * 0.022 + hillNoise(turned * q * 71.0) * 0.01;
+  return hillNoise(p) * 0.62 + hillNoise(q * 2.6 + 3.1) * 0.26 + rough * hills.y;
 }
 /** The hills a long way off: ridge behind ridge, each paler than the one in front. Colour, and how much they cover. */
 vec4 hillsAlong(vec3 ray) {
@@ -67,13 +71,13 @@ vec4 hillsAlong(vec3 ray) {
     // Slopes that face the sun are lighter; woods and fields make patches on them.
     float slope = (ridge(p + across * 0.09) - shape) * 9.0;
     float lit = clamp(0.62 - slope * dot(across, sunDirection.xz), 0.15, 1.15);
-    vec2 on = vec2(atan(way.y, way.x) * 40.0, rise * 900.0 / (0.6 + n));
+    vec2 on = mat2(0.86, 0.5, -0.5, 0.86) * vec2(atan(way.y, way.x) * 40.0 + shape * 9.0, rise * 130.0 / (0.6 + n * 0.5));
     if (rise < 0.0) on = way * (0.55 / (0.012 - rise)) + 40.0; // the plain below them, running away from you
     float patches = hillNoise(on * vec2(0.5, 0.35) + n * 7.0) * 0.6 + hillNoise(on * vec2(1.7, 1.0)) * 0.4;
     vec3 c = hillColor * mix(0.6, 1.35, patches) * (horizon * 0.75 + sunColor * sunUp * lit * 0.8);
     // Air between here and there: more of it the further the ridge, and the lower down you look.
     float haze = (0.5 + 0.17 * n) * mix(0.62, 1.0, hillHaze) + 0.42 * hillHaze * smoothstep(top * 0.75, 0.0, rise);
-    if (plain.w > -10000.0) haze = mix(0.84, 0.56 + 0.14 * n, smoothstep(0.0, hills.x * 0.5, rise)); // rising out of the haze over the plain
+    if (plain.w > -10000.0) haze = mix(0.8, 0.36 + 0.17 * n, smoothstep(0.0, hills.x * 0.55, rise)); // rising out of the haze over the plain
     seen.rgb += mix(c, horizon, min(haze, 1.0)) * cover;
     seen.a += cover;
   }
