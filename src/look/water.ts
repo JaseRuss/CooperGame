@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CHRISTMAS } from '../core/season';
+import { glare } from './film';
 import type { Lens } from './Lens';
 import { lookTime, TOY_NOISE } from './shader';
 import { sharedSky, SKY_GLSL } from './skyColor';
@@ -35,6 +36,7 @@ export function fillWater(lens: Lens): void {
     seenEye: lens.grabbed.eye,
     seeing: lens.grabbed.on,
     waterTime: lookTime,
+    glare,
   };
 }
 
@@ -69,6 +71,7 @@ uniform vec2 seenSize;
 uniform vec4 seenEye;
 uniform float seeing;
 uniform float waterTime;
+uniform float glare;
 uniform vec3 deep;
 uniform float clearness;
 uniform float chop;
@@ -205,7 +208,17 @@ void main() {
   float spread = nh * nh * (rough - 1.0) + 1.0;
   float glint = rough / (3.14159 * spread * spread);
   vec3 sparkle = sunColor * min(glint * 0.25, 60.0) * (0.02 + 0.98 * pow(1.0 - max(dot(-toWater, half1), 0.0), 5.0)) * step(0.0, sunDirection.y);
-  color += sparkle * smoothstep(0.0, 0.1, down);
+  // Waves too far off to draw still catch it one at a time: broken into dashes, winking on and off.
+  float across = far * 0.0018;
+  float dash = log2(max(across * 4.0, across * 1.3 / max(glance, 0.02)));
+  float finer = exp2(-floor(dash));
+  vec2 wink = vec2(0.7, 0.5) * waterTime;
+  float near1 = toyNoise(at * finer + wink).x + toyNoise(at.yx * finer * 1.3 - wink).x;
+  float near2 = toyNoise(at * finer * 0.5 + wink).x + toyNoise(at.yx * finer * 0.65 - wink).x;
+  float lit = smoothstep(0.98, 1.4, mix(near1, near2, fract(dash)));
+  sparkle *= mix(1.0, 0.25 + lit * 3.6, smoothstep(0.015, 0.07, rip.z));
+  // (The moon's far brighter, next to the night round it, than the light it gives would have you think.)
+  color += sparkle * smoothstep(0.0, 0.1, down) / pow(glare, mix(1.1, 1.9, smoothstep(6.0, 60.0, far)));
 
   if (foam > 0.0) {
     float lap = sin(waterTime * 0.7 + toyNoise(at * 0.14).x * 9.0) * 0.5 + 0.5;

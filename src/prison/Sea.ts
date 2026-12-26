@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { glare } from '../look/film';
 import { waterMaterial, waterMesh } from '../look/water';
 import { mulberry32 } from '../utils/rng';
 
@@ -224,7 +225,8 @@ export class Sea {
   update(center: THREE.Vector3, time: number, mist: THREE.Color): void {
     this.water.position.x = center.x;
     this.water.position.z = center.z;
-    for (const m of this.mistMaterials) m.color.copy(mist);
+    // (By night the picture's exposed for the dark, and pale mist would shine out like a lamp.)
+    for (const m of this.mistMaterials) m.color.copy(mist).multiplyScalar(glare.value ** 1.35);
     const blink = Math.sin(time * 4) > 0.2 ? 1 : 0.25;
     for (const lamp of this.lamps) lamp.material.opacity = blink;
   }
