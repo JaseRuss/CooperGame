@@ -9,6 +9,8 @@ import { heightAt, LAKE_LEVELS } from './Terrain';
 import {
   SITES,
   LAKES,
+  lakeReach,
+  type Lake,
   siteYaw,
   siteLocalHalf,
   MALL_LOT_BACK_Z,
@@ -18,6 +20,8 @@ import {
   type Site,
 } from './Landmarks';
 import { waterMaterial, waterMesh } from '../look/water';
+import { buildLakeside } from './lakeside';
+import { underfoot } from './footing';
 import { plastic, shade, ARMY_TAN } from '../utils/plastic';
 import { ironwork, masonry } from '../look/aged';
 import { mulberry32 } from '../utils/rng';
@@ -68,7 +72,7 @@ function flat(w: number, d: number, color: number, parent: THREE.Object3D, x: nu
   const m = new THREE.Mesh(geo, slab ? pavedMaterial(slab, { color, ...under }) : roadMaterial(Math.min(w, d), { tarmac: color, line: 0, edges: false, ragged: 0.5 }, under));
   m.position.set(x, y, z);
   m.receiveShadow = true;
-  parent.add(m);
+  parent.add(underfoot(m));
   return m;
 }
 
@@ -203,7 +207,7 @@ export class LandmarkSet {
   ) {
     const rng = mulberry32(WORLD_SEED + 1234);
     this.lampBody = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-    LAKES.forEach((lake, i) => this.buildLake(lake.cx, lake.cz, lake.radius, LAKE_LEVELS[i], rng));
+    LAKES.forEach((lake, i) => this.buildLake(lake, LAKE_LEVELS[i], rng));
     for (const site of SITES) {
       if (site.kind === 'mall') this.buildMall(site, rng);
       else if (site.kind === 'airport') this.buildAirport(site, rng);
@@ -243,10 +247,9 @@ export class LandmarkSet {
 
   // ---------- lakes ----------
 
-  private buildLake(cx: number, cz: number, radius: number, level: number, rng: () => number): void {
-    // (Wider than the lake: the ground rises through it, and that's what draws the shoreline.)
-    const water = waterMesh(new THREE.CircleGeometry(radius + 14, 72), waterMaterial({ foam: 0.35 }));
-    water.rotation.x = -Math.PI / 2;
+  private buildLake(lake: Lake, level: number, rng: () => number): void {
+    const { cx, cz, radius } = lake;
+    const water = waterMesh(buildLakeside(this.scene, lake, level + 0.02), waterMaterial({ foam: 0.12 }));
     water.position.set(cx, level + 0.02, cz);
     this.scene.add(water);
 
@@ -254,8 +257,18 @@ export class LandmarkSet {
     // shells hitting it register as a splash.
     const halfHeight = 4.5;
     const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(cx, level + 0.1 - halfHeight, cz));
-    const collider = this.world.createCollider(RAPIER.ColliderDesc.cylinder(halfHeight, radius - 6), body);
-    this.hitRegistry.register(collider, { kind: 'water' });
+    // (In wedges, like a cake, as each goes as far as the lake does there.)
+    const wedges = 24;
+    const rim = Array.from({ length: wedges + 1 }, (_, i) => {
+      const a = (i / wedges) * Math.PI * 2;
+      const reach = lakeReach(lake, a) - 6;
+      return [Math.cos(a) * reach, Math.sin(a) * reach];
+    });
+    for (let i = 0; i < wedges; i++) {
+      const corners = [[0, 0], rim[i], rim[i + 1]].flatMap(([x, z]) => [x, -halfHeight, z, x, halfHeight, z]);
+      const wedge = RAPIER.ColliderDesc.convexHull(new Float32Array(corners));
+      if (wedge) this.hitRegistry.register(this.world.createCollider(wedge, body), { kind: 'water' });
+    }
 
     // Rubber ducks, because it's a toy box.
     const duckBody = plastic(0xffd23a);
@@ -274,7 +287,7 @@ export class LandmarkSet {
       duck.add(bill);
       duck.traverse((o) => (o.castShadow = true));
       this.scene.add(duck);
-      this.ducks.push({ mesh: duck, phase: rng() * 10, baseY: level + 0.35, cx, cz, r: radius * (0.3 + rng() * 0.45), speed: 0.05 + rng() * 0.06 });
+      this.ducks.push({ mesh: duck, phase: rng() * 10, baseY: level + 0.35, cx, cz, r: radius * (0.25 + rng() * 0.38), speed: 0.05 + rng() * 0.06 });
     }
   }
 

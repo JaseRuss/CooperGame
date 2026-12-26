@@ -37,6 +37,7 @@ import { BuddyTank, RedTank, type AllyTarget, type BuddyVehicle } from '../entit
 import { TroopManager } from '../entities/TroopManager';
 import { CHRISTMAS } from './season';
 import { lampGlow, shining } from '../look/lights';
+import { footingAt, layFooting } from '../world/footing';
 import { ZOMBIE_COLOR, type Shot, type ZombieKind } from '../entities/Soldier';
 import { HitRegistry } from '../combat/HitRegistry';
 import { ProjectileManager } from '../combat/ProjectileManager';
@@ -630,7 +631,7 @@ export class Game {
     await initPhysics();
     this.world = createWorld();
     this.projectiles = new ProjectileManager(this.scene, this.world, this.hitRegistry);
-    this.impacts = new ImpactEffects(this.scene, surfaceHeightAt);
+    this.impacts = new ImpactEffects(this.scene, footingAt);
     this.jam = new JamCannon(this.scene);
     this.jam2 = new JamCannon(this.scene);
     this.crates = new RepairCrates(this.scene);
@@ -691,6 +692,7 @@ export class Game {
       const kind = index === 0 || index === 2 || index === 6 ? 'motorbike' : fb.info.x === 0 || fb.info.z === 0 ? 'jeep' : 'chopper';
       this.addHomeStation(fb, content.highways, kind);
     }
+    layFooting(this.scene);
     const built = builtOver(this.world);
     this.atmosphere.sow(
       this.scene,
@@ -3232,7 +3234,7 @@ export class Game {
             if (velocity > 6) {
               const travelDirection = displacement.normalize();
               const point = p2.position.clone().addScaledVector(travelDirection, -1.55);
-              point.y = surfaceHeightAt(point.x, point.z) + 0.06;
+              point.y = footingAt(point.x, point.z) + 0.06;
               if (waterDepthAt(point.x, point.z) <= 0.05) this.impacts.bikeDust(point, Math.min(1, velocity / 45), travelDirection.negate());
               this.bikeDustTimer = 0.065;
             }
@@ -3379,7 +3381,7 @@ export class Game {
         if (velocity > 6) {
           const travelDirection = displacement.normalize();
           const point = this.player.position.clone().addScaledVector(travelDirection, -1.55);
-          point.y = surfaceHeightAt(point.x, point.z) + 0.06;
+          point.y = footingAt(point.x, point.z) + 0.06;
           if (waterDepthAt(point.x, point.z) <= 0.05) {
             this.impacts.bikeDust(point, Math.min(1, velocity / 45), travelDirection.negate());
           }

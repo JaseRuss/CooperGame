@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Building } from './Building';
 import { TOWNS, distanceToTown, type Town } from './TownPlan';
-import { surfaceHeightAt } from './Terrain';
+import { footingAt } from './footing';
 import { mulberry32 } from '../utils/rng';
 import { WORLD_SEED } from '../core/config';
 import { flame } from '../look/fire';
@@ -57,12 +57,12 @@ export class OverrunTowns {
       const size = roof ? 1.8 + rng() * 1.2 : 2.2 + rng() * 1.8;
       const x = b.center.x + (rng() - 0.5) * b.halfExtents.x;
       const z = b.center.z + (rng() - 0.5) * b.halfExtents.z;
-      const y = roof ? b.center.y + b.halfExtents.y * 0.6 : surfaceHeightAt(x, z);
+      const y = roof ? b.center.y + b.halfExtents.y * 0.6 : footingAt(x, z);
       this.fires.push(this.makeFire(x, y, z, size, roof ? b : null, rng));
     }
     // A flickering orange glow over the middle of the town.
     const light = new THREE.PointLight(0xff7a2a, 0, 110, 1.2);
-    light.position.set(town.cx, surfaceHeightAt(town.cx, town.cz) + 14, town.cz);
+    light.position.set(town.cx, footingAt(town.cx, town.cz) + 14, town.cz);
     this.scene.add(light);
     this.glows.push({ light, base: 260, phase: rng() * 10 });
   }
@@ -99,7 +99,7 @@ export class OverrunTowns {
     for (const f of this.fires) {
       if (f.on?.destroyed) {
         // The house came down under it: it carries on burning in the rubble.
-        f.group.position.y = surfaceHeightAt(f.group.position.x, f.group.position.z);
+        f.group.position.y = footingAt(f.group.position.x, f.group.position.z);
         f.on = null;
       }
       f.smoke -= dt;

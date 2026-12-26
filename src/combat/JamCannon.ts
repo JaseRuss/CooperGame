@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { surfaceHeightAt } from '../world/Terrain';
+import { footingAt } from '../world/footing';
 import { shining } from '../look/lights';
 
 const GRAVITY = -12;
@@ -202,7 +202,7 @@ export class JamCannon {
    */
   constructor(
     private readonly scene: THREE.Scene,
-    private readonly groundAt: (x: number, z: number) => number = surfaceHeightAt,
+    private readonly groundAt: (x: number, z: number) => number = footingAt,
     private readonly rayGroups?: number,
   ) {}
 

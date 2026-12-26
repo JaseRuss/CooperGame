@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { underfoot } from './footing';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { BASE_RADIUS, distanceToFriendlyBase, type FriendlyBase } from '../core/config';
 import { heightAt } from './Terrain';
@@ -543,7 +544,7 @@ export class HomeBase {
     // The ground here is dead level; the pad is sunk so its top sits just proud of it and tanks
     // drive across it rather than through it.
     const padR = BASE_RADIUS * 0.9;
-    this.mesh(new THREE.CylinderGeometry(padR, padR + 1, 0.3, 48), pavedMaterial(4, { color: CONCRETE }, undefined, this.bayRoof), this.root, 0, PAD_TOP - 0.15, 0);
+    underfoot(this.mesh(new THREE.CylinderGeometry(padR, padR + 1, 0.3, 48), pavedMaterial(4, { color: CONCRETE }, undefined, this.bayRoof), this.root, 0, PAD_TOP - 0.15, 0));
 
     const white = pavedMaterial(4, { color: 0xc4c2b6, polygonOffset: true, polygonOffsetFactor: -0.6 }, CONCRETE, this.bayRoof);
     const star = new THREE.Mesh(new THREE.ShapeGeometry(starShape(11, 4.4)), white);
@@ -551,12 +552,12 @@ export class HomeBase {
     star.rotation.z = -this.gateAngle - Math.PI / 2; // point the star at the gate
     star.position.y = PAD_TOP + 0.02;
     star.receiveShadow = true;
-    this.root.add(star);
+    this.root.add(underfoot(star));
     const circle = new THREE.Mesh(new THREE.RingGeometry(12.5, 13.6, 64), white);
     circle.rotation.x = -Math.PI / 2;
     circle.position.y = PAD_TOP + 0.02;
     circle.receiveShadow = true;
-    this.root.add(circle);
+    this.root.add(underfoot(circle));
 
     // A flat glowing stripe marks the repair zone (a raised ring would poke through the tracks).
     const healRing = new THREE.Mesh(new THREE.RingGeometry(padR - 1.2, padR - 0.2, 96), this.healRingMaterial);

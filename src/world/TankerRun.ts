@@ -12,6 +12,7 @@ import { TankerRig, TANKER_PARTS, RIG_DECK } from './TankerRig';
 import { planTankerRoute, type RouteObstacles } from './TankerRoute';
 import { siteToWorld } from './Landmarks';
 import { heightAt } from './Terrain';
+import { footingAt } from './footing';
 import { mulberry32 } from '../utils/rng';
 import { ARMY_BLUE, ARMY_TAN } from '../utils/plastic';
 import { clamp, damp, shortestAngleDelta } from '../utils/math';
@@ -177,7 +178,7 @@ export class TankerRun {
   ) {
     this.parts = new TankerParts(host.scene);
     this.cargo = new PartCargo(host.scene);
-    this.garage = new THREE.Vector3(garage.x, heightAt(garage.x, garage.z), garage.z);
+    this.garage = new THREE.Vector3(garage.x, footingAt(garage.x, garage.z), garage.z);
     this.rigYaw = garage.yaw;
     this.rig.root.position.copy(this.garage);
     this.rig.root.rotation.set(0, garage.yaw, 0, 'YXZ');
@@ -400,7 +401,7 @@ export class TankerRun {
     const a = this.route[lo];
     const b = this.route[hi];
     into.set(a.x + (b.x - a.x) * t, 0, a.y + (b.y - a.y) * t);
-    into.y = heightAt(into.x, into.z);
+    into.y = footingAt(into.x, into.z);
     return Math.atan2(-(b.x - a.x), -(b.y - a.y));
   }
 
@@ -751,7 +752,7 @@ export class TankerRun {
     const dist = toCentre.length();
     const step = Math.min(dist, this.speed * dt);
     if (dist > 0.1) rig.position.addScaledVector(toCentre, step / dist);
-    rig.position.y = heightAt(rig.position.x, rig.position.z);
+    rig.position.y = footingAt(rig.position.x, rig.position.z);
     this.rigYaw += shortestAngleDelta(this.rigYaw, Math.atan2(-this.gateDir.x, -this.gateDir.z)) * Math.min(1, dt * 4);
     rig.rotation.set(0, this.rigYaw, 0, 'YXZ');
     rig.updateMatrixWorld(true);

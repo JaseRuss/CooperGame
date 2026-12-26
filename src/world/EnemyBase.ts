@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { underfoot } from './footing';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { AssetLibrary } from './AssetLibrary';
 import type { Building } from './Building';
@@ -31,7 +32,7 @@ import {
   WOOD,
   WOOD_DARK,
 } from './Medieval';
-import { pavedMaterial } from '../look/ground';
+import { groundMaterial, pavedMaterial } from '../look/ground';
 import { canvasCloth, masonry, thatch, timber } from '../look/aged';
 
 export interface Objective {
@@ -389,7 +390,7 @@ export class EnemyBase {
       m.rotation.x = -Math.PI / 2;
       m.position.set(x, 0.05, z);
       m.receiveShadow = true;
-      g.add(m);
+      g.add(underfoot(m));
     };
     flat(FENCE_INSET * 2, FENCE_INSET * 2, 0x8d897a, 0, 0, -2); // trodden courtyard
     flat(14, ENEMY_BASE_HALF + 8, 0x857a68, 0, ENEMY_BASE_HALF / 2, -3); // cobbled road in through the gate
@@ -402,20 +403,20 @@ export class EnemyBase {
     this.scene.add(g);
     const pad = new THREE.Mesh(
       new THREE.PlaneGeometry(ENEMY_BASE_HALF * 2 - 4, ENEMY_BASE_HALF * 2 - 4),
-      new THREE.MeshStandardMaterial({ color: 0xa89c7c, roughness: 1, polygonOffset: true, polygonOffsetFactor: -0.3, polygonOffsetUnits: -2 }),
+      groundMaterial('grit', { color: 0x9c8f70, polygonOffset: true, polygonOffsetFactor: -0.3, polygonOffsetUnits: -2 }),
     );
     pad.rotation.x = -Math.PI / 2;
     pad.position.y = 0.05;
     pad.receiveShadow = true;
-    g.add(pad);
+    g.add(underfoot(pad));
     const road = new THREE.Mesh(
       new THREE.PlaneGeometry(12, ENEMY_BASE_HALF),
-      new THREE.MeshStandardMaterial({ color: 0x45484d, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -0.45, polygonOffsetUnits: -3 }),
+      pavedMaterial(4, { color: 0x6d6c66, polygonOffset: true, polygonOffsetFactor: -0.45, polygonOffsetUnits: -3 }),
     );
     road.rotation.x = -Math.PI / 2;
     road.position.set(0, 0.07, ENEMY_BASE_HALF / 2);
     road.receiveShadow = true;
-    g.add(road);
+    g.add(underfoot(road));
   }
 
   /** Construction-fence panels around the edge, with a gap for the gate. */

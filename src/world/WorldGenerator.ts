@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { underfoot } from './footing';
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { AssetLibrary } from './AssetLibrary';
 import type { Building } from './Building';
@@ -256,7 +257,7 @@ function placeRoads(scene: THREE.Scene): void {
       mesh.rotation.x = -Math.PI / 2;
       mesh.position.set(road.x, y, road.z);
       mesh.receiveShadow = true;
-      scene.add(mesh);
+      scene.add(underfoot(mesh));
     }
   }
 }

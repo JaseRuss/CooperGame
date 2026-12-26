@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { spire } from './roofs';
+import { underfoot } from './footing';
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { AssetLibrary } from './AssetLibrary';
 import type { Building } from './Building';
@@ -438,7 +439,7 @@ export class Fortress {
       m.rotation.x = -Math.PI / 2;
       m.position.set(x, 0.05, z);
       m.receiveShadow = true;
-      g.add(m);
+      g.add(underfoot(m));
     };
     // Tan and blue halves of the parade ground, and the road between the two gates.
     flat(WALL, WALL * 2, KNIGHTS ? 0xa08c66 : 0x9c8d70, -WALL / 2, 0, -2);

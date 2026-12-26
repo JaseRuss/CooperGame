@@ -345,6 +345,14 @@ export class PlayerTank extends Tank {
     this.root.position.copy(next);
   }
 
+  protected override get tread(): number {
+    return this.vehicleMode === 'tank' ? super.tread : HULL_HALF_EXTENTS.y;
+  }
+
+  protected override get settles(): boolean {
+    return this.vehicleMode !== 'motorbike';
+  }
+
   /** Spins the rotors up, leans into the travel (nose down going forward, banking sideways) and bobs. */
   private animateChopper(dt: number): void {
     const parts = this.chopperParts;
@@ -366,7 +374,7 @@ export class PlayerTank extends Tank {
 
   /** How high the hull is over the ground under it (0 for anything driving). */
   get heightAboveGround(): number {
-    return Math.max(0, this.position.y - heightAt(this.position.x, this.position.z) - HULL_HALF_EXTENTS.y);
+    return Math.max(0, this.position.y - this.lift - heightAt(this.position.x, this.position.z) - HULL_HALF_EXTENTS.y);
   }
 
   /** Puts the chopper back at (x, z) and stops it: it tried to fly somewhere it can't go. */
@@ -748,8 +756,8 @@ export class PlayerTank extends Tank {
     const hullDelta = wrap(this.yaw - hullYawBefore);
     // Positive yaw input (stick/mouse right) must turn the turret clockwise, i.e. negative rotation.y.
     this.aim(-hullDelta - input.aimYawDelta, -input.aimPitchDelta);
-    this.jeepMount.rotation.y = this.barrelYaw;
-    this.jeepTilt.rotation.x = this.barrelPitch;
+    this.jeepMount.rotation.y = this.turretPivot.rotation.y;
+    this.jeepTilt.rotation.x = this.barrelPivot.rotation.x;
     this.chopperParts.chinTurret.rotation.y = this.barrelYaw;
     this.chopperParts.chinGun.rotation.x = this.barrelPitch;
     this.rapidCooldown = Math.max(0, this.rapidCooldown - dt);
@@ -772,7 +780,7 @@ export class PlayerTank extends Tank {
     this.bikeJumpCooldown = Math.max(0, this.bikeJumpCooldown - dt);
     const ground = heightAt(this.position.x, this.position.z);
     const drop = startGround - ground;
-    const aboveTerrain = this.position.y - ground - HULL_HALF_EXTENTS.y;
+    const aboveTerrain = this.position.y - this.lift - ground - HULL_HALF_EXTENTS.y;
     const moved = Math.hypot(moveX, moveZ);
     const downhillAhead = moved > 0.05
       ? ground - heightAt(this.position.x + (moveX / moved) * 12, this.position.z + (moveZ / moved) * 12)

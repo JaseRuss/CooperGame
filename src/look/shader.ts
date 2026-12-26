@@ -563,7 +563,9 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
       float green = (diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) / max(diffuseColor.g, 0.001);
       float grassy = smoothstep(0.02, 0.3, green + ragged * 0.35);
       // Bare earth shows through where it's thinnest, and where it's too steep for much to grow.
-      float bare = smoothstep(0.7, 0.9, (1.0 - lush) + ragged * 0.22 + smoothstep(0.86, 0.6, toyUp.y) * 0.5);
+      // (From further off it's thin grass with the earth behind it, rather than holes in the green.)
+      float steep = smoothstep(0.86, 0.6, toyUp.y);
+      float bare = smoothstep(0.7, 0.9, (1.0 - lush) + ragged * 0.22 + steep * 0.5) * max(mix(0.5, 1.0, toyNear), steep);
       vec2 one = at * 0.42;
       vec2 two = mat2(0.8, 0.6, -0.6, 0.8) * at * 0.293 + 0.37;
       float turn = smoothstep(0.38, 0.62, toyNoise(at * 0.55 + 3.0).x);

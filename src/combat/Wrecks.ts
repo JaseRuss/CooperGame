@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { surfaceHeightAt, waterDepthAt } from '../world/Terrain';
+import { waterDepthAt } from '../world/Terrain';
+import { footingAt } from '../world/footing';
 
 /**
  * Comedy knock-outs for enemy tanks. Most just blow up, but now and then:
@@ -167,7 +168,7 @@ export class Wrecks {
     }
 
     const lift = w.kind === 'turtle' ? 1.25 : 0.4; // turtle rests on its turret roof
-    const ground = surfaceHeightAt(w.obj.position.x, w.obj.position.z);
+    const ground = footingAt(w.obj.position.x, w.obj.position.z);
     if (w.obj.position.y > ground + lift || w.velocity.y > 0) return false;
 
     if (waterDepthAt(w.obj.position.x, w.obj.position.z) > 0.3) {

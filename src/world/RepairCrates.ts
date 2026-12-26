@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { PartBuilder } from '../utils/modelKit';
 import { plastic, shade, ARMY_GREEN, ARMY_RED } from '../utils/plastic';
-import { surfaceHeightAt, waterDepthAt } from './Terrain';
+import { waterDepthAt } from './Terrain';
+import { footingAt } from './footing';
 import { CHRISTMAS } from '../core/season';
 import { hang, put, ribbon } from '../look/festive';
 import { paint, type PaintColor } from '../look/shader';
@@ -177,7 +178,7 @@ export class RepairCrates {
     root.add(body, ring, beam);
     root.position.copy(from);
     // It floats on a lake.
-    const restY = surfaceHeightAt(from.x, from.z) + waterDepthAt(from.x, from.z);
+    const restY = footingAt(from.x, from.z) + waterDepthAt(from.x, from.z);
     this.scene.add(root);
     // A little hop up out of the wreck first.
     this.crates.push({ kind, root, body, velocityY: 6, restY, landed: false, age: 0 });

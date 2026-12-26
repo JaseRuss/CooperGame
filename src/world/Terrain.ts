@@ -4,7 +4,7 @@ import { createNoise2D } from 'simplex-noise';
 import { mulberry32 } from '../utils/rng';
 import { PRISON } from '../core/config';
 import { TOWNS, distanceToTown } from './TownPlan';
-import { SITES, LAKES, distanceToSite } from './Landmarks';
+import { SITES, LAKES, lakeReach, distanceToSite } from './Landmarks';
 import { inMoat, moatDig, moatLevelling, MOAT_DEPTH, MOAT_WATER_DROP } from './MoatShape';
 import {
   WORLD_SIZE,
@@ -134,12 +134,14 @@ export function heightAt(x: number, z: number): number {
     const lake = LAKES[i];
     const level = LAKE_LEVELS[i];
     const d = Math.hypot(x - lake.cx, z - lake.cz);
+    if (d > lake.radius + SHORE_BLEND) continue;
     const beach = level + 0.3;
-    if (d < lake.radius) {
-      const t = d / lake.radius;
+    const reach = lakeReach(lake, Math.atan2(z - lake.cz, x - lake.cx));
+    if (d < reach) {
+      const t = d / reach;
       h = beach - (LAKE_DEPTH + 0.3) * (1 - t * t);
-    } else if (d < lake.radius + SHORE_BLEND) {
-      const s = smoothstep((d - lake.radius) / SHORE_BLEND);
+    } else if (d < reach + SHORE_BLEND) {
+      const s = smoothstep((d - reach) / SHORE_BLEND);
       h = beach * (1 - s) + Math.max(h, beach) * s;
     }
   }
@@ -195,8 +197,7 @@ function shoreKind(x: number, z: number): number {
   if (inMoat(x, z, 5)) return 1; // a sandy bank round the moat
   for (const lake of LAKES) {
     const d = Math.hypot(x - lake.cx, z - lake.cz);
-    if (d < lake.radius - 6) return 2;
-    if (d < lake.radius + 12) return 1;
+    if (d < lake.radius && d < lakeReach(lake, Math.atan2(z - lake.cz, x - lake.cx)) - 1) return 2; // (its banks are built separately: see lakeside.ts)
   }
   return 0;
 }
@@ -275,7 +276,7 @@ function groundColor(h: number, shore: number, out: THREE.Color): THREE.Color {
 export function layTurf(x: number, z: number, out: Spot): void {
   out.y = surfaceHeightAt(x, z);
   const shore = shoreKind(x, z);
-  out.grow = shore ? 0 : 1;
+  out.grow = shore || LAKES.some((l) => Math.hypot(x - l.cx, z - l.cz) < lakeReach(l, Math.atan2(z - l.cz, x - l.cx)) + 1.2) ? 0 : 1;
   groundColor(out.y, shore, out.color);
 }
 

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { underfoot } from './footing';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { heightAt } from './Terrain';
 import { plastic, shade, ARMY_GREEN } from '../utils/plastic';
@@ -208,6 +209,7 @@ export class JeepStation {
     markings.rotation.x = -Math.PI / 2;
     markings.position.y = PAD_TOP + 0.01;
     markings.receiveShadow = true;
+    underfoot(markings);
     markings.userData.noSnow = true;
     this.root.add(markings);
 

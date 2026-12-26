@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { surfaceHeightAt } from '../world/Terrain';
+import { footingAt } from '../world/footing';
 import { plastic } from '../utils/plastic';
 import type { Faction } from './Tank';
 import { standingFigure, kneelingFigure, cheeringFigure, chargingFigure, plainly, HIPS, MUZZLE_HEIGHT } from './armyMen';
@@ -322,7 +322,7 @@ export class Soldier {
       this.halo = zombieHalo(color);
       this.mesh.add(this.halo);
     }
-    this.pos.set(x, surfaceHeightAt(x, z), z);
+    this.pos.set(x, footingAt(x, z), z);
     this.heading = rng() * Math.PI * 2;
     this.fireTimer = 1 + rng() * 2;
     this.applyTransform(0);
@@ -355,7 +355,7 @@ export class Soldier {
     if (this.state !== 'active' || this.jamTime > 0) return;
     this.pos.x += dx;
     this.pos.z += dz;
-    this.pos.y = surfaceHeightAt(this.pos.x, this.pos.z);
+    this.pos.y = footingAt(this.pos.x, this.pos.z);
     if (this.wanderTarget) this.wanderTarget.set(this.wanderTarget.x + dx, this.wanderTarget.y + dz);
     this.heading = Math.atan2(-dx, -dz);
     this.hopPhase += Math.hypot(dx, dz) * 3;
@@ -490,7 +490,7 @@ export class Soldier {
       this.tipAxis.set(Math.cos(this.heading), 0, -Math.sin(this.heading));
       this.tipAngle = Math.sin(this.hopPhase) * 0.04; // trembling
     }
-    this.pos.y = surfaceHeightAt(this.pos.x, this.pos.z);
+    this.pos.y = footingAt(this.pos.x, this.pos.z);
     this.applyTransform(hop);
   }
 
@@ -514,7 +514,7 @@ export class Soldier {
       this.fallVelocity.y -= 24 * dt;
       this.pos.addScaledVector(this.fallVelocity, dt);
       this.tipAngle = Math.min(this.tipTarget, this.tipAngle + dt * 9);
-      const ground = surfaceHeightAt(this.pos.x, this.pos.z) + 0.15;
+      const ground = footingAt(this.pos.x, this.pos.z) + 0.15;
       if (this.pos.y <= ground && this.fallVelocity.y < 0) {
         this.pos.y = ground;
         this.tipAngle = this.tipTarget;
@@ -539,7 +539,7 @@ export class Soldier {
       this.jamTime -= dt;
       this.jamWobble += dt * (9 + (4 - Math.min(4, this.jamTime)) * 2);
       this.tipAngle = Math.sin(this.jamWobble) * 0.16;
-      this.pos.y = surfaceHeightAt(this.pos.x, this.pos.z) - 0.06;
+      this.pos.y = footingAt(this.pos.x, this.pos.z) - 0.06;
       this.applyTransform(0);
       if (this.jamTime <= 0) {
         this.jamTime = 0;
@@ -605,7 +605,7 @@ export class Soldier {
       }
     }
 
-    this.pos.y = surfaceHeightAt(this.pos.x, this.pos.z);
+    this.pos.y = footingAt(this.pos.x, this.pos.z);
     this.applyTransform(hop);
     return shot;
   }
@@ -648,7 +648,7 @@ export class Soldier {
         this.pos.z = nz;
       }
     }
-    this.pos.y = surfaceHeightAt(this.pos.x, this.pos.z);
+    this.pos.y = footingAt(this.pos.x, this.pos.z);
     // Sway side to side as it lurches along, or bow into each swipe while attacking.
     const fwd = new THREE.Vector3(-Math.sin(this.heading), 0, -Math.cos(this.heading));
     if (attacking) {
