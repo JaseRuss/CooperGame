@@ -170,6 +170,18 @@ function install(): void {
   #define TOY_WORLD
   float toySnowCover = 0.0;
 ${TOY_NOISE}
+#ifdef TOY_ROAD
+/** How much of a pixel 'wide' metres across is covered by a painted line this far ('d') from its middle. */
+float toyLine(float d, float half_, float wide) {
+  return (clamp(d + wide * 0.5, -half_, half_) - clamp(d - wide * 0.5, -half_, half_)) / wide;
+}
+/** The same for dashes: 'at' counts them, and 'on' is the share of each that's painted. */
+float toyDashes(float at, float on, float wide) {
+  vec2 e = at + vec2(0.5, -0.5) * wide;
+  vec2 sum = floor(e) * on + min(fract(e), on);
+  return (sum.x - sum.y) / wide;
+}
+#endif
 /** A surface's normal, with bumps this tall (metres) on it. */
 vec3 toyBumped(vec3 up, vec3 at, float tall) {
   vec3 dx = dFdx(at);
@@ -862,18 +874,24 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
           float ends = smoothstep(2.9, 2.3, max(abs(in02.x), abs(in02.y))) * step(0.5, toyHash(stretch + 14.0));
           tar *= 1.0 - 0.42 * ends * (1.0 - smoothstep(0.012, 0.028 + 0.0012 * toyFar, crack));
           float paint = 0.0;
+          // (How much ground there is to a pixel, so that far-off lines get fainter instead of breaking up.)
+          vec2 brush = max(fwidth(vRoad), vec2(0.03));
           #ifdef TOY_CROSSING
+            if (!majorX) brush = brush.yx;
             float dash = minor
-              ? smoothstep(0.06, 0.0, abs(way.x) - TOY_ROAD_LINE) * step(TOY_ROAD + 0.9, abs(way.y))
-              : smoothstep(0.06, 0.0, abs(way.y) - TOY_ROAD_LINE) * step(fract(way.x / 4.5 + 0.3), 0.4);
+              ? toyLine(way.x, TOY_ROAD_LINE + 0.02, brush.x) * step(TOY_ROAD + 0.9, abs(way.y))
+              : toyLine(way.y, TOY_ROAD_LINE + 0.02, brush.y) * toyDashes(way.x / 4.5 + 0.3, 0.4, brush.x / 4.5);
             // Give way: two broken lines across your side of the road (which is the left).
             float mine = (way.x > 0.0 ? 1.0 : -1.0) * (way.y > 0.0 ? 1.0 : -1.0) * (majorX ? -1.0 : 1.0);
             float yield = abs(abs(abs(way.y) - TOY_ROAD - 0.35) - 0.22) - 0.1;
             if (mine > 0.0 && abs(way.x) < TOY_ROAD - 0.85) dash = max(dash, smoothstep(0.05, 0.0, yield) * step(fract(way.x / 0.95), 0.64));
           #else
-            float dash = smoothstep(0.06, 0.0, abs(vRoad.x) - TOY_ROAD_LINE) * step(fract(vRoad.y / 9.0), 0.4);
+            float dash = toyLine(vRoad.x, TOY_ROAD_LINE + 0.02, brush.x) * toyDashes(vRoad.y / 9.0, 0.4, brush.y / 9.0);
           #endif
-          float side = smoothstep(0.05, 0.0, abs(within - 0.75) - TOY_ROAD_LINE * 0.7);
+          #ifdef TOY_CROSSING
+            brush = vec2(max(brush.x, brush.y));
+          #endif
+          float side = toyLine(within - 0.75, TOY_ROAD_LINE * 0.7 + 0.02, brush.x);
           #ifdef TOY_ROAD_NO_EDGES
             side = 0.0;
           #endif

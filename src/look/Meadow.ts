@@ -168,8 +168,8 @@ export class Meadow {
     }
     if (!missing.length) return;
     missing.sort((a, b) => a.d - b.d);
-    // A few at a time as you go along, but all of what's close at the start.
-    const until = performance.now() + (this.tiles.size < 8 ? 150 : 3);
+    // A few at a time as you go along, but all of what's close at the start, and wherever the view cuts to.
+    const until = performance.now() + (this.tiles.size < 8 || missing[0].d === 0 ? 150 : 3);
     for (const m of missing) {
       this.show(this.grow(m.x, m.z), at, m.d * zoom, near, far);
       if (performance.now() > until) break;
