@@ -30,7 +30,7 @@ import {
   GOLD,
 } from './StirlingCastle';
 import { buildKeep, buildGreatHall, buildPowderStore, buildBombard, buildWizardTower, buildHayCart, STONE, STONE_DARK, WOOD } from './Medieval';
-import { yardGround, pavedMaterial } from '../look/ground';
+import { frost, yardGround, pavedMaterial } from '../look/ground';
 import { ironwork, masonry, sacking, timber } from '../look/aged';
 import { flyingFlag } from '../look/flag';
 
@@ -41,7 +41,7 @@ const GATE_HALF = 12;
 const DOOR_OPEN_TIME = 5;
 const CONCRETE = SIEGE ? BUFF : KNIGHTS ? STONE : 0xa99f86;
 /** The Great Castle's royal purple (its keep's roofs and flag on the HUD). */
-const ROYAL = 0x7a4aa8;
+const ROYAL = 0x69518c;
 /** Kenney colormap textures multiplied by these give tan and blue buildings. */
 const TINT: Record<EnemyArmy, number> = { tan: 0xf0d7a6, blue: 0xa9c4f5 };
 
@@ -138,7 +138,7 @@ function buildHQ(): THREE.Group {
   for (const x of [-4, -1.3, 1.3, 4]) p.add(new THREE.CylinderGeometry(0.35, 0.4, 5, 10), trim, x, 2.5, 12.5);
   p.add(new THREE.BoxGeometry(5, 3.6, 0.2), dark, 0, 1.8, 9.1);
   for (let i = 0; i < 3; i++) p.add(new THREE.BoxGeometry(10 - i, 0.25, 1.2), trim, 0, 0.12 + i * 0.25, 14.2 - i * 0.6);
-  p.buildInto(g);
+  for (const m of p.buildInto(g)) frost(m);
   for (const [s, army] of [[-1, 'tan'], [1, 'blue']] as const) {
     const flag = flyingFlag(3, 1.9, { map: flagTexture(army) });
     flag.position.set(s * 15, 16.2, 5);
@@ -178,7 +178,7 @@ function buildBigGun(color: number): THREE.Group {
     }
   }
   for (let i = 0; i < 6; i++) p.add(new THREE.CylinderGeometry(0.18, 0.18, 1.1, 10), plastic(0xc9a13a), 2.4 + (i % 3) * 0.4, 0.55, 3.6 + Math.floor(i / 3) * 0.4);
-  p.buildInto(g);
+  for (const m of p.buildInto(g)) frost(m);
   return g;
 }
 
@@ -209,7 +209,7 @@ function buildCommsTower(): THREE.Group {
   p.add(new THREE.CylinderGeometry(0.06, 0.08, 6, 6), steel, 0, 25, 0);
   p.add(new THREE.SphereGeometry(0.3, 8, 6), plastic(0xd0463a), 0, 28.1, 0);
   p.add(new THREE.BoxGeometry(5, 3, 4), masonry(0x8a8f86), 4.5, 1.5, 0); // equipment hut
-  p.buildInto(g);
+  for (const m of p.buildInto(g)) frost(m);
   return g;
 }
 
@@ -439,9 +439,9 @@ export class Fortress {
       g.add(underfoot(m));
     };
     // Tan and blue halves of the parade ground, and the road between the two gates.
-    flat(WALL, WALL * 2, KNIGHTS ? 0xa08c66 : 0x9c8d70, -WALL / 2, 0, -2);
-    flat(WALL, WALL * 2, KNIGHTS ? 0x8c8674 : 0x7c8596, WALL / 2, 0, -2);
-    flat(16, WALL * 2 + 40, KNIGHTS ? 0x9a7c52 : 0x45484d, 0, 0, -3);
+    flat(WALL, WALL * 2, KNIGHTS ? 0x8a7a5e : 0x9c8d70, -WALL / 2, 0, -2);
+    flat(WALL, WALL * 2, KNIGHTS ? 0x857a66 : 0x7c8596, WALL / 2, 0, -2);
+    flat(16, WALL * 2 + 40, KNIGHTS ? 0x85704f : 0x45484d, 0, 0, -3);
     if (!KNIGHTS) for (let z = -WALL; z < WALL; z += 10) flat(0.4, 5, 0xe8d36a, 0, z + 2.5, -4);
   }
 
@@ -586,7 +586,7 @@ export class Fortress {
       g.add(padlock);
       this.padlocks.push(padlock);
     }
-    p.buildInto(g);
+    for (const m of p.buildInto(g)) frost(m);
   }
 
   /** Opens the gates and makes everything inside destructible. */

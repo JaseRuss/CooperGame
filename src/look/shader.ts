@@ -1095,7 +1095,30 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
               vec2 hub = (floor(at / 23.0) + 0.5) * 23.0 + (vec2(toyHash(floor(at / 23.0)), toyHash(floor(at / 23.0) + 9.0)) - 0.5) * 9.0;
               float ring = length(at - hub) - 6.0 - 5.0 * toyHash(floor(at / 23.0) + 4.0);
               float arc = smoothstep(0.24, 0.14, abs(abs(ring) - 0.92)) * smoothstep(0.42, 0.62, toyNoise(at * 0.12 + 31.0).x) * smoothstep(1.0, 3.0, 11.5 - max(abs(at.x - (floor(at.x / 23.0) + 0.5) * 23.0), abs(at.y - (floor(at.y / 23.0) + 0.5) * 23.0)));
-              diffuseColor.rgb *= (0.78 + 0.42 * packed) * (1.0 - arc * 0.2);
+              // Packed so hard that it's mostly earth, with fewer stones showing than on a road.
+              float hard = smoothstep(0.35, 0.6, packed);
+              diffuseColor.rgb = mix(diffuseColor.rgb, soilColor * (0.82 + 0.36 * dot(earth.rgb, vec3(1.0))) * mix(0.9, 1.0, hard), 0.35 + 0.4 * hard);
+              toySlope *= 1.0 - 0.55 * hard;
+              diffuseColor.rgb *= (0.62 + 0.72 * packed) * (1.0 - arc * 0.24);
+              // Rain lies in the hollows, with a dark margin of mud round it.
+              float low = toyNoise(at * 0.085 + 91.0).x * 0.62 + toyNoise(at * 0.33 + 17.0).x * 0.28 + toyNoise(at * 1.4 + 3.0).x * 0.1;
+              low -= smoothstep(4.5, 1.0, inside) * 0.2;
+              float muddy = smoothstep(0.6, 0.69, low);
+              float pool = smoothstep(0.7, 0.712, low);
+              diffuseColor.rgb *= mix(vec3(1.0), vec3(0.5, 0.46, 0.42), muddy);
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.04, 0.03), pool * 0.8);
+              toySlope *= (1.0 - muddy * 0.5) * (1.0 - pool);
+              roughnessFactor = mix(mix(roughnessFactor, 0.5, muddy), 0.045, pool);
+              // Straw dropped about, a stalk at a time close to.
+              float strewn = smoothstep(0.56, 0.76, toyNoise(at * 0.14 + 63.0).x * 0.6 + toyNoise(at * 0.75 + 29.0).x * 0.4) * (1.0 - pool);
+              float stalks = 0.0;
+              for (int k = 0; k < 3; k++) {
+                float a = float(k) * 1.13 + 0.4 + (toyNoise(at * 0.7 + float(k) * 9.0).x - 0.5) * 2.2;
+                vec2 lay = mat2(cos(a), sin(a), -sin(a), cos(a)) * at * vec2(5.0, 62.0) + float(k) * 13.0;
+                stalks = max(stalks, smoothstep(0.66, 0.8, toyNoise(lay).x));
+              }
+              stalks = mix(0.34, stalks, smoothstep(26.0, 9.0, toyFar));
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.33, 0.15) * (0.7 + 0.6 * worn), strewn * stalks * 0.8);
             #else
               float left2 = smoothstep(1.9, -0.2, inside) + smoothstep(0.58, 0.72, toyNoise(at * 0.5 + 77.0).x) * 0.75;
             #endif
@@ -1105,6 +1128,11 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
           diffuseColor.rgb *= mix(1.08, 0.62, rut);
           #ifdef TOY_WINTER
             float lying = smoothstep(0.3, 0.75, weeds * 1.2 - rut * 0.6 + (worn - 0.5) * 0.9 * toyNear);
+            #ifdef TOY_YARD
+              // Trodden into the mud in the middle, and deep where nobody's been.
+              float deepest = toyNoise(at * 0.12 + 5.0).x * 0.6 + toyNoise(at * 0.47 + 33.0).x * 0.4;
+              lying = max(lying, smoothstep(0.38, 0.6, deepest + (worn - 0.5) * 0.5 - pool * 0.5) * (1.0 - arc * 0.7));
+            #endif
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.79, 0.86) * (0.88 + 0.2 * worn), lying * 0.94);
             roughnessFactor = mix(roughnessFactor, 0.85, lying);
             toySlope *= 1.0 - lying * 0.8;
