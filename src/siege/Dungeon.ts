@@ -27,6 +27,7 @@ import { flame } from '../look/fire';
 import { rockGeometry, stoneMaterial } from '../look/rock';
 import { flagCloth, streaming } from '../look/flag';
 import { crate } from '../world/stores';
+import { strawBale } from '../world/straw';
 
 /** The courtyard: inside the walls it runs from -YARD_X to YARD_X across and -YARD_Z to YARD_Z deep. */
 export const YARD_X = 35.5;
@@ -429,7 +430,6 @@ export class Dungeon {
     const p = new PartBuilder();
     const wood = timber(WOOD);
     const iron = ironwork(IRON);
-    const hay = straw(0xe3c45a);
     const chest = (x: number, z: number, s: number, yaw: number) => {
       crate(p, x, 0, z, 2 * s, 1.55 * s, 2 * s, yaw, -1, WOOD);
       this.solid({ x, y: 0.8 * s, z, hx: s, hy: 0.8 * s, hz: s, yaw });
@@ -440,7 +440,7 @@ export class Dungeon {
       this.round(x, z, 0.62, 1.3);
     };
     const bale = (x: number, z: number, yaw: number) => {
-      p.add(new THREE.BoxGeometry(2.4, 1.2, 1.2), hay, x, 0.6, z, 0, yaw);
+      strawBale(p, x, z, yaw);
       this.solid({ x, y: 0.6, z, hx: 1.2, hy: 0.6, hz: 0.6, yaw });
     };
     chest(-12, 25, 1.1, 0.2); chest(-9.8, 26.8, 0.9, -0.3); barrel(-13.6, 27.6);
@@ -460,7 +460,6 @@ export class Dungeon {
     const wood = timber(WOOD);
     const woodDark = timber(WOOD_DARK);
     const iron = ironwork(IRON);
-    const hay = straw(0xe3c45a);
     const chest = (x: number, z: number, s: number, yaw: number) => {
       crate(p, x, 0, z, 2 * s, 1.55 * s, 2 * s, yaw, -1, WOOD);
       p.add(new THREE.BoxGeometry(2.1 * s, 0.18 * s, 2.1 * s), woodDark, x, 1.3 * s, z, 0, yaw);
@@ -472,7 +471,7 @@ export class Dungeon {
       this.round(x, z, 0.62, 1.3);
     };
     const bale = (x: number, z: number, yaw: number) => {
-      p.add(new THREE.BoxGeometry(2.4, 1.2, 1.2), hay, x, 0.6, z, 0, yaw);
+      strawBale(p, x, z, yaw);
       this.solid({ x, y: 0.6, z, hx: 1.2, hy: 0.6, hz: 0.6, yaw });
     };
     // Clusters to hide behind, kept clear of the guards' lanes (x = +-21, z = -16, the central road).

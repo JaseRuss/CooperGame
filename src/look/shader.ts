@@ -198,6 +198,33 @@ float toyDashes(float at, float on, float wide) {
   return (sum.x - sum.y) / wide;
 }
 #endif
+#if defined(TOY_THATCH) && TOY_THATCH == 0
+/** Stalks of straw lying over each other every way there is, though more of them level than not: 0 in the dark between them to 1. finer is how much of it there is to a pixel. */
+float toyStalks(vec2 on, float finer) {
+  float straw = 0.12;
+  for (int i = 0; i < 8; i++) {
+    float k = float(i);
+    float lean = (i > 5 ? 0.35 : 1.0) * (toyHash(vec2(k, 31.0)) - 0.5) * 2.7;
+    vec2 along = mat2(cos(lean), -sin(lean), sin(lean), cos(lean)) * on;
+    along += toyNoise(on * 2.3 + k * 9.0).yz * 0.012; // (none of them quite straight)
+    float wide = i < 4 ? 0.021 : 0.014;
+    float reach = i < 4 ? 0.34 : 0.23;
+    float row = floor(along.y / wide);
+    along.x += toyHash(vec2(row, k + 3.0)) * reach;
+    vec2 one = vec2(floor(along.x / reach), row + k * 57.0);
+    float id = toyHash(one);
+    float fx = along.x / reach - one.x - 0.5;
+    float fy = abs(fract(along.y / wide) - 0.5 + (toyHash(one + 7.0) - 0.5) * fx) / 0.36;
+    float soft = clamp(finer / wide * 2.8, 0.08, 1.0);
+    float there = step(0.42, id) * (1.0 - smoothstep(1.0 - soft, 1.0 + soft, fy)) * (1.0 - smoothstep(0.44, 0.49, abs(fx)));
+    // Round, so it's darker at its edges, and each has its own colour.
+    float tone = (0.3 + 0.7 * toyHash(one + 19.0)) * (1.0 - 0.45 * min(fy * fy, 1.0));
+    straw = mix(straw, tone, there);
+  }
+  // From further off there's only what they average out as.
+  return mix(0.46, straw, 1.0 - smoothstep(0.35, 1.1, finer / 0.014));
+}
+#endif
 /** A surface's normal, with bumps this tall (metres) on it. */
 vec3 toyBumped(vec3 up, vec3 at, float tall) {
   vec3 dx = dFdx(at);
@@ -619,32 +646,47 @@ float toyClear = 0.0; // (how much of this is bare glass)
     #endif
     #ifdef TOY_THATCH
       #if TOY_THATCH > 0
-        // Straw running down the slope, combed smooth, in coats a couple of hands deep whose cut ends just show.
-        // (Each size of straw goes before it's finer than a pixel, or it would sparkle.)
+        // Straw running down the slope, combed smooth: the coats it's laid in hardly show, but for the cut ends of
+        // one here and there. (Each size of straw goes before it's finer than a pixel, or it would sparkle.)
         vec3 seenAt = 1.0 - smoothstep(vec3(0.35), vec3(1.1), fwidth(on.x) * vec3(13.0, 46.0, 118.0));
         float across = on.x + (toyNoise(on * 0.8).x - 0.5) * 0.09;
-        float ends = (toyNoise(vec2(on.x * 0.7, 3.0)).x - 0.5) * 0.35 + (toyNoise(vec2(on.x * 34.0, 9.0)).x - 0.5) * 0.24 * seenAt.y;
+        float ends = (toyNoise(vec2(on.x * 0.5, 3.0)).x - 0.5) * 0.9 + (toyNoise(vec2(on.x * 2.6, 6.0)).x - 0.5) * 0.3 + (toyNoise(vec2(on.x * 34.0, 9.0)).x - 0.5) * 0.24 * seenAt.y;
         float layer = on.y / 0.62 + ends;
         float lap = fract(layer);
         float soft = clamp(fwidth(on.y) / 0.62 * 2.0, 0.09, 0.5);
-        float lapped = mix(1.0, smoothstep(0.0, soft, lap) * mix(1.0, 0.92, smoothstep(1.0 - soft, 1.0, lap)), 0.75 * 0.09 / soft);
-        float coat = floor(layer) * 9.0;
-        // (The thick edge at the eaves is one coat, cut off square.)
-        if (side.y < 0.5) lapped = 1.0, coat = 0.0;
-        float straw = 0.5 + (toyNoise(vec2(across * 46.0, on.y * 1.7 + coat)).x - 0.5) * 0.8 * seenAt.y + (toyNoise(vec2(across * 118.0, on.y * 3.6 + coat)).x - 0.5) * 0.7 * seenAt.z;
-        float bundle = 0.5 + (toyNoise(vec2(across * 13.0, on.y * 0.8 + coat)).x - 0.5) * 0.9 * seenAt.x + (toyNoise(vec2(across * 4.0, on.y * 0.4)).x - 0.5) * 0.7;
+        float shown = 0.34 * smoothstep(0.4, 0.75, toyNoise(on * vec2(0.55, 1.6) + 30.0).x);
+        float lapped = mix(1.0, smoothstep(0.0, soft, lap) * mix(1.0, 0.92, smoothstep(1.0 - soft, 1.0, lap)), shown * 0.09 / soft);
+        // (The thick edge at the eaves is one coat, cut off square: a mass of ends.)
+        if (side.y < 0.5) lapped = 1.0;
+        float straw = 0.5 + (toyNoise(vec2(across * 46.0, on.y * 1.3)).x - 0.5) * 0.9 * seenAt.y + (toyNoise(vec2(across * 118.0, on.y * 2.8)).x - 0.5) * 0.8 * seenAt.z;
+        float bundle = 0.5 + (toyNoise(vec2(across * 13.0, on.y * 0.5)).x - 0.5) * 0.8 * seenAt.x + (toyNoise(vec2(across * 4.0, on.y * 0.3)).x - 0.5) * 0.6;
+        // Where the rain runs down it it's darker, and it greys as it weathers.
+        float run = toyNoise(vec2(across * 1.1, on.y * 0.12 + 40.0)).x * 0.6 + toyNoise(vec2(across * 3.7, on.y * 0.2 + 11.0)).x * 0.4;
+        c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.12, 1.0, 0.8), 0.42) * mix(0.68, 1.04, smoothstep(0.25, 0.62, run));
       #else
-        // A bale: stalks lying all ways, but mostly along it.
+        // Hay and straw, baled or loose: stalks lying over each other every way there is, though more of them level than not.
+        // (Not measured up the slope as a roof is, since it's lumpy, and the stalks would curl round every lump.)
+        on = side.y > 0.72 ? toyAt.xz : side.x > side.z ? toyAt.zy : toyAt.xy;
         float lapped = 1.0;
         float lap = 0.0;
-        vec2 bent = on + (toyNoise(on * 3.0).yz) * 0.05;
-        float straw = toyNoise(vec2(bent.x * 5.0 + bent.y * 9.0, bent.y * 62.0 - bent.x * 12.0)).x * 0.5 + toyNoise(vec2(bent.x * 13.0 - bent.y * 6.0, bent.y * 48.0 + bent.x * 26.0) + 7.0).x * 0.5;
-        float bundle = toyNoise(on * 6.0).x;
+        float finer = max(fwidth(on.x), fwidth(on.y));
+        float straw = toyStalks(on, finer);
+        // And the tufts it lies in, which are much the same three times as big: they're what shows from further off.
+        float bundle = toyStalks(on * 0.34 + 5.0, finer * 0.34);
       #endif
-      float seen = mix(0.5, straw, max(close, 0.25));
-      c *= (0.34 + 0.72 * seen + 0.36 * bundle) * mix(0.62, 1.1, lapped) * (0.75 + 0.45 * cloudy);
+      float seen = mix(TOY_THATCH > 0 ? 0.5 : 0.46, straw, max(close, 0.25));
+      #if TOY_THATCH > 0
+        c *= 0.34 + 0.72 * seen + 0.36 * bundle;
+      #else
+        c *= (0.08 + 1.5 * seen) * (0.45 + 1.05 * bundle);
+      #endif
+      c *= mix(0.62, 1.1, lapped) * (0.75 + 0.45 * cloudy);
       c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.05, 1.0, 0.86), 0.45 * cloudy);
-      tall = (straw * 0.012 * close + bundle * 0.02 + lapped * 0.02) / (1.0 + px * 40.0);
+      #if TOY_THATCH > 0
+        tall = (straw * 0.012 * close + bundle * 0.02 + lapped * 0.02) / (1.0 + px * 40.0);
+      #else
+        tall = (straw * 0.0022 * close + bundle * 0.012) / (1.0 + px * 40.0);
+      #endif
       roughnessFactor = 1.0;
     #endif
     #ifdef TOY_TILES
@@ -956,6 +998,8 @@ float toyClear = 0.0; // (how much of this is bare glass)
       vec3 patchy = toyNoise(at * 0.29 + 5.0);
       float ragged = (patchy.x - 0.5) * 0.5 + (toyNoise(at * 1.7).x - 0.5) * 0.3 * toyNear;
       float green = (diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) / max(diffuseColor.g, 0.001);
+      // (Grass that's been cut for hay is as red as it's green, but there's far less blue in it than in stone or sand.)
+      green += 0.17 * smoothstep(0.3, 0.55, (diffuseColor.g - diffuseColor.b) / max(diffuseColor.g, 0.001)) * smoothstep(-0.16, -0.06, green);
       float grassy = smoothstep(-0.01, 0.13, green + ragged * 0.16);
       // Bare earth shows through where it's thinnest, and where it's too steep for much to grow.
       // (From further off it's thin grass with the earth behind it, rather than holes in the green.)
