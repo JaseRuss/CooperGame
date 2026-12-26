@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { PartBuilder, sandbagGeometry } from '../utils/modelKit';
 import { plastic, ARMY_GREEN, ARMY_TAN } from '../utils/plastic';
 import { createFigureMesh, createCheeringFigure } from '../entities/Soldier';
@@ -9,7 +8,8 @@ import type { GuardPost } from './Facility';
 import { mulberry32 } from '../utils/rng';
 import { FRIENDLY_BASES, BASE_RADIUS as CAMP_RADIUS } from '../core/config';
 import { HomeBase } from '../world/Base';
-import { versionAssetURL } from '../world/AssetLibrary';
+import { grown } from '../world/AssetLibrary';
+import { WOODLAND } from '../look/flora/species';
 import { toppleInstances } from '../world/WorldGenerator';
 import { TreeManager } from '../world/TreeManager';
 import { TREE_SIZE, type Tree } from '../world/Tree';
@@ -71,18 +71,9 @@ const TARMAC = 0x3e3f42;
 const VERGE = 0x6b5a3e;
 /** Cooper's Base is mission 1's: its sandbag wall stands this far out, with the gate facing the road (south, +Z). */
 const BASE_WALL = CAMP_RADIUS + 5;
-/** Mission 1's trees (Kenney city kit), and the sizes they're planted at there. */
-const TREE_MODELS = ['tree-large', 'tree-small'];
+/** The sizes mission 1's trees are planted at. */
 const TREE_SCALE_MIN = 11;
 const TREE_SCALE_MAX = 16;
-
-/** Loads mission 1's tree models for the country outside. */
-export async function loadTreeModels(): Promise<THREE.Object3D[]> {
-  const manager = new THREE.LoadingManager();
-  manager.setURLModifier(versionAssetURL);
-  const loader = new GLTFLoader(manager);
-  return Promise.all(TREE_MODELS.map((name) => loader.loadAsync(`${import.meta.env.BASE_URL}models/buildings/${name}.glb`).then((gltf) => gltf.scene)));
-}
 
 /**
  * The country on the far shore of the bonus level: the sandy beach the raft lands on, fields
@@ -102,7 +93,7 @@ export class Outside {
   private readonly body: RAPIER.RigidBody;
   private readonly world: RAPIER.World;
 
-  constructor(world: RAPIER.World, treeModels: THREE.Object3D[]) {
+  constructor(world: RAPIER.World) {
     this.world = world;
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     const { road, home, ground } = SHORE;
@@ -116,7 +107,7 @@ export class Outside {
     b.buildInto(this.group);
     frost(this.group);
     this.box.dispose();
-    this.trees = new TreeManager(this.plantTrees(world, treeModels, road, home, ground));
+    this.trees = new TreeManager(this.plantTrees(world, WOODLAND.map(grown), road, home, ground));
     // The gate faces the road coming up from the beach (+Z: x = cos, z = sin).
     this.base = new HomeBase(world, this.group, { ...FRIENDLY_BASES[0], x: home.x, z: home.z }, Math.PI / 2);
     this.buildWelcome(home);

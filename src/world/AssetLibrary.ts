@@ -3,24 +3,21 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { JUNGLE } from '../core/config';
 import { CHRISTMAS } from '../core/season';
 import { snowModel, stringLights, trimTree } from '../look/dressModels';
+import { plantTemplate } from '../look/flora/Grove';
+import { JUNGLE_TREES, UNDERGROWTH, WOODLAND, type Species } from '../look/flora/species';
 
 /**
  * CC0 models in public/models/<dir>. The Kenney city kits keep their own Textures/colormap.png;
- * the jungle (Kenney Nature Kit) and huts (Quaternius) use plain colours and are only loaded on
- * the jungle mission.
+ * the huts (Quaternius) use plain colours and are only loaded on the jungle mission.
  */
 export type AssetGroup = 'house' | 'tree' | 'commercial' | 'industrial' | 'prop' | 'car' | 'jungleTree' | 'undergrowth' | 'hut' | 'bigHut';
 
 const JUNGLE_GROUPS: AssetGroup[] = ['jungleTree', 'undergrowth', 'hut', 'bigHut'];
+/** Trees and plants aren't files: they're grown as the game loads (see src/look/flora). */
+type PlantGroup = 'tree' | 'jungleTree' | 'undergrowth';
+const PLANTS: Record<PlantGroup, Species[]> = { tree: WOODLAND, jungleTree: JUNGLE_TREES, undergrowth: UNDERGROWTH };
+const isPlant = (group: AssetGroup): group is PlantGroup => group in PLANTS;
 
-/** Deep jungle greens and brown bark in place of the Nature Kit's minty leaves and pink trunks. */
-const JUNGLE_TINT: Record<string, number> = {
-  leafsGreen: 0x3f8f35,
-  leafsDark: 0x2c7030,
-  grass: 0x4c9a38,
-  woodBark: 0x8a5d3b,
-  woodBarkDark: 0x6e4a32,
-};
 
 const letters = (s: string) => s.split('');
 const BUILD_SHA = import.meta.env.VITE_BUILD_SHA as string | undefined;
@@ -34,9 +31,8 @@ export function versionAssetURL(url: string): string {
   return resolved.href;
 }
 
-const MANIFEST: Record<AssetGroup, { dir: string; names: string[] }> = {
+const MANIFEST: Record<Exclude<AssetGroup, PlantGroup>, { dir: string; names: string[] }> = {
   house: { dir: 'buildings', names: letters('abcdefghijklmnopqrstu').map((l) => `building-type-${l}`) },
-  tree: { dir: 'buildings', names: ['tree-large', 'tree-small'] },
   commercial: {
     dir: 'commercial',
     names: [
@@ -101,24 +97,6 @@ const MANIFEST: Record<AssetGroup, { dir: string; names: string[] }> = {
       'garbage-truck',
     ],
   },
-  jungleTree: {
-    dir: 'jungle',
-    names: [
-      'tree_palmTall',
-      'tree_palmBend',
-      'tree_palmDetailedTall',
-      'tree_palm',
-      'tree_default_dark',
-      'tree_detailed_dark',
-      'tree_plateau_dark',
-      'tree_fat_darkh',
-      'tree_oak_dark',
-    ],
-  },
-  undergrowth: {
-    dir: 'jungle',
-    names: ['plant_bushLarge', 'plant_bushLargeTriangle', 'plant_flatTall', 'crops_bambooStageB', 'grass_leafsLarge'],
-  },
   hut: { dir: 'huts', names: ['hut-open', 'hut-open-long', 'shack-open', 'shack-porch', 'hut-walled', 'huts-pair'] },
   bigHut: { dir: 'huts', names: ['storage-hut', 'storage-shed'] },
 };
@@ -133,7 +111,7 @@ function enableShadows(obj: THREE.Object3D): void {
 }
 
 /**
- * Makes the plain-colour (non-Kenney-city) models matte and gives the jungle its own colours.
+ * Makes the plain-colour (non-Kenney-city) models matte.
  * Their files leave metalness unset, which glTF reads as fully metallic: with no environment map
  * that renders nearly black. The materials belong to this one loaded template and every copy
  * shares them, so they're changed in place: nothing is cloned, and each mesh keeps its single,
@@ -146,23 +124,29 @@ function prepareMaterials(obj: THREE.Object3D): void {
     for (const mat of materials) {
       if (!(mat instanceof THREE.MeshStandardMaterial)) continue;
       mat.metalness = 0;
-      const tint = JUNGLE_TINT[mat.name];
-      if (tint !== undefined) mat.color.set(tint);
     }
   });
 }
 
-/** The jungle trees that get baubles (there are thousands of trees, so it's only these few kinds). */
-const TRIMMED_JUNGLE = ['tree_default_dark', 'tree_detailed_dark', 'tree_palmDetailedTall'];
-
-/** Christmas: snow on everything, lights round the houses and shops, and baubles on the trees. */
+/** Christmas: snow on everything, and lights round the houses and shops. */
 function dressForChristmas(group: AssetGroup, name: string, model: THREE.Object3D): void {
-  if (group === 'tree') trimTree(model, 13, true, name.length);
-  else if (group === 'jungleTree' && TRIMMED_JUNGLE.includes(name)) trimTree(model, 11, false, name.length);
-  else if (group === 'house') stringLights(model);
+  if (group === 'house') stringLights(model);
   else if (group === 'commercial' && name.startsWith('building')) stringLights(model, name.includes('skyscraper'));
-  // Leaves slope more than roofs do, so they hold snow at a steeper angle.
-  snowModel(model, ['tree', 'jungleTree', 'undergrowth'].includes(group) ? 0.3 : undefined);
+  snowModel(model);
+}
+
+/** A plant for the game to measure and place. At Christmas some kinds have baubles, which each of them carries. */
+export function grown(species: Species): THREE.Object3D {
+  const template = plantTemplate(species);
+  if (CHRISTMAS && species.trim) {
+    trimTree(template, 13, species.trim === 'star', species.name.length);
+    const trimmings = template.getObjectByName('decorations');
+    if (trimmings instanceof THREE.Mesh) {
+      trimmings.removeFromParent();
+      template.userData.decoration = { geometry: trimmings.geometry, material: trimmings.material as THREE.Material };
+    }
+  }
+  return template;
 }
 
 /** Loads and caches every GLB model used to populate the world. */
@@ -174,8 +158,9 @@ export class AssetLibrary {
     const manager = new THREE.LoadingManager();
     manager.setURLModifier(versionAssetURL);
     const loader = new GLTFLoader(manager);
-    const groups = only ?? (Object.keys(MANIFEST) as AssetGroup[]).filter((g) => JUNGLE || !JUNGLE_GROUPS.includes(g));
-    const jobs = groups.flatMap((group) =>
+    const wanted = only ?? ([...Object.keys(MANIFEST), 'tree', ...(JUNGLE ? ['jungleTree', 'undergrowth'] : [])] as AssetGroup[]).filter((g) => JUNGLE || !JUNGLE_GROUPS.includes(g));
+    for (const group of wanted) if (isPlant(group)) for (const species of PLANTS[group]) this.models.set(`${group}/${species.name}`, grown(species));
+    const jobs = wanted.filter((g): g is Exclude<AssetGroup, PlantGroup> => !isPlant(g)).flatMap((group) =>
       MANIFEST[group].names.map((name) => ({ group, name, url: `${import.meta.env.BASE_URL}models/${MANIFEST[group].dir}/${name}.glb` })),
     );
     let loaded = 0;
@@ -197,7 +182,7 @@ export class AssetLibrary {
   }
 
   names(group: AssetGroup): string[] {
-    return MANIFEST[group].names;
+    return isPlant(group) ? PLANTS[group].map((s) => s.name) : MANIFEST[group].names;
   }
 
   /** The shared source model (don't add it to the scene; use clone or instancing). */

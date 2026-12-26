@@ -502,9 +502,7 @@ function placeTrees(world: RAPIER.World, scene: THREE.Scene, hitRegistry: HitReg
 
   const staticBody = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
   for (const name of names) {
-    for (const chunk of byChunk(placements.filter((p) => p.name === name))) {
-      trees.push(...toppleInstances(world, scene, hitRegistry, staticBody, assets.template(group, name), chunk, TREE_SIZE));
-    }
+    trees.push(...toppleInstances(world, scene, hitRegistry, staticBody, assets.template(group, name), placements.filter((p) => p.name === name), TREE_SIZE));
   }
 
   return trees;
@@ -546,16 +544,7 @@ function placeUndergrowth(scene: THREE.Scene, assets: AssetLibrary, highways: Po
     plant(randRange(rng, -WORLD_HALF, WORLD_HALF), randRange(rng, -WORLD_HALF, WORLD_HALF));
   }
 
-  for (const [name, placements] of spots) {
-    for (const chunk of byChunk(placements)) {
-      const group = instanceTemplate(assets.template('undergrowth', name), chunk.map((p) => p.m));
-      // Low plants: they catch shadows but casting them costs more than it shows.
-      group.traverse((child) => {
-        if (child instanceof THREE.InstancedMesh) child.castShadow = false;
-      });
-      scene.add(group);
-    }
-  }
+  for (const [name, placements] of spots) scene.add(instanceTemplate(assets.template('undergrowth', name), placements.map((p) => p.m)));
 }
 
 /** Side of the square map chunks that instanced scenery is split into. */

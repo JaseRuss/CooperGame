@@ -3,6 +3,7 @@ import type { GraphicsQuality } from '../core/Settings';
 import { CHRISTMAS } from '../core/season';
 import { Clouds, PANORAMA_GLSL } from './clouds';
 import { FILM_DEFAULTS, installFilm, type FilmLook } from './film';
+import { setGroveQuality, tendGroves } from './flora/Grove';
 import { Lens } from './Lens';
 import { SantaFlight } from './SantaFlight';
 import { Snowfall } from './Snowfall';
@@ -62,7 +63,7 @@ vec3 skyAlong(vec3 ray, float disc) {
   vec3 sun = aureole + sunlight * smoothstep(0.99988, 0.99996, toSun) * 9.0 * disc;
   if (cloudy > 0.0 && ray.y > 0.0) {
     vec4 c = textureLod(cloudMap, panoramaAt(ray), 0.0);
-    vec3 lit = sunColor * mix(0.35, 1.0, day) * c.r * 0.78 + mix(horizon, top, 0.3) * c.g * mix(0.9, 0.72, day);
+    vec3 lit = sunColor * mix(0.35, 1.0, day) * c.r * 1.25 + mix(horizon, top, 0.3) * c.g * mix(0.9, 0.6, day);
     // Far clouds are seen through a lot of air.
     float hazy = (1.0 - exp(-c.b / max(c.a, 0.001) * 2.6)) * c.a;
     lit = mix(lit, horizon * c.a, hazy);
@@ -175,6 +176,7 @@ export class Atmosphere {
     this.uniforms.cloudy.value = quality === 'low' || !this.clouds ? 0 : 1;
     this.lens.setQuality(quality);
     this.sunlight.setQuality(quality);
+    setGroveQuality(quality);
     this.snowfall?.setQuality(quality);
     if (quality === 'low') this.scene.environment = null;
     this.takenAt = -Infinity;
@@ -205,6 +207,7 @@ export class Atmosphere {
       air.contact = 0;
       air.glow.setScalar(0);
     }
+    tendGroves(this.renderer, scene, camera, this.sunlight.reach.near * 1.7, this.quality === 'low' ? 0 : this.sunlight.reach.far * 1.5);
     this.renderer.shadowMap.needsUpdate = true;
     this.lens.render(scene, camera);
   }

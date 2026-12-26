@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Grove, speciesOf } from '../look/flora/Grove';
 
 /**
  * Draws many copies of a (static, non-destructible) model with one InstancedMesh per sub-mesh,
@@ -7,6 +8,13 @@ import * as THREE from 'three';
 export function instanceTemplate(template: THREE.Object3D, placements: THREE.Matrix4[]): THREE.Group {
   const group = new THREE.Group();
   if (placements.length === 0) return group;
+  const species = speciesOf(template);
+  if (species) {
+    const grove = new Grove(species, undefined, template.userData.decoration);
+    for (const m of placements) grove.plant(m);
+    group.add(grove);
+    return group;
+  }
 
   const root = template.clone(true);
   root.position.set(0, 0, 0);

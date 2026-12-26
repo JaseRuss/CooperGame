@@ -1,0 +1,137 @@
+import * as THREE from 'three';
+
+/** Kinds of stem, in the order they're stacked in the texture. */
+export const BARKS = ['oak', 'birch', 'pine', 'palm', 'bamboo', 'jungle'] as const;
+export type Bark = (typeof BARKS)[number];
+
+const W = 256;
+const H = 512;
+
+const hash = (x: number, y: number, s: number): number => {
+  let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 2147483647);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+/** Smooth noise that joins up with itself after `px` by `py` cells. */
+function noise(u: number, v: number, px: number, py: number, s: number): number {
+  const x = u * px;
+  const y = v * py;
+  const x0 = Math.floor(x);
+  const y0 = Math.floor(y);
+  const fx = x - x0;
+  const fy = y - y0;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const at = (i: number, j: number) => hash(((i % px) + px) % px, ((j % py) + py) % py, s);
+  const a = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * sx;
+  const b = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * sx;
+  return a + (b - a) * sy;
+}
+const step = (a: number, b: number, x: number): number => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+type Rgb = [number, number, number];
+const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+/** Each bark's height (0 to 1) and colour (sRGB, 0 to 255) at a place on the stem: u goes round it, v up it. */
+const KINDS: Record<Bark, (u: number, v: number) => { h: number; c: Rgb }> = {
+  oak: (u, v) => {
+    const warp = (noise(u, v, 4, 6, 3) - 0.5) * 0.16;
+    const ridge = Math.abs(noise(u + warp, v, 11, 5, 1) * 2 - 1);
+    const cross = Math.abs(noise(u + warp, v, 9, 26, 2) * 2 - 1);
+    const fine = noise(u, v, 60, 80, 4);
+    const h = Math.min(1, step(0.02, 0.42, ridge) * 0.75 + step(0, 0.3, cross) * 0.2 + fine * 0.18);
+    const moss = step(0.55, 0.8, noise(u, v, 3, 4, 9)) * 0.35;
+    return { h, c: mix(mix([48, 40, 33], [132, 119, 102], h * (0.8 + fine * 0.3)), [92, 104, 60], moss) };
+  },
+  birch: (u, v) => {
+    const line = noise(u, v, 5, 70, 1);
+    const mark = step(0.72, 0.84, line) * step(0.35, 0.6, noise(u, v, 7, 22, 2));
+    const scar = step(0.74, 0.84, noise(u, v, 4, 8, 3)) * step(0.3, 0.5, noise(u, v, 16, 28, 4));
+    const dark = Math.max(mark, scar);
+    const grey = noise(u, v, 9, 14, 5);
+    return { h: 0.7 - dark * 0.45 + noise(u, v, 40, 90, 6) * 0.1, c: mix(mix([206, 202, 192], [232, 228, 218], grey), [52, 46, 42], dark * 0.92) };
+  },
+  pine: (u, v) => {
+    const warp = (noise(u, v, 5, 7, 3) - 0.5) * 0.12;
+    const plates = Math.min(Math.abs(noise(u + warp, v, 8, 7, 1) * 2 - 1), Math.abs(noise(u, v + warp, 7, 15, 2) * 2 - 1) * 1.3);
+    const fine = noise(u, v, 50, 110, 4);
+    const h = step(0.02, 0.24, plates) * 0.8 + fine * 0.2;
+    return { h, c: mix([62, 40, 28], mix([148, 98, 66], [168, 128, 98], noise(u, v, 7, 12, 8)), h * (0.78 + fine * 0.3)) };
+  },
+  palm: (u, v) => {
+    const rings = 15;
+    const y = v * rings + Math.sin(u * Math.PI * 2) * 0.22 + (noise(u, v, 8, 15, 1) - 0.5) * 0.3;
+    const f = y - Math.floor(y);
+    const lip = step(0, 0.14, f) * (1 - step(0.82, 1, f) * 0.6);
+    const fibre = noise(u, v, 70, 26, 2);
+    const h = lip * 0.7 + fibre * 0.3;
+    return { h, c: mix([70, 58, 46], [158, 142, 120], h * (0.75 + noise(u, v, 6, 9, 5) * 0.4)) };
+  },
+  bamboo: (u, v) => {
+    const f = v * 3 - Math.floor(v * 3);
+    const node = 1 - step(0, 0.022, Math.min(f, 1 - f));
+    const streak = noise(u, v, 44, 5, 1);
+    return { h: 0.5 + node * 0.5, c: mix(mix([96, 128, 48], [142, 158, 76], streak * 0.6 + noise(u, v, 5, 7, 3) * 0.4), [188, 182, 132], node * 0.8) };
+  },
+  jungle: (u, v) => {
+    const broad = noise(u, v, 5, 8, 1);
+    const fine = noise(u, v, 36, 60, 2);
+    const line = Math.abs(noise(u, v, 14, 9, 4) * 2 - 1);
+    const h = broad * 0.35 + fine * 0.25 + step(0, 0.2, line) * 0.4;
+    const lichen = step(0.6, 0.7, noise(u, v, 9, 14, 7) * 0.7 + fine * 0.3);
+    const moss = step(0.42, 0.72, noise(u, v, 4, 6, 6));
+    return { h, c: mix(mix(mix([58, 48, 38], [122, 108, 90], h), [70, 88, 42], moss * 0.6), [160, 164, 146], lichen * 0.55) };
+  },
+};
+
+export interface BarkTextures {
+  /** Colour; one layer per kind, in the order of BARKS. */
+  map: THREE.DataArrayTexture;
+  /** Which way the surface leans. */
+  normal: THREE.DataArrayTexture;
+}
+
+let made: BarkTextures | null = null;
+
+/** Every kind of bark, worked out the first time it's wanted. All of them join up with themselves. */
+export function barkTextures(): BarkTextures {
+  if (made) return made;
+  const map = new Uint8Array(W * H * 4 * BARKS.length);
+  const normal = new Uint8Array(W * H * 4 * BARKS.length);
+  const heights = new Float32Array(W * H);
+  BARKS.forEach((bark, layer) => {
+    const start = layer * W * H * 4;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      const { h, c } = KINDS[bark]((x + 0.5) / W, (y + 0.5) / H);
+      heights[i] = h;
+      map.set(c, start + i * 4);
+      map[start + i * 4 + 3] = 255;
+    }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const dx = heights[y * W + ((x + 1) % W)] - heights[y * W + ((x + W - 1) % W)];
+      const dy = heights[((y + 1) % H) * W + x] - heights[((y + H - 1) % H) * W + x];
+      const n = [-dx * 2.4, -dy * 2.4, 1];
+      const l = Math.hypot(n[0], n[1], n[2]);
+      const at = start + (y * W + x) * 4;
+      for (let k = 0; k < 3; k++) normal[at + k] = Math.round(128 + (n[k] / l) * 127);
+      normal[at + 3] = 255;
+    }
+  });
+  const texture = (data: Uint8Array, srgb: boolean) => {
+    const t = new THREE.DataArrayTexture(data, W, H, BARKS.length);
+    t.format = THREE.RGBAFormat;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.generateMipmaps = true;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    t.anisotropy = 4;
+    t.needsUpdate = true;
+    return t;
+  };
+  made = { map: texture(map, true), normal: texture(normal, false) };
+  return made;
+}

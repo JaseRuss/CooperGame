@@ -106,7 +106,7 @@ float density(vec3 p, float fine) {
   float h = clamp((p.y - BASE) / (TOP - BASE), 0.0, 1.0);
   // Where there's cloud at all, and how tall it stands there.
   float where = textureLod(noise, vec3(p.x, 900.0, p.z) / 15000.0, 0.0).b * 0.55 + textureLod(noise, vec3(p.z, 400.0, p.x) / 6100.0, 0.0).r * 0.45;
-  float patchy = clamp((where - mix(0.62, 0.22, cover)) / 0.34, 0.0, 1.0);
+  float patchy = clamp((where - mix(0.7, 0.28, cover)) / 0.3, 0.0, 1.0);
   if (patchy <= 0.0) return 0.0;
   // Flat underneath, and rounded on top.
   float shape = smoothstep(0.0, 0.07, h) * (1.0 - smoothstep(patchy * 0.75, patchy * 0.95 + 0.12, h));
@@ -138,7 +138,8 @@ void main() {
   float skylit = 0.0;
   float away = 0.0;
   float toSun = dot(ray, sun);
-  float bright = mix(phase(toSun, 0.72), phase(toSun, -0.18), 0.55) * 4.6;
+  // Cloud scatters light so many times over that it's bright from anywhere, with a silver lining towards the sun.
+  float bright = 0.78 + phase(toSun, 0.74) * 1.5 + phase(toSun, -0.2) * 1.6;
   vec3 light = normalize(vec3(sun.x, max(sun.y, 0.1), sun.z));
   for (int i = 0; i < STEPS; i++) {
     vec3 p = ray * t;
@@ -153,7 +154,7 @@ void main() {
       }
       float h = (p.y - BASE) / (TOP - BASE);
       // Light that's bounced about inside gets further than light that goes straight (Beer's law, twice over).
-      float got = max(exp(-deep * 0.0085), exp(-deep * 0.0021) * 0.42) * (1.0 - exp(-d * 14.0) * 0.4);
+      float got = max(exp(-deep * 0.0075), exp(-deep * 0.0019) * 0.5) * (1.0 - exp(-d * 14.0) * 0.4);
       float lost = exp(-d * dt * 0.012);
       float seen = through * (1.0 - lost);
       sunlit += seen * got * bright;

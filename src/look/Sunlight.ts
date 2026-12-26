@@ -105,7 +105,7 @@ export class Sunlight {
   constructor(
     scene: THREE.Scene,
     private readonly sun: THREE.DirectionalLight,
-    private readonly reach: ShadowReach,
+    readonly reach: ShadowReach,
   ) {
     install();
     this.wideSun = new THREE.DirectionalLight(sun.color, 1);
@@ -122,6 +122,7 @@ export class Sunlight {
     cam.right = cam.top = half;
     cam.near = 1;
     cam.far = this.depth * 2;
+    cam.userData.wide = half === this.reach.far; // plants are simpler in the wide one (see Grove)
     cam.updateProjectionMatrix();
     shadow.radius = 1;
   }

@@ -145,42 +145,49 @@ class Painter {
 const css = (t: Tone): string => `hsl(${t.h.toFixed(1)} ${(t.s * 100).toFixed(1)}% ${(t.l * 100).toFixed(1)}%)`;
 const TWIG: Tone = { h: 28, s: 0.25, l: 0.2 };
 
-/** Leaves up both sides of a twig and its side shoots, back ones first and darker. */
-function twig(p: Painter, tone: Tone, shape: { length: number; width: number; outline: Outline; count: number; shoots: number; spread: number; vary: number; vein?: number; yellow?: number }): void {
+/**
+ * A few twigs from one stalk, each with side shoots that have leaves along them, back ones first
+ * and darker. There are gaps between the shoots: it's those that make a tree look like leaves
+ * and not like cut-out paper.
+ */
+function twig(p: Painter, tone: Tone, shape: { length: number; width: number; outline: Outline; leaves: number; twigs: number; vary: number; vein?: number; yellow?: number }): void {
   const { rng } = p;
-  const base: [number, number] = [CELL / 2, CELL - 10];
-  const shoots: { a: [number, number]; b: [number, number] }[] = [];
-  const top: [number, number] = [CELL / 2 + (rng() - 0.5) * 40, 92];
-  shoots.push({ a: base, b: top });
-  for (let i = 0; i < shape.shoots; i++) {
-    const t = 0.12 + (0.72 * i) / shape.shoots;
-    const side = i % 2 ? 1 : -1;
-    const from: [number, number] = [base[0] + (top[0] - base[0]) * t, base[1] + (top[1] - base[1]) * t];
-    const way = -Math.PI / 2 + side * (0.62 + rng() * 0.5);
-    const len = (CELL * 0.44 * shape.spread) * (1 - Math.abs(t - 0.36) * 0.75);
-    shoots.push({ a: from, b: [from[0] + Math.cos(way) * len, from[1] + Math.sin(way) * len] });
-  }
+  const base: [number, number] = [CELL / 2, CELL - 8];
   const all: { x: number; y: number; angle: number; depth: number }[] = [];
-  for (const s of shoots) {
-    p.stalk([s.a, [(s.a[0] + s.b[0]) / 2 + (rng() - 0.5) * 12, (s.a[1] + s.b[1]) / 2], s.b], 6, 2, TWIG);
-    const n = Math.round(shape.count / shoots.length);
-    const way = Math.atan2(s.b[1] - s.a[1], s.b[0] - s.a[0]);
+  const along = (a: [number, number], b: [number, number], n: number, depth: number, from: number) => {
+    const way = Math.atan2(b[1] - a[1], b[0] - a[0]);
     for (let i = 0; i < n; i++) {
-      const t = 0.12 + (0.9 * (i + rng() * 0.6)) / n;
-      all.push({
-        x: s.a[0] + (s.b[0] - s.a[0]) * t + (rng() - 0.5) * 14,
-        y: s.a[1] + (s.b[1] - s.a[1]) * t + (rng() - 0.5) * 14,
-        angle: t > 0.92 ? way : way + (i % 2 ? 1 : -1) * (0.5 + rng() * 0.75),
-        depth: rng(),
-      });
+      const t = from + ((1 - from) * (i + rng() * 0.5)) / Math.max(1, n - 1);
+      all.push({ x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t, angle: t > 0.94 ? way : way + (i % 2 ? 1 : -1) * (0.55 + rng() * 0.6), depth: depth + rng() * 0.35 });
     }
+  };
+  for (let k = 0; k < shape.twigs; k++) {
+    // Fanned out from the stalk, no two the same length.
+    const f = shape.twigs === 1 ? 0 : k / (shape.twigs - 1) - 0.5;
+    const way = -Math.PI / 2 + f * 2.05 + (rng() - 0.5) * 0.22;
+    const len = CELL * (0.93 - Math.abs(f) * 0.72) * (0.86 + rng() * 0.16);
+    const start: [number, number] = [base[0], base[1] - (0.5 - Math.abs(f)) * 60];
+    const end: [number, number] = [Math.min(CELL - 46, Math.max(46, start[0] + Math.cos(way) * len)), Math.max(40, start[1] + Math.sin(way) * len)];
+    p.stalk([start, [(start[0] + end[0]) / 2 + (rng() - 0.5) * 14, (start[1] + end[1]) / 2], end], 5, 1.6, TWIG);
+    const depth = rng() * 0.65;
+    const shoots = Math.round(len / (shape.length * 1.55));
+    for (let i = 0; i < shoots; i++) {
+      const t = 0.26 + (0.72 * (i + rng() * 0.4)) / shoots;
+      const from: [number, number] = [start[0] + (end[0] - start[0]) * t, start[1] + (end[1] - start[1]) * t];
+      const a = way + (i % 2 ? 1 : -1) * (0.5 + rng() * 0.55);
+      const l = shape.length * (1.5 + rng() * 1.3) * (1.15 - t * 0.6);
+      const to: [number, number] = [from[0] + Math.cos(a) * l, from[1] + Math.sin(a) * l];
+      p.stalk([from, to], 2.4, 1.2, TWIG);
+      along(from, to, shape.leaves, depth, 0.25);
+    }
+    along(start, end, Math.round(len / (shape.length * 0.9)), depth, 0.3);
   }
   all.sort((a, b) => a.depth - b.depth);
   for (const l of all) {
-    const shade = 0.58 + 0.52 * l.depth;
-    const old = rng() < (shape.yellow ?? 0.05);
-    const size = 0.72 + rng() * 0.5;
-    p.leaf(l.x, l.y, shape.length * size, shape.width * size, l.angle, shape.outline, { h: tone.h + (rng() - 0.5) * shape.vary - (old ? 26 : 0), s: tone.s * (0.85 + rng() * 0.3), l: tone.l * shade * (old ? 1.35 : 1) }, { vein: shape.vein });
+    const shade = 0.56 + 0.52 * l.depth;
+    const old = rng() < (shape.yellow ?? 0.04);
+    const size = 0.72 + rng() * 0.46;
+    p.leaf(l.x, l.y, shape.length * size, shape.width * size, l.angle, shape.outline, { h: tone.h + (rng() - 0.5) * shape.vary - (old ? 22 : 0), s: tone.s * (0.85 + rng() * 0.3), l: tone.l * shade * (old ? 1.3 : 1) }, { vein: shape.vein });
   }
 }
 
@@ -191,7 +198,7 @@ function needles(p: Painter, tone: Tone, side: number, length: number): void {
     const ex = x + Math.cos(way) * len;
     const ey = y + Math.sin(way) * len;
     if (level < 2) {
-      const n = level === 0 ? side : 7;
+      const n = level === 0 ? side : len > 90 ? 5 : 2;
       for (let i = 0; i < n; i++) {
         const t = 0.08 + (0.86 * i) / n;
         const s = i % 2 ? 1 : -1;
@@ -223,7 +230,7 @@ function frond(p: Painter, tone: Tone, options: { pairs: number; half: (t: numbe
       const t = (i + 0.5) / options.pairs;
       for (const s of [-1, 1]) {
         if (rng() < options.gaps) continue;
-        if (back !== rng() < 0.5) continue;
+        if (back !== (i * 7 + (s > 0 ? 3 : 0)) % 5 < 2) continue;
         const len = options.half(t) * (0.88 + rng() * 0.2);
         const rake = options.rake * (0.8 + t * 0.75) + (rng() - 0.5) * 0.12;
         const a = s > 0 ? -rake : Math.PI + rake;
@@ -257,25 +264,25 @@ function blades(p: Painter, tone: Tone, options: { count: number; height: [numbe
 }
 
 const PAINT: Record<Spray, { tone: Tone; draw: (p: Painter, tone: Tone) => void }> = {
-  oak: { tone: { h: 86, s: 0.42, l: 0.285 }, draw: (p, t) => twig(p, t, { length: 62, width: 34, outline: LOBED, count: 150, shoots: 9, spread: 1.08, vary: 16, vein: 1.2 }) },
-  birch: { tone: { h: 78, s: 0.46, l: 0.34 }, draw: (p, t) => twig(p, t, { length: 40, width: 27, outline: OVAL, count: 190, shoots: 11, spread: 1.05, vary: 18, vein: 0.9, yellow: 0.09 }) },
-  jungle: { tone: { h: 104, s: 0.44, l: 0.25 }, draw: (p, t) => twig(p, t, { length: 92, width: 40, outline: OVAL, count: 92, shoots: 8, spread: 1.02, vary: 20, vein: 1.8 }) },
-  spruce: { tone: { h: 122, s: 0.26, l: 0.225 }, draw: (p, t) => needles(p, t, 15, 19) },
+  oak: { tone: { h: 80, s: 0.44, l: 0.32 }, draw: (p, t) => twig(p, t, { length: 36, width: 21, outline: LOBED, leaves: 5, twigs: 5, vary: 16, vein: 0.8 }) },
+  birch: { tone: { h: 75, s: 0.45, l: 0.35 }, draw: (p, t) => twig(p, t, { length: 27, width: 18, outline: OVAL, leaves: 5, twigs: 6, vary: 18, vein: 0.6, yellow: 0.06 }) },
+  jungle: { tone: { h: 96, s: 0.44, l: 0.29 }, draw: (p, t) => twig(p, t, { length: 58, width: 24, outline: OVAL, leaves: 4, twigs: 5, vary: 20, vein: 1.1 }) },
+  spruce: { tone: { h: 104, s: 0.27, l: 0.25 }, draw: (p, t) => needles(p, t, 14, 15) },
   pine: {
     tone: { h: 100, s: 0.28, l: 0.3 },
     draw: (p, t) => {
       const { rng } = p;
-      const tufts: [number, number, number][] = [[256, 505, 200], [150, 330, 170], [365, 335, 170], [256, 250, 200], [120, 190, 140], [395, 190, 140], [256, 130, 150]];
+      const tufts: [number, number, number][] = [[256, 420, 130], [120, 330, 125], [392, 335, 125], [250, 262, 135], [92, 178, 110], [420, 184, 110], [180, 120, 110], [330, 116, 115]];
       p.stalk([[256, 506], [256, 330], [256, 130]], 9, 4, TWIG);
       for (const [x, y] of tufts) p.stalk([[256, y + 60], [x, y]], 6, 3, TWIG);
-      for (const [x, y, r] of tufts) for (let i = 0; i < 150; i++) {
-        const a = -Math.PI / 2 + (rng() - 0.5) * 4.4;
-        p.leaf(x + (rng() - 0.5) * 26, y + (rng() - 0.5) * 34, r * (0.42 + rng() * 0.3), 3.4, a, BLADE, { h: t.h + (rng() - 0.5) * 18, s: t.s, l: t.l * (0.55 + (i / 150) * 0.65) }, { lean: 0.9, curl: 0.12 });
+      for (const [x, y, r] of tufts) for (let i = 0; i < 105; i++) {
+        const a = -Math.PI / 2 + (rng() - 0.5) * 4.6;
+        p.leaf(x + (rng() - 0.5) * 14, y + (rng() - 0.5) * 30, r * (0.44 + rng() * 0.32), 3.4, a, BLADE, { h: t.h + (rng() - 0.5) * 18, s: t.s, l: t.l * (0.55 + (i / 105) * 0.65) }, { lean: 0.9, curl: 0.12 });
       }
     },
   },
   palm: { tone: { h: 76, s: 0.44, l: 0.3 }, draw: (p, t) => frond(p, t, { pairs: 62, half: (x) => 238 * Math.pow(Math.sin(Math.PI * (0.13 + x * 0.82)), 0.6), width: 11, rake: 0.42, droop: 0.12, gaps: 0.04, rib: { h: 56, s: 0.4, l: 0.42 }, ribWidth: 8 }) },
-  fern: { tone: { h: 92, s: 0.5, l: 0.31 }, draw: (p, t) => frond(p, t, { pairs: 27, half: (x) => 205 * Math.pow(1 - x, 0.75) * Math.min(1, x * 7 + 0.4), width: 26, rake: 0.3, droop: 0.05, gaps: 0, rib: { h: 62, s: 0.35, l: 0.28 }, ribWidth: 6 }) },
+  fern: { tone: { h: 92, s: 0.5, l: 0.31 }, draw: (p, t) => frond(p, t, { pairs: 40, half: (x) => 205 * Math.pow(1 - x, 0.75) * Math.min(1, x * 7 + 0.4), width: 19, rake: 0.3, droop: 0.05, gaps: 0, rib: { h: 62, s: 0.35, l: 0.28 }, ribWidth: 6 }) },
   banana: {
     tone: { h: 88, s: 0.5, l: 0.33 },
     draw: (p, t) => {
@@ -291,7 +298,7 @@ const PAINT: Record<Spray, { tone: Tone; draw: (p: Painter, tone: Tone) => void 
       p.stalk([[x, CELL], [x, CELL / 2], [x, 26]], 14, 4, { h: 74, s: 0.42, l: 0.5 });
     },
   },
-  bamboo: { tone: { h: 82, s: 0.46, l: 0.35 }, draw: (p, t) => twig(p, t, { length: 104, width: 17, outline: LANCE, count: 96, shoots: 8, spread: 1, vary: 20, vein: 0.8, yellow: 0.1 }) },
+  bamboo: { tone: { h: 82, s: 0.46, l: 0.35 }, draw: (p, t) => twig(p, t, { length: 96, width: 15, outline: LANCE, leaves: 5, twigs: 7, vary: 20, vein: 0.8, yellow: 0.06 }) },
   grass: { tone: { h: 82, s: 0.44, l: 0.32 }, draw: (p, t) => blades(p, t, { count: 135, height: [190, 470], width: [9, 17], bend: 0.55, vary: 20, dry: 0.1 }) },
   reed: { tone: { h: 72, s: 0.36, l: 0.34 }, draw: (p, t) => blades(p, t, { count: 46, height: [330, 495], width: [11, 20], bend: 0.22, vary: 16, dry: 0.22 }) },
   meadow: { tone: { h: 74, s: 0.4, l: 0.36 }, draw: (p, t) => blades(p, t, { count: 105, height: [180, 480], width: [6, 11], bend: 0.7, vary: 24, dry: 0.3, heads: 0.22 }) },

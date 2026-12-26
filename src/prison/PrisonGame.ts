@@ -14,7 +14,7 @@ import { MISSION, startMission } from '../core/config';
 import { Facility, isOutsidePrisonPerimeter, ROOF_TOP, JETTY, type ClimbSpot, type FacilityLayout } from './Facility';
 import { Lighthouse } from './Lighthouse';
 import { Searchlights } from './Searchlights';
-import { Outside, SHORE, SHORE_CHECKPOINTS, SHORE_GUARDS, HOME_REACH, loadTreeModels } from './Outside';
+import { Outside, SHORE, SHORE_CHECKPOINTS, SHORE_GUARDS, HOME_REACH } from './Outside';
 import { PlayerSoldier, MAX_HEALTH } from './PlayerSoldier';
 import { ShoulderCam } from './ShoulderCam';
 import { Cells } from './Cells';
@@ -351,7 +351,7 @@ export class PrisonGame {
     this.scene.add(this.lighthouse.group);
     this.sharks = new Sharks(RAFT_START_Z, landing);
     this.scene.add(this.sharks.group);
-    this.outside = new Outside(this.world, await loadTreeModels());
+    this.outside = new Outside(this.world);
     this.scene.add(this.outside.group);
     // Stars and a moon; the day cycle fades them and brings the dawn (there are no firefights on the horizon here).
     this.sky = new NightSky(this.scene, { bases: () => [], troops: () => [] }, MOON_DIR.clone().normalize());
