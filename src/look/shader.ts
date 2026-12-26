@@ -343,7 +343,7 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
     #ifdef TOY_SAND
       // A beach, wet and smooth by the sea (which is at z = TOY_SAND.x, with the land TOY_SAND.y ways from it), dry and trodden above.
       float inland = (toyAt.z - TOY_SAND.x) * TOY_SAND.y + (toyNoise(toyAt.xz * 0.16).x - 0.5) * 5.0;
-      float dry = smoothstep(1.0, 8.0, inland);
+      float dry = smoothstep(1.0, 8.0, inland) * smoothstep(-0.55, -0.12, toyAt.y);
       float ripple = sin(toyAt.z * 9.0 + (toyNoise(toyAt.xz * 0.6).x - 0.5) * 11.0) * 0.5 + 0.5;
       float trodden = toyNoise(toyAt.xz * 1.7).x * 0.55 + toyNoise(toyAt.xz * 4.3).x * 0.3 + toyNoise(toyAt.xz * 11.0).x * 0.15;
       float grain = toyNoise(toyAt.xz * 90.0).x * close;

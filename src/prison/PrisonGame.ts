@@ -1698,6 +1698,8 @@ export class PrisonGame {
     const skip = input.firing || input.jamFiring || input.menu.confirm || input.menu.back || input.moveX !== 0 || input.moveY !== 0 || input.throttle !== 0;
     if (t >= INTRO_TIME || (skip && t > 0.3)) {
       this.intro = null;
+      this.day.introScale = 1;
+      this.day.set(this.day.value);
       this.hud.setFade(0);
       this.hud.showBanner('BONUS: PRISON BREAK', "They've locked you up! It's night, and the vent at the back of your cell is loose...");
       return;
@@ -1711,6 +1713,8 @@ export class PrisonGame {
     const lerp = (u: [number, number, number], v: [number, number, number]) => new THREE.Vector3(u[0] + (v[0] - u[0]) * e, u[1] + (v[1] - u[1]) * e, u[2] + (v[2] - u[2]) * e);
     this.camera.position.copy(lerp(a.pos, b.pos));
     this.camera.lookAt(lerp(a.look, b.look));
+    this.day.introScale = 3.2 - 2.2 * THREE.MathUtils.smoothstep(t, 1.5, 4.5);
+    this.day.set(this.day.value);
     // Fade to black at the end, before it cuts to the cell.
     this.hud.setFade(t > INTRO_TIME - 0.8 ? (t - (INTRO_TIME - 0.8)) / 0.8 : 0, '#000000');
     this.time += dt;

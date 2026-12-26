@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PartBuilder, tubeX, tubeZ } from '../utils/modelKit';
 import { plastic, shade } from '../utils/plastic';
 import type { Solids } from '../jungle/Props';
+import { frost } from '../look/ground';
 import { createPoseFigure, CARRY_CRATE_AT } from '../entities/Soldier';
 
 /** The big gun's barrel pivots this high, and its muzzle is this far out in front of the pivot. */
@@ -127,7 +128,7 @@ export function gunPit(scene: THREE.Scene, solids: Solids, gun: THREE.Vector3, f
       p.add(new THREE.ConeGeometry(0.075, 0.2, 10), steel, x, 0.64, z);
     }
   }
-  p.buildInto(g);
+  for (const mesh of p.buildInto(g)) frost(mesh);
   // Two of the crew: one bringing up a shell, one kneeling by the trail.
   const loader = createPoseFigure(color, 'carry');
   const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.55, 10).rotateX(Math.PI / 2), brass);

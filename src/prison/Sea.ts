@@ -81,6 +81,61 @@ function glowTexture(): THREE.CanvasTexture {
 }
 
 /**
+ * The bottom of the sea round some flat land: it shelves away from the edge all round, further out
+ * in some places than others, until it's too deep to see.
+ */
+export function seabed(land: { minX: number; maxX: number; minZ: number; maxZ: number }, material: THREE.Material): THREE.Mesh {
+  const rim: [number, number, number, number][] = []; // x and z, and which way is out
+  const side = (x0: number, z0: number, x1: number, z1: number, nx: number, nz: number) => {
+    const n = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / 3));
+    for (let i = 0; i <= n; i++) rim.push([x0 + ((x1 - x0) * i) / n, z0 + ((z1 - z0) * i) / n, nx, nz]);
+    // Round the corner to the next side.
+    for (let k = 1; k < 8; k++) {
+      const a = (k / 8) * (Math.PI / 2);
+      rim.push([x1, z1, nx * Math.cos(a) - nz * Math.sin(a), nz * Math.cos(a) + nx * Math.sin(a)]);
+    }
+  };
+  const { minX, maxX, minZ, maxZ } = land;
+  side(minX, minZ, maxX, minZ, 0, -1);
+  side(maxX, minZ, maxX, maxZ, 1, 0);
+  side(maxX, maxZ, minX, maxZ, 0, 1);
+  side(minX, maxZ, minX, minZ, -1, 0);
+  const OUT = [0, 1.5, 3, 5, 8, 12, 17, 24, 34];
+  const at: number[] = [];
+  const uv: number[] = [];
+  const index: number[] = [];
+  let along = 0;
+  rim.forEach(([x, z, nx, nz], i) => {
+    const before = rim[(i + rim.length - 1) % rim.length];
+    along += Math.hypot(x - before[0], z - before[1]) + Math.hypot(nx - before[2], nz - before[3]) * 12;
+    const steep = 1.05 + Math.sin(along * 0.043 + 1.3) * 0.38 + Math.sin(along * 0.117 + 4) * 0.24 + Math.sin(along * 0.31) * 0.12;
+    OUT.forEach((d, j) => {
+      const fall = d * steep;
+      at.push(x + nx * d, -0.03 - 0.075 * fall - 0.014 * fall * fall, z + nz * d);
+      uv.push(0, 0);
+      if (j) {
+        const a = i * OUT.length + j;
+        const b = ((i + 1) % rim.length) * OUT.length + j;
+        index.push(a - 1, a, b - 1, b - 1, a, b);
+      }
+    });
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(index);
+  geo.computeVertexNormals();
+  if (geo.attributes.normal.getY(1) < 0) {
+    geo.setIndex(index.map((_, i) => index[i % 3 === 0 ? i : i % 3 === 1 ? i + 1 : i - 1]));
+    geo.computeVertexNormals();
+  }
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.receiveShadow = true;
+  mesh.userData.noSnow = true;
+  return mesh;
+}
+
+/**
  * The sea between the prison and the far shore: a dark sheet of water that follows the
  * raft (its waves are pinned to the world, so they slide past), banks of sea mist to hide
  * in from the search helicopters, and lit buoys along the way (each a checkpoint).

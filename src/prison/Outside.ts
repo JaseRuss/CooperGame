@@ -18,6 +18,7 @@ import { TreeManager } from '../world/TreeManager';
 import { TREE_SIZE, type Tree } from '../world/Tree';
 import { HitRegistry } from '../combat/HitRegistry';
 import { frost, groundMaterial, roadMaterial } from '../look/ground';
+import { seabed } from './Sea';
 import { beachSand, hedgeMass, ironwork, sacking, straw, timber } from '../look/aged';
 import { shining } from '../look/lights';
 
@@ -181,10 +182,8 @@ export class Outside {
     const sandMaterial = beachSand(0xb5a27a, SHORE.waterZ, -1);
     const sand = new THREE.Mesh(new THREE.PlaneGeometry(gw, g.maxZ - beachEnd).rotateX(-Math.PI / 2), sandMaterial);
     sand.position.set(0, -0.03, (beachEnd + g.maxZ) / 2);
-    const shelf = new THREE.Mesh(new THREE.PlaneGeometry(gw, 16).rotateX(-Math.PI / 2 + 0.07), sandMaterial);
-    shelf.position.set(0, -0.55, g.maxZ + 7.5);
     grass.receiveShadow = sand.receiveShadow = true;
-    this.group.add(grass, sand, shelf);
+    this.group.add(grass, sand, seabed(g, sandMaterial));
     this.world.createCollider(RAPIER.ColliderDesc.cuboid(gw / 2, 0.5, (g.maxZ - g.minZ) / 2).setTranslation(0, -0.5, (g.minZ + g.maxZ) / 2), this.body);
     for (const [x0, z0, x1, z1] of [
       [g.minX - 1, g.minZ - 1, g.maxX + 1, g.minZ],

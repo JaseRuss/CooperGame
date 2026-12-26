@@ -195,5 +195,5 @@ ${THROUGH_LEAVES('0.8')}`)
 material.specularF90 = 0.12;`);
   };
   mat.customProgramCacheKey = () => 'portrait';
-  return CHRISTMAS ? snowy(mat, 0.92, 0.36) : mat;
+  return CHRISTMAS ? snowy(mat, 0.9, 0.43) : mat;
 }

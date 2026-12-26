@@ -8,6 +8,7 @@ import { candyCane, christmasTree, festiveMesh, lightString, put, snowman, v3, w
 import { frost, groundMaterial, pavedMaterial } from '../look/ground';
 import { rockGeometry, stoneMaterial } from '../look/rock';
 import { addShelter } from '../look/Snowfall';
+import { seabed } from './Sea';
 import { beachSand, ironwork, masonry, tiles, timber, windowGlass } from '../look/aged';
 import { shining } from '../look/lights';
 
@@ -525,7 +526,7 @@ export class Facility {
     paving.receiveShadow = true;
     this.group.add(paving);
 
-    // Grass round the compound (down to the gatehouse), sand from there to the water, and a ramp of sand running down under it.
+    // Grass round the compound (down to the gatehouse), sand from there to the water, and the seabed all round.
     const g = GROUND;
     const edge = COMPOUND.minZ - WALL - 1.5;
     const gw = g.maxX - g.minX;
@@ -536,9 +537,7 @@ export class Facility {
     const sand = new THREE.Mesh(new THREE.PlaneGeometry(gw, edge - g.minZ).rotateX(-Math.PI / 2), sandMaterial);
     sand.position.set((g.minX + g.maxX) / 2, -0.03, (edge + g.minZ) / 2);
     sand.receiveShadow = true;
-    const shelf = new THREE.Mesh(new THREE.PlaneGeometry(gw, 14).rotateX(-Math.PI / 2 - 0.07), sandMaterial);
-    shelf.position.set((g.minX + g.maxX) / 2, -0.55, g.minZ - 6.6);
-    this.group.add(grass, sand, shelf);
+    this.group.add(grass, sand, seabed({ minX: g.minX - 3, maxX: g.maxX + 3, minZ: g.minZ, maxZ: g.maxZ + 3 }, sandMaterial));
     this.world.createCollider(RAPIER.ColliderDesc.cuboid(gw / 2, 0.5, (g.maxZ - g.minZ) / 2).setTranslation((g.minX + g.maxX) / 2, -0.5, (g.minZ + g.maxZ) / 2), this.body);
     const wall = (x0: number, z0: number, x1: number, z1: number, h = 5) =>
       this.world.createCollider(RAPIER.ColliderDesc.cuboid((x1 - x0) / 2, h, (z1 - z0) / 2).setTranslation((x0 + x1) / 2, h, (z0 + z1) / 2), this.body);
@@ -738,9 +737,9 @@ export class Facility {
     const rock = stoneMaterial(0x5f625c, 0.2);
     const skirt = 6;
     for (const [x0, z0, x1, z1] of [
-      [g.minX - 5, g.maxZ, g.maxX + 5, g.maxZ + 5],
-      [g.minX - 5, g.minZ, g.minX, g.maxZ],
-      [g.maxX, g.minZ, g.maxX + 5, g.maxZ],
+      [g.minX - 3, g.maxZ, g.maxX + 3, g.maxZ + 3],
+      [g.minX - 3, g.minZ, g.minX, g.maxZ],
+      [g.maxX, g.minZ, g.maxX + 3, g.maxZ],
     ]) this.parts.add(this.box, rock, (x0 + x1) / 2, -skirt / 2, (z0 + z1) / 2, 0, 0, 0, x1 - x0, skirt, z1 - z0);
     const rng = mulberry32(404);
     const boulders = [stoneMaterial(0x6a6c66, 0.15), stoneMaterial(0x55584f, 0.25), stoneMaterial(0x7a7a72, 0.1)];
