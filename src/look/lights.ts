@@ -283,6 +283,13 @@ void main() {
   gl_Position = vOn < 0.001 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * seen;
 }`;
 
+/** Light falling out of a lit window or a row of them onto the ground, `wide` along X and reaching `far` from z 0. It's at y 0. */
+export function windowLight(wide: number, far: number, color: THREE.ColorRepresentation, strength: number): THREE.Mesh {
+  const spill = lightPool(new THREE.Vector3(), 1, color, { value: strength });
+  spill.scale.set(wide * 0.62, 1, far);
+  return spill;
+}
+
 /**
  * The pool of light a lamp throws on the ground under it once it's dark, for a lamp at `lamp` over the
  * origin. `reach` is how far the light gets, and `strength` how much brighter it makes the ground

@@ -12,10 +12,10 @@ type Fabric = 'masonry' | 'wood' | 'metal';
 const STONE = new Set([0x8a8478, 0x9c9478, 0x9a8a70, 0x8a7a5a]);
 const WOOD = new Set([0x7a5a3a, 0x8a6a3a]);
 const fabricOf = (color: number): Fabric => (WOOD.has(color) ? 'wood' : STONE.has(color) || greyish(color) ? 'masonry' : 'metal');
-/** The castles' and bunkers' own stone colours. (Darker greys are cars and fuel tanks.) */
+/** The castles' and bunkers' own stone colours, and pale render. (Darker greys are cars and fuel tanks.) */
 function greyish(color: number): boolean {
   const hsl = new THREE.Color(color).getHSL({ h: 0, s: 0, l: 0 });
-  return hsl.s < 0.2 && hsl.l > 0.45;
+  return (hsl.s < 0.2 && hsl.l > 0.45) || hsl.l > 0.5;
 }
 
 const BRICK = 0x8a5142;
@@ -151,7 +151,7 @@ export function rubbleHeap(color: number, halfX: number, halfZ: number, halfY: n
     out.add(heap);
   }
 
-  const pieces = fabric === 'masonry' ? Math.round(THREE.MathUtils.clamp(halfX * halfZ * 1.3, 12, 64)) : Math.round(THREE.MathUtils.clamp(halfX * halfZ * 1.6, 9, 30));
+  const pieces = fabric === 'masonry' ? Math.round(THREE.MathUtils.clamp(halfX * halfZ * 1.3, 12, 64) + Math.min(110, halfX * halfZ * 0.25)) : Math.round(THREE.MathUtils.clamp(halfX * halfZ * 1.6, 9, 30));
   const main = fabric === 'wood' ? timber(color) : fabric === 'metal' ? charred(color) : masonry(color, 0);
   const other = fabric === 'masonry' ? masonry(BRICK, 0) : fabric === 'wood' ? timber(new THREE.Color(color).multiplyScalar(0.6).getHex()) : ironwork(0x3f3a35, 1);
   for (let i = 0; i < pieces; i++) {

@@ -69,3 +69,6 @@ export function windowGlass(color = 0x1a242c): THREE.MeshStandardMaterial {
   if (!mat) panes.set(color, (mat = new THREE.MeshStandardMaterial({ color, roughness: 0.06, metalness: 0, envMapIntensity: 1.6 })));
   return mat;
 }
+
+/** Painted steel sheeting for the walls of sheds and shops, with upright ribs `rib` metres apart. (They're drawn on, so any box will do.) */
+export const sheeting = (color: number, rib = 0.4): THREE.MeshStandardMaterial => made(color, { metal: 0, ribs: rib }, { metalness: 0.15, roughness: 0.5 });

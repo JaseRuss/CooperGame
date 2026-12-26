@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { builtDetail, plainGreys, roomsBehind } from './shader';
+import { builtDetail, carPaint, plainGreys, roomsBehind } from './shader';
 
 /** The pale blue strip of each building kit's palette that its window glass is coloured from: u from, u to, v from, v to. */
 const GLASS: Record<string, [number, number, number, number]> = {
@@ -27,7 +27,13 @@ const SIGN = 0.09;
  */
 export function glaze(root: THREE.Object3D, kit: string): void {
   const glass = GLASS[kit];
-  if (kit === 'prop' || kit === 'car') root.traverse((o) => o instanceof THREE.Mesh && !Array.isArray(o.material) && plainGreys(o.material, kit === 'prop' ? 0.4 : 0.16));
+  if (kit === 'prop' || kit === 'car') {
+    root.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || Array.isArray(o.material)) return;
+      plainGreys(o.material, kit === 'prop' ? 0.4 : 0.16);
+      if (kit === 'car') carPaint(o.material);
+    });
+  }
   if (!glass) return;
   root.traverse((o) => {
     if (!(o instanceof THREE.Mesh) || Array.isArray(o.material)) return;

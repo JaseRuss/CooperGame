@@ -14,6 +14,7 @@ import {
   siteYaw,
   siteLocalHalf,
   MALL_LOT_BACK_Z,
+  MALL_SIDE_ENTRY_Z,
   APRON,
   AIRPORT_ACCESS_X,
   SITE_ROAD_WIDTH,
@@ -32,9 +33,13 @@ import { WIND } from '../look/smoke';
 import { toyJet } from './jet';
 import { skidMarks } from './skids';
 import { corrugatedArch } from './yard';
+import { SHOP, SHOPS, carParkFittings, carParkLamp, shopsTotem, trolleyShelter } from './retailPark';
 
 const ASPHALT = 0x45484d;
 const LINE_WHITE = 0xf2f0e6;
+/** Where the middles of the shops are, back from the middle of their site. */
+const SHOPS_Z = -56;
+const TROLLEYS = 0x56686a;
 const CAR_SCALE = 1.7; // Kenney Car Kit → roughly tank-length cars
 
 function canvasSign(text: string, bg: string, fg: string, w = 512, h = 128): THREE.MeshStandardMaterial {
@@ -128,9 +133,10 @@ export class LandmarkSet {
   }
 
   /** Registers `mesh` (already inside the site group) as a destructible building. */
-  private destructible(group: THREE.Group, mesh: THREE.Object3D, health: number, debrisColor: number): Building {
+  /** (`solid` is the part of it you can't get through, if that isn't all of it.) */
+  private destructible(group: THREE.Group, mesh: THREE.Object3D, health: number, debrisColor: number, solid = mesh): Building {
     group.updateMatrixWorld(true);
-    const bb = new THREE.Box3().setFromObject(mesh);
+    const bb = new THREE.Box3().setFromObject(solid);
     const building = new Building(
         this.world,
         this.scene,
@@ -196,39 +202,28 @@ export class LandmarkSet {
   private buildMall(site: Site, rng: () => number): void {
     const g = this.siteGroup(site);
     const half = siteLocalHalf(site);
-    const wall = masonry(0xefe3c8);
-    const glass = new THREE.MeshPhysicalMaterial({ color: 0x2d4a6a, roughness: 0.1, clearcoat: 1 });
-    const roof = masonry(0xb9b3a4);
-    const shops = [
-      { name: 'TOY TOWN', band: 0xe05a7a },
-      { name: 'MEGA MART', band: 0x2fa4a8 },
-      { name: 'BURGER BOX', band: 0xf2b632 },
-    ];
 
     // Car park asphalt covering the lot out to its front and side edges, where the highways join.
     flat(half.x * 2, half.z - MALL_LOT_BACK_Z, ASPHALT, g, 0, 0.06, (half.z + MALL_LOT_BACK_Z) / 2);
-    flat(half.x * 2 - 10, 10, 0xb3ada0, g, 0, 0.07, -27, 1.2); // pavement along the shopfronts
+    // A yard under and behind the shops, and paving in front of them.
+    flat(half.x * 2 - 34, half.z + SHOPS_Z + SHOP.deep / 2 - 2, 0x9a978e, g, 0, 0.05, (SHOPS_Z + SHOP.deep / 2 - 2 - half.z) / 2, 6);
+    flat(half.x * 2 - 30, MALL_LOT_BACK_Z + 4 - (SHOPS_Z + SHOP.deep / 2 - 2), 0xb3ada0, g, 0, 0.09, (MALL_LOT_BACK_Z + 4 + SHOPS_Z + SHOP.deep / 2 - 2) / 2, 1.2);
 
-    shops.forEach((shop, i) => {
-      const x = (i - 1) * 50;
-      const section = new THREE.Group();
-      section.position.set(x, 0, -62);
+    SHOPS.forEach((shop, i) => {
+      const section = shop.build();
+      section.position.set((i - 1) * 50, 0, SHOPS_Z);
       g.add(section);
-      box(48, 12, 36, wall, section, 0, 6, 0);
-      box(48.6, 2.4, 36.6, plastic(shop.band), section, 0, 11.2, 0);
-      box(44, 6.5, 0.5, glass, section, 0, 4, 18.1);
-      box(6, 4.5, 0.6, plastic(0x1e1e1e), section, 0, 2.25, 18.3);
-      box(48, 0.6, 36, roof, section, 0, 12.4, 0);
-      for (let k = 0; k < 3; k++) box(4, 2, 3, ironwork(0xa9a9a0, 0.4), section, -14 + k * 14, 13.7, -6 + rng() * 12);
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(22, 3.2), canvasSign(shop.name, '#fffaf0', '#' + shop.band.toString(16).padStart(6, '0')));
-      sign.position.set(0, 11.2, 18.35);
-      section.add(sign);
-      this.destructible(g, section, 260, 0xd8ccb0);
+      // (The awnings, letters and so on aren't solid.)
+      const solid = new THREE.Mesh(new THREE.BoxGeometry(SHOP.wide + 0.6, SHOP.solid, SHOP.deep + 0.6).translate(0, SHOP.solid / 2, 0));
+      section.add(solid);
+      this.destructible(g, section, 260, 0xd8ccb0, solid);
+      section.remove(solid);
     });
+    this.scene.add(carParkFittings(g, half, MALL_LOT_BACK_Z, MALL_SIDE_ENTRY_Z, SITE_ROAD_WIDTH));
 
     // Painted bays: two double rows of stalls.
     const lineMat = linePaint(LINE_WHITE);
-    const lineGeo = new THREE.PlaneGeometry(0.3, 5.5).rotateX(-Math.PI / 2);
+    const lineGeo = new THREE.PlaneGeometry(0.14, 5.5).rotateX(-Math.PI / 2);
     const bays: { x: number; z: number; facing: number }[] = [];
     const lines = new THREE.InstancedMesh(lineGeo, lineMat, 200);
     let n = 0;
@@ -244,9 +239,19 @@ export class LandmarkSet {
       }
     }
     lines.count = n;
+    lines.userData.noSnow = true;
     g.add(lines);
 
-    const carCount = 22 + Math.floor(rng() * 8);
+    // Two of them are for trolleys.
+    for (const x of [-32.5, 32.5]) {
+      const bay = bays.splice(bays.findIndex((b) => b.x === x && b.z === 2), 1)[0];
+      const shelter = trolleyShelter();
+      shelter.position.set(bay.x, 0.07, bay.z);
+      g.add(shelter);
+      this.destructible(g, shelter, 26, TROLLEYS);
+    }
+
+    const carCount = 26 + Math.floor(rng() * 8);
     for (let i = 0; i < carCount && bays.length; i++) {
       const bay = bays.splice(Math.floor(rng() * bays.length), 1)[0];
       const car = this.assets.clone('car', this.assets.random('car', rng));
@@ -254,27 +259,23 @@ export class LandmarkSet {
       car.position.set(bay.x, 0.05, bay.z);
       car.rotation.y = bay.facing + (rng() - 0.5) * 0.15;
       g.add(car);
-      this.destructible(g, car, 26, 0x777777);
+      this.destructible(g, car, 26, 0x555555);
     }
 
-    // Lamp posts round the car park (they topple when driven into), and a roadside pylon sign.
-    const pole = plastic(0x8d9399);
+    // Lamp posts along the islands (they topple when driven into), and a sign by the road.
     const yaw = siteYaw(site);
     g.updateMatrixWorld(true);
+    const post = carParkLamp();
     for (const x of [-60, -20, 20, 60]) {
       for (const z of [22, 68]) {
-        const lamp = new THREE.Group();
-        box(0.35, 9, 0.35, pole, lamp, 0, 4.5, 0);
-        box(2.6, 0.35, 0.8, pole, lamp, 0, 9, 0);
         const at = g.localToWorld(new THREE.Vector3(x, 0, z));
-        this.lampPosts.push(new Tree(this.world, this.hitRegistry, this.lampBody, this.scene, lamp, at.x, heightAt(at.x, at.z), at.z, yaw, 1, undefined, LAMP_SIZE));
+        this.lampPosts.push(new Tree(this.world, this.hitRegistry, this.lampBody, this.scene, frost(post.clone()), at.x, heightAt(at.x, at.z), at.z, yaw, 1, undefined, LAMP_SIZE));
       }
     }
-    box(1, 16, 1, pole, g, half.x - 16, 8, half.z - 6);
-    const pylon = new THREE.Mesh(new THREE.BoxGeometry(12, 4, 0.8), canvasSign('SHOPPING', '#2fa4a8', '#fffaf0'));
-    pylon.position.set(half.x - 16, 17, half.z - 6);
-    pylon.castShadow = true;
-    g.add(pylon);
+    const totem = shopsTotem();
+    totem.position.set(half.x - 12, 0, half.z - 4);
+    g.add(totem);
+    this.destructible(g, totem, 60, 0x9a9a94);
   }
 
   // ---------- airfield ----------

@@ -300,6 +300,15 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
     metalnessFactor = 0.0;
   }
 #endif
+#ifdef TOY_CAR
+  // Glossy toy cars with smoked windows, which have a square of the kit's palette to themselves. (The tyres are its darkest greys.)
+  if (vMapUv.x > 0.0625 && vMapUv.x < 0.125 && vMapUv.y > 0.75) {
+    diffuseColor.rgb = vec3(0.01, 0.013, 0.016);
+    roughnessFactor = 0.05;
+  } else {
+    roughnessFactor = mix(0.75, 0.3, smoothstep(0.05, 0.16, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))));
+  }
+#endif
 #ifdef TOY_LUMINOUS
   // Glow-in-the-dark plastic lights up all through, so it's brightest where you look into the thick of it, and dim at its edges.
   {
@@ -374,10 +383,12 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
         vec2 rim2 = min(inside, vec2(wide, TOY_MASONRY) - inside);
         float rim = min(rim2.x, rim2.y) + (toyNoise(on * 5.0).x - 0.5) * 0.03 + (speck - 0.5) * 0.012 * close;
         float joint = (1.0 - smoothstep(0.01, 0.026 + px, rim)) / (1.0 + px * 25.0);
-        float id = toyHash(block);
-        c *= (0.78 + 0.4 * id) * mix(vec3(1.05, 1.0, 0.92), vec3(0.95, 1.0, 1.05), toyHash(block + 11.0));
-        c = mix(c, diffuseColor.rgb * vec3(0.46, 0.44, 0.4), joint * 0.8);
-        tall += smoothstep(0.0, 0.05, rim) * 0.016 + (id - 0.5) * 0.004;
+        // (Courses only a few pixels high would beat against the pixels in swirls, so they give way to what they average out as.)
+        float told = 1.0 - smoothstep(0.16, 0.42, max(px, fwidth(on.y)) / TOY_MASONRY);
+        float id = mix(0.5, toyHash(block), told);
+        c *= (0.78 + 0.4 * id) * mix(vec3(1.0), mix(vec3(1.05, 1.0, 0.92), vec3(0.95, 1.0, 1.05), toyHash(block + 11.0)), told);
+        c = mix(c, diffuseColor.rgb * vec3(0.46, 0.44, 0.4), mix(0.09, joint * 0.8, told));
+        tall += (smoothstep(0.0, 0.05, rim) * 0.016 + (id - 0.5) * 0.004) * told;
       } else {
         // Concrete or render: little holes, and a hairline crack here and there.
         float hole = smoothstep(0.8, 0.9, toyNoise(on * 62.0 + 50.0).x) * smoothstep(5.0, 2.0, toyFar);
@@ -691,6 +702,19 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
       tall = rust * 0.0015 * flakes;
       roughnessFactor = mix(0.42 + 0.2 * cloudy, 0.95, rust);
       metalnessFactor = mix(metalnessFactor, 0.0, rust);
+      #ifdef TOY_RIBS
+      if (side.y < 0.72) {
+        // Ribs with flat tops, sloping sides and narrow gutters. (Seen edge-on or from far off they run together, and would only beat against the pixels.)
+        float at = fract(on.x / TOY_RIBS) - 0.5;
+        float wide = fwidth(on.x) / TOY_RIBS;
+        float told = 1.0 - smoothstep(0.12, 0.4, wide);
+        float gutter = 1.0 - smoothstep(0.1 - wide, 0.1 + wide, abs(at));
+        float slopes = smoothstep(0.1 - wide, 0.1 + wide, abs(at)) * (1.0 - smoothstep(0.22 - wide, 0.22 + wide, abs(at)));
+        c *= 1.0 - told * (0.42 * gutter + 0.16 * slopes);
+        vec3 level3 = normalize(cross(vec3(0.0, 1.0, 0.0), toyUp));
+        toyUp = normalize(toyUp - level3 * (side.x > side.z ? -sign(toyUp.x) : sign(toyUp.z)) * sign(at) * slopes * told * 0.95);
+      }
+      #endif
     #endif
     diffuseColor.rgb = c;
     toyUp = toyBumped(toyUp, toyAt, tall);
@@ -1295,6 +1319,12 @@ export function plainGreys<T extends THREE.Material>(mat: T, upTo = 0.16): T {
   return mat;
 }
 
+/** For the kits' cars: shiny paint, and glass in their windows. */
+export function carPaint<T extends THREE.Material>(mat: T): T {
+  define(mat, { TOY_CAR: '' });
+  return mat;
+}
+
 /** Paints a geometry (in place) a palette colour, for materials with TOY_PAINT. `glow` above 0 lights it up. */
 export function paint<T extends THREE.BufferGeometry>(geo: T, color: PaintColor, glow = 0): T {
   const n = geo.attributes.position.count;
@@ -1515,8 +1545,8 @@ export type Stuff =
   | { cloth: number }
   /** Matting woven from split bamboo. */
   | { matting: true }
-  /** Iron and steel, and how rusty it is, 0 to 1. */
-  | { metal: number };
+  /** Iron and steel, and how rusty it is, 0 to 1. `ribs`: it's in ribbed sheets, with ribs this many metres apart. */
+  | { metal: number; ribs?: number };
 
 /** Gives a plain-coloured material the look of something real that's been left out in the weather. */
 export function agedDetail<T extends THREE.Material>(mat: T, stuff: Stuff): T {
@@ -1530,7 +1560,7 @@ export function agedDetail<T extends THREE.Material>(mat: T, stuff: Stuff): T {
     : 'tiles' in stuff ? { TOY_TILES: stuff.tiles.toFixed(3), ...(stuff.laid ? { TOY_TILES_LAID: '' } : {}) }
     : 'matting' in stuff ? { TOY_MATTING: '' }
     : 'cloth' in stuff ? { TOY_CLOTH: stuff.cloth.toFixed(1) }
-    : { TOY_METAL: stuff.metal.toFixed(3) };
+    : { TOY_METAL: stuff.metal.toFixed(3), ...(stuff.ribs ? { TOY_RIBS: stuff.ribs.toFixed(3) } : {}) };
   define(mat, { TOY_AGED: '', ...more });
   return mat;
 }
