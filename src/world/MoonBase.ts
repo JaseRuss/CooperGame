@@ -54,7 +54,8 @@ const CRATERS = craters();
 /** Height of the Moon's surface: a flat patch for the base, bumpy plain and craters beyond. */
 function groundHeight(x: number, z: number): number {
   const fromBase = Math.hypot(x, z + 10);
-  const rough = THREE.MathUtils.smoothstep(fromBase, 45, 110);
+  // (The ripples die away far off, where they'd be seen side by side as stripes.)
+  const rough = THREE.MathUtils.smoothstep(fromBase, 45, 110) * (1 - 0.9 * THREE.MathUtils.smoothstep(fromBase, 260, 700));
   let h = (Math.sin(x * 0.045) * Math.cos(z * 0.052) * 1.6 + Math.sin(x * 0.13 + z * 0.09) * 0.5) * rough;
   for (const [cx, cz, r, depth] of CRATERS) {
     const q = Math.hypot(x - cx, z - cz) / r;
@@ -212,7 +213,7 @@ export class MoonBase {
       const d = 30 + this.rng() * 140;
       const x = Math.cos(a) * d;
       const z = Math.sin(a) * d - 10;
-      if (Math.abs(x) < 25 && z > -30 && z < 30) continue; // not in the crowd
+      if (Math.abs(x) < 38 && z > -34 && z < 32) continue; // not in the crowd, or a tank
       const s = 0.3 + this.rng() * this.rng() * 2.2;
       p.add(rockGeometry(i, s > 1), rock, x, groundHeight(x, z) + s * 0.3, z, this.rng() * 3, this.rng() * 3, 0, s, s * 0.7, s);
     }
@@ -295,6 +296,8 @@ export class MoonBase {
 
   /** The grey, cratered plain, with mountains round it. */
   private buildGround(): void {
+    // The mountains stand round the plain in a ring, so they come in over the corners of the ground.
+    const hills = (x: number, z: number) => moonMountains(x, z) * THREE.MathUtils.smoothstep(Math.hypot(x, z), 820, 1330);
     const geo = new THREE.PlaneGeometry(1800, 1800, 180, 180).rotateX(-Math.PI / 2);
     const pos = geo.attributes.position as THREE.BufferAttribute;
     const colors = new Float32Array(pos.count * 3);
@@ -303,15 +306,15 @@ export class MoonBase {
       const x = pos.getX(i);
       const z = pos.getZ(i);
       const h = groundHeight(x, z);
-      pos.setY(i, h);
-      const k = 0.9 + Math.sin(x * 0.21 + z * 0.17) * 0.04 + Math.sin(x * 0.037 - z * 0.05) * 0.05 + Math.max(-0.25, Math.min(0, h * 0.04));
+      pos.setY(i, h + hills(x, z));
+      const near = 1 - THREE.MathUtils.smoothstep(Math.hypot(x, z), 200, 600);
+      const k = 0.9 + (Math.sin(x * 0.21 + z * 0.17) * 0.04 + Math.sin(x * 0.037 - z * 0.05) * 0.05) * near + Math.max(-0.25, Math.min(0, h * 0.04));
       colors.set([base.r * k, base.g * k, base.b * k], i * 3);
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
     const ground = new THREE.Mesh(geo, regolith(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })));
     ground.receiveShadow = true;
-    const hills = (x: number, z: number) => moonMountains(x, z) * THREE.MathUtils.smoothstep(Math.max(Math.abs(x), Math.abs(z)), 880, 1250);
     this.scene.add(ground, farMoonHills([-900, -900, 900, 900], new THREE.Color(MOON_GREY).multiplyScalar(0.94).getHex(), (x, z) => hills(x, z) + groundHeight(x, z)));
   }
 

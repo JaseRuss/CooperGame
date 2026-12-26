@@ -42,9 +42,7 @@ export function farMoonHills(from: [number, number, number, number], color: numb
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
     const x = x0 - REACH + i * STEP;
     const z = z0 - REACH + j * STEP;
-    const inside = Math.min(x - x0, x1 - x, z - z0, z1 - z);
-    // Under the level's own ground where they meet.
-    pos.push(x, height(x, z) - (inside > 0 ? 6 + inside : 0), z);
+    pos.push(x, height(x, z), z);
     if (i < nx && j < nz && Math.min(x - x0, x1 - x - STEP, z - z0, z1 - z - STEP) < STEP) {
       const a = j * (nx + 1) + i;
       idx.push(a, a + nx + 1, a + 1, a + 1, a + nx + 1, a + nx + 2);
@@ -54,6 +52,12 @@ export function farMoonHills(from: [number, number, number, number], color: numb
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
+  // Tuck it under the level's own ground where they meet. (After working out how the light falls on it, or there'd be a dark crease all along the join.)
+  const at = g.attributes.position;
+  for (let i = 0; i < at.count; i++) {
+    const inside = Math.min(at.getX(i) - x0, x1 - at.getX(i), at.getZ(i) - z0, z1 - at.getZ(i));
+    if (inside > 0) at.setY(i, at.getY(i) - 6 - inside);
+  }
   const mesh = new THREE.Mesh(g, regolith(new THREE.MeshStandardMaterial({ color, roughness: 1 })));
   mesh.receiveShadow = true;
   return mesh;
