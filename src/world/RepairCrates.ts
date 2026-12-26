@@ -49,11 +49,11 @@ export interface CrateCollector {
 type CrateLook = Map<THREE.Material, THREE.BufferGeometry>;
 let shared: { crate: Record<CrateKind, CrateLook>; ring: THREE.BufferGeometry; beam: THREE.BufferGeometry } | null = null;
 const ringMaterial = new THREE.MeshBasicMaterial({ color: 0xffcc33, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
-const crateBeam = beamMaterial(0xffe08a, 0.22, 0.1);
+const crateBeam = beamMaterial(0xffe08a, 0.22, 0.1, true);
 // The power crate's ring and beam are orange, so it can be told from a repair crate a long way off.
 const powerRingMaterial = ringMaterial.clone();
 powerRingMaterial.color.set(0xff7a1a);
-const powerBeam = beamMaterial(0xff8a2d, 0.32, 0.1);
+const powerBeam = beamMaterial(0xff8a2d, 0.32, 0.1, true);
 
 function crateGeometries(): NonNullable<typeof shared> {
   if (shared) return shared;

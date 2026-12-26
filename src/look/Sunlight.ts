@@ -73,6 +73,9 @@ ${pars.slice(end)}
       #else
         ${lights.slice(ifAt, re)}
       #endif
+      #if defined( TOY_REGOLITH ) && UNROLLED_LOOP_INDEX == 0
+        directLight.color *= toySunlit;
+      #endif
       ${lights.slice(re, reEnd)}
     #endif
 ${lights.slice(reEnd)}`;

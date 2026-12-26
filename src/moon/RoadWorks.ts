@@ -8,6 +8,7 @@ import { canyonX, VALLEY } from './Layout';
 import type { MoonTerrain } from './MoonTerrain';
 import { bulldozer, steamroller, dumpTruck, cementMixer, type Machine } from './RoadMachines';
 import { signboard } from './wonders/kit';
+import { rockGeometry, stoneMaterial } from '../look/rock';
 
 /** What the road-building scene asks of the game round it. */
 export interface RoadFx {
@@ -105,12 +106,13 @@ export class RoadWorks {
 
     // The rockfall: big boulders piled across the canyon.
     const rng = mulberry32(616);
-    const rock = new THREE.MeshStandardMaterial({ color: 0x7c7a76, roughness: 1, flatShading: true });
+    const rock = stoneMaterial(0x7c7a76, 0);
     for (let i = 0; i < 16; i++) {
       const r = 2 + rng() * 2.8;
       const x = px - 18 + rng() * 36;
       const z = PLUG_Z - 6 + rng() * 12;
-      const mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), rock);
+      const mesh = new THREE.Mesh(rockGeometry(i), rock);
+      mesh.scale.setScalar(r);
       mesh.position.set(x, terrain.heightAt(x, z) + r * 0.6 + (i > 9 ? 3 : 0), z);
       mesh.rotation.set(rng() * 3, rng() * 3, rng() * 3);
       mesh.castShadow = true;

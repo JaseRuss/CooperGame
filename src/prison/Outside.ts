@@ -18,7 +18,7 @@ import { TreeManager } from '../world/TreeManager';
 import { TREE_SIZE, type Tree } from '../world/Tree';
 import { HitRegistry } from '../combat/HitRegistry';
 import { frost, groundMaterial, roadMaterial } from '../look/ground';
-import { beachSand, hedgeMass, ironwork, sacking, thatch, timber } from '../look/aged';
+import { beachSand, hedgeMass, ironwork, sacking, straw, timber } from '../look/aged';
 import { shining } from '../look/lights';
 
 /**
@@ -251,7 +251,7 @@ export class Outside {
   /** Hedges across the fields (with gaps for the road and a few others), hay bales, and fences along the road. */
   private buildScenery(b: PartBuilder, road: { x: number; z: number }[], home: { x: number; z: number }): void {
     const rng = mulberry32(5050);
-    const hay = thatch(0xd8b45a);
+    const hay = straw(0xd8b45a);
     // Hedgerows: long lines across the way, each with gaps (the first lets the road through).
     const hedgeLine = (z: number, gaps: [number, number][]) => {
       let x = SHORE.ground.minX + 2;
@@ -316,7 +316,7 @@ export class Outside {
     this.solid(b, timber(0x8a6a3e), -62, -1436, 7, 3.6, 5, 0);
     // Square hay bales stacked by the barn.
     for (let i = 0; i < 6; i++) {
-      this.solid(b, thatch(0xd8b45a), -74 + (i % 3) * 1.7, -1415 - Math.floor(i / 3) * 1.4, 1.5, 1.2 + (i % 2) * 1.1, 1.2, 0.1 * i);
+      this.solid(b, straw(0xd8b45a), -74 + (i % 3) * 1.7, -1415 - Math.floor(i / 3) * 1.4, 1.5, 1.2 + (i % 2) * 1.1, 1.2, 0.1 * i);
     }
     // A broken-down tractor-ish wagon in the yard between.
     this.solid(b, plastic(0x6a7a3a), -70, -1396, 3.2, 1.3, 1.8, 0.4);

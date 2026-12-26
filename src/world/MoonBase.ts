@@ -7,6 +7,11 @@ import { createCheeringFigure, createPoseFigure } from '../entities/Soldier';
 import { buildJeep, buildChopperParts } from './Vehicles';
 import { buildRocket } from './MoonRocket';
 import { ImpactEffects } from '../combat/ImpactEffects';
+import { rockGeometry, stoneMaterial } from '../look/rock';
+import { starField } from '../look/lights';
+import { farMoonHills, moonMountains } from '../look/moonHills';
+import { earthGlobe } from '../look/planets';
+import { regolith } from '../look/shader';
 
 // The zombie mission's happy ending: everyone who made it onto the rocket is partying at a Moon
 // base under a big "MISSION ACCOMPLISHED" banner, with the Earth hanging in the black sky. It's
@@ -56,47 +61,6 @@ function groundHeight(x: number, z: number): number {
     h += depth * 0.4 * Math.exp(-(((q - 1) / 0.22) ** 2)); // raised rim
   }
   return h;
-}
-
-/** A blue-and-green toy Earth with swirly clouds and white poles. */
-export function earthTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 256;
-  const ctx = c.getContext('2d') as CanvasRenderingContext2D;
-  const sea = ctx.createLinearGradient(0, 0, 0, 256);
-  sea.addColorStop(0, '#2d6fc8');
-  sea.addColorStop(0.5, '#2a84e0');
-  sea.addColorStop(1, '#2d6fc8');
-  ctx.fillStyle = sea;
-  ctx.fillRect(0, 0, 512, 256);
-  const rng = mulberry32(77);
-  // Continents: clumps of blobs, green with sandy middles.
-  for (let k = 0; k < 7; k++) {
-    const cx = rng() * 512;
-    const cy = 50 + rng() * 156;
-    for (let i = 0; i < 16; i++) {
-      const x = cx + (rng() - 0.5) * 90;
-      const y = cy + (rng() - 0.5) * 60;
-      const r = 8 + rng() * 20;
-      ctx.fillStyle = i % 5 === 0 ? '#c9b37a' : i % 2 ? '#4f9a3c' : '#3f8a34';
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  ctx.fillStyle = '#f4f7fb';
-  ctx.fillRect(0, 0, 512, 16);
-  ctx.fillRect(0, 240, 512, 16);
-  ctx.globalAlpha = 0.55;
-  for (let i = 0; i < 40; i++) {
-    ctx.beginPath();
-    ctx.ellipse(rng() * 512, 20 + rng() * 216, 20 + rng() * 40, 4 + rng() * 6, (rng() - 0.5) * 0.4, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
 }
 
 /** The banner: red and white stripes, a blue canton full of stars, and the words across it. */
@@ -251,7 +215,7 @@ export class MoonBase {
     scene.add(sun, sun.target);
     this.effects = new ImpactEffects(scene);
 
-    this.buildSky();
+    this.buildSky(sun.position.clone().sub(sun.target.position));
     this.buildGround();
 
     const p = new PartBuilder();
@@ -293,7 +257,7 @@ export class MoonBase {
     }
     p.add(new THREE.CylinderGeometry(0.12, 0.12, 30, 8).rotateZ(Math.PI / 2), steel, 0, 15, -18.5);
     // Moon rocks.
-    const rock = plastic(shade(MOON_GREY, 0.7));
+    const rock = stoneMaterial(shade(MOON_GREY, 0.7), 0);
     for (let i = 0; i < 70; i++) {
       const a = this.rng() * Math.PI * 2;
       const d = 30 + this.rng() * 140;
@@ -301,7 +265,7 @@ export class MoonBase {
       const z = Math.sin(a) * d - 10;
       if (Math.abs(x) < 25 && z > -30 && z < 30) continue; // not in the crowd
       const s = 0.3 + this.rng() * this.rng() * 2.2;
-      p.add(new THREE.DodecahedronGeometry(s, 0), rock, x, groundHeight(x, z) + s * 0.3, z, this.rng() * 3, this.rng() * 3, 0, 1, 0.7, 1);
+      p.add(rockGeometry(i, s > 1), rock, x, groundHeight(x, z) + s * 0.3, z, this.rng() * 3, this.rng() * 3, 0, s, s * 0.7, s);
     }
     p.buildInto(scene);
 
@@ -372,40 +336,15 @@ export class MoonBase {
     this.hoppers.push({ mesh: general, groundY: 1.2, phase: 0, period: 2.4, height: 0.4, yaw: Math.PI, spin: 0 });
   }
 
-  /** Black sky, lots of stars and the Earth with a thin blue glow. */
-  private buildSky(): void {
-    const count = 2200;
-    const pos = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      const v = new THREE.Vector3(this.rng() - 0.5, this.rng() * 0.9 - 0.05, this.rng() - 0.5).normalize().multiplyScalar(2800);
-      pos.set([v.x, v.y, v.z], i * 3);
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    this.scene.add(new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false })));
-
-    const earth = new THREE.Mesh(
-      new THREE.SphereGeometry(120, 48, 24),
-      new THREE.MeshStandardMaterial({ map: earthTexture(), emissive: 0xffffff, emissiveMap: earthTexture(), emissiveIntensity: 0.45, roughness: 0.9 }),
-    );
+  /** Black sky, lots of stars, and the Earth. */
+  private buildSky(sun: THREE.Vector3): void {
+    this.scene.add(starField(4600, 2800));
+    const earth = earthGlobe(112, sun, EARTH_AT.clone().negate());
     earth.position.copy(EARTH_AT);
-    earth.rotation.set(0.3, 2.2, 0.2);
     this.scene.add(earth);
-    const c = document.createElement('canvas');
-    c.width = c.height = 128;
-    const ctx = c.getContext('2d') as CanvasRenderingContext2D;
-    const g = ctx.createRadialGradient(64, 64, 40, 64, 64, 64);
-    g.addColorStop(0, 'rgba(120,180,255,0.7)');
-    g.addColorStop(1, 'rgba(120,180,255,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 128, 128);
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), blending: THREE.AdditiveBlending, depthWrite: false }));
-    glow.scale.setScalar(120 * 3.2);
-    glow.position.copy(EARTH_AT).multiplyScalar(1.01);
-    this.scene.add(glow);
   }
 
-  /** The grey, cratered plain, moulded low-poly like the rest of the toys. */
+  /** The grey, cratered plain, with mountains round it. */
   private buildGround(): void {
     const geo = new THREE.PlaneGeometry(1800, 1800, 180, 180).rotateX(-Math.PI / 2);
     const pos = geo.attributes.position as THREE.BufferAttribute;
@@ -421,9 +360,10 @@ export class MoonBase {
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
-    const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
+    const ground = new THREE.Mesh(geo, regolith(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })));
     ground.receiveShadow = true;
-    this.scene.add(ground);
+    const hills = (x: number, z: number) => moonMountains(x, z) * THREE.MathUtils.smoothstep(Math.max(Math.abs(x), Math.abs(z)), 880, 1250);
+    this.scene.add(ground, farMoonHills([-900, -900, 900, 900], new THREE.Color(MOON_GREY).multiplyScalar(0.94).getHex(), (x, z) => hills(x, z) + groundHeight(x, z)));
   }
 
   /** Moves the party on and places the camera. Returns true when a firework bursts (for its bang). */

@@ -117,7 +117,7 @@ export class Atmosphere {
     installFilm(film);
     renderer.toneMapping = THREE.CustomToneMapping;
     renderer.toneMappingExposure = film.exposure;
-    if (!look.airless) makeSoil(renderer);
+    makeSoil(renderer);
     this.lens = new Lens(renderer);
     this.lens.exposure = film.exposure;
     this.lens.vignette = film.vignette;
@@ -198,6 +198,7 @@ export class Atmosphere {
       air.glow.copy(this.uniforms.sunColor.value).multiplyScalar((this.look.glow ?? 0.25) * (fog ? 1 : 0));
     } else {
       // Somewhere else altogether (the moon base): no haze, and it has a sun of its own.
+      this.lens.exposure = this.renderer.toneMappingExposure = filmFor(this.film, 1);
       air.near = 1e6;
       air.far = 2e6;
       air.contact = 0;

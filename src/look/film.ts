@@ -30,13 +30,21 @@ export const film = {
 };
 
 /**
+ * What to dim a mark drawn in light by (a guard's line of sight, the column over a pick-up), so
+ * that it's as bright in the picture at night, with the camera wide open, as it is by day.
+ */
+export const glare = { value: 1 };
+
+/**
  * Opens the camera up as it gets dark, and softens the film (by moonlight there's not much colour to see): `day` is 0 at night and 1 in daylight.
  * Gives back the exposure. (On Low, only that changes: its film is written into the shaders.)
  */
 export function filmFor(look: Required<FilmLook>, day: number): number {
   film.contrast = THREE.MathUtils.lerp(Math.min(look.contrast, 1.22), look.contrast, day);
   film.saturation = THREE.MathUtils.lerp(Math.min(look.saturation, 0.84), look.saturation, day);
-  return look.exposure * look.night ** (1 - day);
+  const exposure = look.exposure * look.night ** (1 - day);
+  glare.value = FILM_DEFAULTS.exposure / exposure;
+  return exposure;
 }
 
 /**

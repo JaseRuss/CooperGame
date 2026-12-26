@@ -8,8 +8,8 @@ import { loadSettings, saveSettings, AIM_SPEED_SCALE, GRAPHICS_QUALITY, type Set
 import { Atmosphere } from '../look/Atmosphere';
 import { MISSION, startMission } from '../core/config';
 import { damp, clamp } from '../utils/math';
-import { mulberry32 } from '../utils/rng';
-import { earthTexture } from '../world/MoonBase';
+import { starField } from '../look/lights';
+import { bareSun, earthGlobe, ringedPlanet } from '../look/planets';
 import { MoonTerrain } from './MoonTerrain';
 import { Buggy, makeCrate, MAX_CRATES, MOON_G, THUD_SPEED, HARD_SPEED, type BuggyEvents } from './Buggy';
 import { Dust } from './Dust';
@@ -181,13 +181,13 @@ export class MoonGame {
     container.appendChild(this.loadingLabel);
 
     this.scene.background = new THREE.Color(0x02030a);
-    this.scene.add(new THREE.HemisphereLight(0x8494b8, 0x3a3836, 0.75));
-    this.sun = new THREE.DirectionalLight(0xfff6e8, 2.7);
+    this.scene.add(new THREE.HemisphereLight(0x8a92a8, 0x3a3836, 0.42));
+    this.sun = new THREE.DirectionalLight(0xfff4e4, 3.7);
     this.sun.castShadow = true;
     this.scene.add(this.sun, this.sun.target);
     this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { airless: true, reflections: 0.3, shadows: { near: 40, far: 320 } });
     // A soft fill from the other side, so the faces turned away from the low sun aren't lost in the dark.
-    const fill = new THREE.DirectionalLight(0xd6defa, 0.55);
+    const fill = new THREE.DirectionalLight(0xdce2f2, 0.34);
     fill.position.set(-0.35, 0.55, 0.75);
     this.scene.add(fill);
 
@@ -201,7 +201,7 @@ export class MoonGame {
     const roads = FACTIONS.map((f, i) => roadTo(f, i));
     const zones = [BASE_ZONE, ...campZones(), ...wonderZones()];
     this.terrain = new MoonTerrain(roads, zones, [], [northRoad(), valleyLoop()]);
-    this.scene.add(this.terrain.buildMesh());
+    this.scene.add(this.terrain.buildMesh(), this.terrain.buildFarHills());
     this.scene.add(this.terrain.buildRoads([...FACTIONS.map((f) => ({ x: f.camp.x, z: f.camp.z, r: CAMP_R - 8 }))]));
     this.scene.add(this.terrain.buildRocks([{ x: 0, z: -10, r: 90 }, ...campZones().map((z) => ({ ...z, r: z.r + 6 }))]));
     this.laterRoads = this.terrain.buildLaterRoads();
@@ -266,66 +266,19 @@ export class MoonGame {
     requestAnimationFrame(this.animate);
   }
 
-  /** Stars, and the Earth with its thin blue glow, held at the same place in the view however far you drive. */
+  /** Stars, the sun, the Earth and a planet with rings, held at the same place in the view however far you drive. */
   private buildSky(): void {
-    const rng = mulberry32(88);
-    const count = 2600;
-    const pos = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      const v = new THREE.Vector3(rng() - 0.5, rng() * 0.95 - 0.08, rng() - 0.5).normalize().multiplyScalar(3500);
-      pos.set([v.x, v.y, v.z], i * 3);
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    this.sky.add(new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, fog: false })));
-    const earth = new THREE.Mesh(
-      new THREE.SphereGeometry(260, 48, 24),
-      new THREE.MeshStandardMaterial({ map: earthTexture(), emissive: 0xffffff, emissiveMap: earthTexture(), emissiveIntensity: 0.5, roughness: 0.9 }),
-    );
+    this.sky.add(starField(5200, 3500));
+    const earth = earthGlobe(200, SUN_DIRECTION, EARTH_DIRECTION.clone().negate());
     earth.position.copy(EARTH_DIRECTION).multiplyScalar(3300);
-    earth.rotation.set(0.3, 2.2, 0.2);
-    this.sky.add(earth);
-    const c = document.createElement('canvas');
-    c.width = c.height = 128;
-    const ctx = c.getContext('2d') as CanvasRenderingContext2D;
-    const g = ctx.createRadialGradient(64, 64, 40, 64, 64, 64);
-    g.addColorStop(0, 'rgba(120,180,255,0.7)');
-    g.addColorStop(1, 'rgba(120,180,255,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 128, 128);
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-    glow.scale.setScalar(260 * 3.2);
-    glow.position.copy(earth.position).multiplyScalar(1.01);
-    this.sky.add(glow);
-    this.sky.add(this.ringedPlanet());
+    const planet = ringedPlanet(150, new THREE.Vector3(0.75, 0.35, 0.55));
+    planet.rotation.set(0.35, 0, 0.4);
+    planet.position.copy(PLANET_DIRECTION).multiplyScalar(3300);
+    const sun = bareSun(26);
+    sun.position.copy(SUN_DIRECTION).multiplyScalar(3400);
+    sun.lookAt(0, 0, 0);
+    this.sky.add(earth, planet, sun);
     this.scene.add(this.sky);
-  }
-
-  /** A pastel-striped planet with a ring, tipped over, hanging above the northern mountains. */
-  private ringedPlanet(): THREE.Group {
-    const c = document.createElement('canvas');
-    c.width = 64;
-    c.height = 256;
-    const ctx = c.getContext('2d') as CanvasRenderingContext2D;
-    const bands = ['#f7b8c8', '#f3d8a8', '#c8b0f0', '#f7c0a0', '#e8a8d8', '#f8e0b8', '#b8c8f0', '#f7b8c8'];
-    bands.forEach((col, i) => {
-      ctx.fillStyle = col;
-      ctx.fillRect(0, i * 32, 64, 32);
-    });
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const group = new THREE.Group();
-    const planet = new THREE.Mesh(new THREE.SphereGeometry(150, 40, 20), new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.55, roughness: 0.9, fog: false }));
-    group.add(planet);
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(200, 330, 64, 1),
-      new THREE.MeshBasicMaterial({ color: 0xf0e0c8, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, fog: false }),
-    );
-    ring.rotation.x = Math.PI / 2 - 0.35;
-    group.add(ring);
-    group.rotation.z = 0.4;
-    group.position.copy(PLANET_DIRECTION).multiplyScalar(3300);
-    return group;
   }
 
   private applySettings(): void {

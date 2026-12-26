@@ -28,8 +28,11 @@ export const timber = (color: number): THREE.MeshStandardMaterial => made(color,
 /** Dressed stone in courses `course` metres high, or concrete if that's 0. `foot`: the height of the ground it stands on, if that's level. */
 export const masonry = (color: number, course = 0, foot?: number): THREE.MeshStandardMaterial => made(color, { masonry: course, foot });
 
-/** Straw: thatched roofs and hay bales. */
+/** A thatched roof. */
 export const thatch = (color: number): THREE.MeshStandardMaterial => made(color, { thatch: true });
+
+/** Hay and straw, baled or strewn. */
+export const straw = (color: number): THREE.MeshStandardMaterial => made(color, { thatch: false });
 
 /** Roof tiles or slates in rows `row` metres apart. */
 export const tiles = (color: number, row = 0.32): THREE.MeshStandardMaterial => made(color, { tiles: row });

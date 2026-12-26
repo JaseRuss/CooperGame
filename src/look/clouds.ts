@@ -180,7 +180,10 @@ float density(vec3 p, float fine) {
   float carve = 60.0 + heap.b * 0.62;
   float inside = (heap.r - max(high, 0.0)) * heap.g - (0.82 - billow) * 1.9 * carve;
   float under = high + (billow - 0.55) * 200.0 - 190.0 * (1.0 - smoothstep(0.0, 420.0, heap.r));
-  return smoothstep(0.0, 1.0, min(inside / 45.0, under / 60.0));
+  // Where it's thin, and in the little scraps, it's torn to wisps you can see through.
+  float wisp = 1.0 - smoothstep(180.0, 760.0, heap.r);
+  if (fine > 0.0) inside -= wisp * textureLod(noise, p.zyx / 260.0, 0.0).g * 90.0;
+  return smoothstep(0.0, 1.0, min(inside / mix(45.0, 210.0, wisp), under / 60.0)) * mix(1.0, 0.5, wisp);
 }
 
 /** Whether there might be any cloud about p: the outside of what the billows could come to. */

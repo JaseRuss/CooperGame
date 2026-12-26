@@ -1,25 +1,28 @@
 import * as THREE from 'three';
 import { CHRISTMAS } from '../core/season';
 import { mulberry32 } from '../utils/rng';
+import { glare } from './film';
 import { sharedSky, SKY_GLSL } from './skyColor';
 
 /**
  * A shaft of light through hazy air. For an open cylinder or cone whose `uv.y` runs from 1 at the
  * lamp to 0 at the far end (as three's do): it's brightest through the middle, where you're
  * looking through most of it, melts away at the edges, and thins out along its length as it spreads.
- * `reach` is how much is left at the end.
+ * `reach` is how much is left at the end. A `marker` isn't a real light, so it's no brighter at night.
  */
-export function beamMaterial(color: THREE.ColorRepresentation, opacity: number, reach = 0.25): THREE.MeshBasicMaterial {
+export function beamMaterial(color: THREE.ColorRepresentation, opacity: number, reach = 0.25, marker = false): THREE.MeshBasicMaterial {
   const mat = new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true, fog: false });
   mat.defines = { BEAM_REACH: reach.toFixed(3) };
+  const dimmed = marker ? glare : { value: 1 };
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.beamDim = dimmed;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vBeamNormal;\nvarying vec3 vBeamView;\nvarying float vBeam;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvBeamNormal = normalMatrix * normal;\nvBeamView = mvPosition.xyz;\nvBeam = 1.0 - uv.y;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vBeamNormal;\nvarying vec3 vBeamView;\nvarying float vBeam;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBeamNormal;\nvarying vec3 vBeamView;\nvarying float vBeam;\nuniform float beamDim;')
       .replace('#include <opaque_fragment>', `float square = abs(dot(normalize(vBeamNormal), normalize(vBeamView)));
-diffuseColor.a *= square * square * (0.4 + 0.6 * square) * 1.9 * mix(1.0, BEAM_REACH, sqrt(clamp(vBeam, 0.0, 1.0))) * smoothstep(1.0, 0.86, vBeam + 0.1 * (1.0 - BEAM_REACH));
+diffuseColor.a *= beamDim * square * square * (0.4 + 0.6 * square) * 1.9 * mix(1.0, BEAM_REACH, sqrt(clamp(vBeam, 0.0, 1.0))) * smoothstep(1.0, 0.86, vBeam + 0.1 * (1.0 - BEAM_REACH));
 // Right up against the glass it fades out rather than filling the picture.
 diffuseColor.a *= smoothstep(0.0, 6.0, length(vBeamView));
 #include <opaque_fragment>`);
@@ -38,7 +41,7 @@ export function lightColumn(radius: number, height: number, color: THREE.ColorRe
   const geometry = new THREE.CylinderGeometry(radius, radius, height, 20, 1, true).translate(0, height / 2, 0);
   const uv = geometry.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
-  return new THREE.Mesh(geometry, beamMaterial(color, opacity, 0.12));
+  return new THREE.Mesh(geometry, beamMaterial(color, opacity, 0.12, true));
 }
 
 /** The pool of light a beam makes where it lands, on a circle: soft at the rim, with a hot middle. */

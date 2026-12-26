@@ -6,6 +6,7 @@ import { buildLounger } from '../../world/Moat';
 import { buildDragonParts, DRAGON_NECK } from '../../entities/KnightModels';
 import { P, v3, box, ball, cyl, glow, WATER, guy, put, built, signboard, alien, fishbowl, greeter, signTexture, shade } from './kit';
 import type { WonderTools, WonderAnim } from './types';
+import { rockGeometry, stoneMaterial } from '../../look/rock';
 
 const BLACK = 0x15161a;
 const PINK = 0xf2a0b4;
@@ -600,7 +601,7 @@ function pond(p: PartBuilder, r: number, rng: () => number): void {
   for (let i = 0; i < Math.round(r * 3); i++) {
     const a = (i / Math.round(r * 3)) * Math.PI * 2;
     const s = 0.5 + rng() * 0.6;
-    p.add(new THREE.DodecahedronGeometry(s, 0), P(0x8a8a90), Math.cos(a) * (r + 0.2), s * 0.4, Math.sin(a) * (r + 0.2), rng(), rng(), rng());
+    p.add(rockGeometry(Math.floor(a * 9), false), stoneMaterial(0x8a8a90, 0), Math.cos(a) * (r + 0.2), s * 0.4, Math.sin(a) * (r + 0.2), rng(), rng(), rng(), s, s, s);
   }
 }
 

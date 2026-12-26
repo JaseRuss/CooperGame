@@ -16,10 +16,13 @@ import { Guards, type Guard, type GuardWorld, type Shot } from '../prison/Guards
 import { VisionCones } from '../prison/VisionCones';
 import { FRIEND_SHOTS, ENEMY_SHOTS, WALLS_ONLY } from '../prison/groups';
 import { loadRequest, saveResult, type JailbreakRequest } from '../core/SiegeSave';
+import { moonDisc, starField } from '../look/lights';
 import { builtOver } from '../look/cover';
 import { Dungeon, DUNGEON_GRASS, START, GATE_HALF, DOOR_Z, YARD_Z, type DungeonCell } from './Dungeon';
 
 const SKY = 0x070b18;
+/** Which way the moon is. */
+const MOON = new THREE.Vector3(-0.56, 0.62, 0.55).normalize();
 const SHOT_RANGE = 220;
 const TRACER_TIME = 0.06;
 const GUARD_DAMAGE = 5;
@@ -115,6 +118,7 @@ export class JailbreakGame {
   private readonly atmosphere: Atmosphere;
   private readonly clock = new THREE.Clock();
   private readonly loadingLabel: HTMLDivElement;
+  private readonly heavens = new THREE.Group();
   private readonly lampLights: THREE.PointLight[] = [];
   private settings: Settings = loadSettings();
   private ready = false;
@@ -194,7 +198,13 @@ export class JailbreakGame {
     this.sun = new THREE.DirectionalLight(0xa8bcff, 2.2);
     this.sun.castShadow = true;
     this.scene.add(this.sun, this.sun.target);
-    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { clouds: 0.4, hills: { tall: 0.05 }, shadows: { near: 24, far: 130 }, reflections: 1 });
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { clouds: 0.4, hills: { tall: 0.05 }, shadows: { near: 24, far: 130 }, reflections: 1, film: { night: 1.55 } });
+    // The stars, and the moon that the light's coming from.
+    this.heavens.add(starField(3600, 640));
+    const moon = moonDisc(128);
+    moon.position.copy(MOON).multiplyScalar(610);
+    this.heavens.add(moon);
+    this.scene.add(this.heavens);
     for (let i = 0; i < LAMP_LIGHTS; i++) {
       const light = new THREE.PointLight(0xffc890, 0, 36, 2);
       this.scene.add(light);
@@ -700,7 +710,8 @@ export class JailbreakGame {
 
   private updateAtmosphere(): void {
     const p = this.player.position;
-    this.sun.position.set(p.x - 28, 60, p.z + 24);
+    this.sun.position.set(p.x, 0, p.z).addScaledVector(MOON, 80);
+    this.heavens.position.copy(this.camera.position);
     this.sun.target.position.set(p.x, 0, p.z);
     this.sun.target.updateMatrixWorld();
     // The few real lights hop between the torches nearest him.
@@ -712,7 +723,7 @@ export class JailbreakGame {
         return;
       }
       l.position.set(t.x, t.y + 1, t.z);
-      l.intensity = 40 + Math.sin(this.time * 9 + i * 2) * 1.5;
+      l.intensity = 44 + Math.sin(this.time * 9 + i * 2) * 3 + Math.sin(this.time * 23.7 + i * 5) * 2.5;
     });
   }
 

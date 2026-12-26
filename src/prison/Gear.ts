@@ -85,7 +85,7 @@ function buildModel(id: GearId): THREE.Group {
 export class Gear {
   readonly group = new THREE.Group();
   private readonly items: Item[] = [];
-  private readonly beamMaterial = beamMaterial(0xffc040, 0.2, 0.1);
+  private readonly beamMaterial = beamMaterial(0xffc040, 0.32, 0.1, true);
   private readonly ringMaterial = new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
 
   constructor(spots: GearSpot[]) {

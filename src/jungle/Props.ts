@@ -9,6 +9,7 @@ import { christmasTree, festiveMesh, put, snowman } from '../look/festive';
 import { frost } from '../look/ground';
 import { canvasCloth, ironwork, masonry, sacking, thatch, timber } from '../look/aged';
 import { flame } from '../look/fire';
+import { rockGeometry, stoneMaterial } from '../look/rock';
 
 const WOOD = 0x8b5e38;
 const WOOD_DARK = 0x5a3b24;
@@ -385,14 +386,13 @@ export function buildCamp(scene: THREE.Scene, solids: Solids, x: number, z: numb
   const canvas = canvasCloth(color);
   const wood = timber(WOOD);
   const iron = ironwork(0x4a4d52);
-  const stone = masonry(0x8a8d90, 0.3, 0);
   const p = new PartBuilder();
 
   // Fire pit.
   const fire = at(0, 2.5);
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
-    p.add(new THREE.DodecahedronGeometry(0.3, 0), stone, fire.x + Math.cos(a) * 0.8, 0.2, fire.z + Math.sin(a) * 0.8);
+    p.add(rockGeometry(i, false), stoneMaterial(0x7a7970, 0.2), fire.x + Math.cos(a) * 0.82, 0.12, fire.z + Math.sin(a) * 0.82, i, i * 2.1, 0, 0.3, 0.24, 0.28);
   }
   p.add(new THREE.CylinderGeometry(0.1, 0.1, 1.3, 5).rotateZ(Math.PI / 2), timber(WOOD_DARK), fire.x, 0.25, fire.z, 0, 0.6);
   p.add(new THREE.CylinderGeometry(0.1, 0.1, 1.3, 5).rotateZ(Math.PI / 2), timber(WOOD_DARK), fire.x, 0.25, fire.z, 0, -0.6);

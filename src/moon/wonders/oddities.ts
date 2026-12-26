@@ -6,6 +6,7 @@ import { makeCrate } from '../Buggy';
 import { bulldozer, steamroller, dumpTruck, cementMixer } from '../RoadMachines';
 import { P, v3, box, ball, cyl, glow, WATER, guy, put, built, signboard, alien, greeter, signTexture, panel, ufo, twinkle, checkTexture } from './kit';
 import type { WonderTools, WonderAnim } from './types';
+import { rockGeometry, stoneMaterial } from '../../look/rock';
 
 const ARMIES = [ARMY_GREEN, ARMY_RED, ARMY_TAN, ARMY_BLUE];
 const BLACK = 0x15161a;
@@ -630,7 +631,7 @@ export function rainbowEnd(g: THREE.Group, tools: WonderTools): WonderAnim {
 /** At the valley's very edge, a soldier on a camping stool fishing for stars. He's caught one. */
 export function starFishing(g: THREE.Group, tools: WonderTools): WonderAnim {
   g.add(built((p) => {
-    for (let i = 0; i < 5; i++) p.add(new THREE.DodecahedronGeometry(1.4 + (i % 3) * 0.6, 0), P(0x8a8a90), -4 + i * 2.2, 0.6, -2 - (i % 2), i, i * 2, 0);
+    for (let i = 0; i < 5; i++) p.add(rockGeometry(i), stoneMaterial(0x8a8a90, 0), -4 + i * 2.2, 0.6, -2 - (i % 2), i, i * 2, 0, 1.4 + (i % 3) * 0.6, 1.4 + (i % 3) * 0.6, 1.4 + (i % 3) * 0.6);
     // The stool, the tackle box and a bucket of stars.
     p.add(cyl(0.5, 0.5, 0.12, 12), P(0x3a6ed8), 0, 0.9, 1);
     for (const s of [-1, 1]) p.beam(v3(s * 0.4, 0, 0.6), v3(-s * 0.3, 0.85, 1.4), 0.08, P(0x9aa0a8), true);
@@ -753,8 +754,8 @@ export function welcomeArch(g: THREE.Group, tools: WonderTools): WonderAnim {
 export function echoCanyon(g: THREE.Group, tools: WonderTools): WonderAnim {
   const rockY = tools.groundAt(0, 0);
   g.add(built((p) => {
-    p.add(new THREE.DodecahedronGeometry(2.4, 0), P(0x8a8a90), 0, rockY + 0.6, 0, 0.3, 0.5, 0);
-    p.add(new THREE.DodecahedronGeometry(1.4, 0), P(0x7a7a80), 2, rockY + 0.3, 1.2, 1, 0.2, 0);
+    p.add(rockGeometry(1), stoneMaterial(0x8a8a90, 0), 0, rockY + 0.6, 0, 0.3, 0.5, 0, 2.4, 2.4, 2.4);
+    p.add(rockGeometry(4), stoneMaterial(0x8a8a90, 0), 2, rockY + 0.3, 1.2, 1, 0.2, 0, 1.4, 1.4, 1.4);
   }));
   tools.solid(0, 0, 2.4, 3);
   const shouter = put(g, guy(ARMY_GREEN, 'wave'), 0, rockY + 2.5, 0, Math.PI / 2);

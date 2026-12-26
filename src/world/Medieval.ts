@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { PartBuilder, tubeX, tubeZ } from '../utils/modelKit';
 import { plastic, shade } from '../utils/plastic';
 import { frost } from '../look/ground';
-import { ironwork, masonry, thatch, tiles, timber } from '../look/aged';
+import { ironwork, masonry, straw, thatch, tiles, timber } from '../look/aged';
 
 /**
  * The knights mission's buildings, all made in code: castle walls and towers, keeps, great halls,
@@ -389,8 +389,8 @@ export function buildHayCart(): THREE.Group {
       for (let i = 0; i < 6; i++) p.add(box(0.1, 1.6, 0.1), wood(), s * 1.45, 0.9, 0.3, (i / 6) * Math.PI);
       p.beam(new THREE.Vector3(s * 0.6, 1.1, -2), new THREE.Vector3(s * 0.5, 0.5, -4.4), 0.14, woodDark());
     }
-    p.add(new THREE.SphereGeometry(1.5, 14, 10), thatch(HAY), 0, 1.9, 0, 0, 0, 0, 0.9, 0.7, 1.4);
-    p.add(new THREE.SphereGeometry(1, 12, 8), thatch(shade(HAY, 0.9)), 0.3, 2.6, 0.6, 0, 0, 0, 1, 0.6, 1);
+    p.add(new THREE.SphereGeometry(1.5, 14, 10), straw(HAY), 0, 1.9, 0, 0, 0, 0, 0.9, 0.7, 1.4);
+    p.add(new THREE.SphereGeometry(1, 12, 8), straw(shade(HAY, 0.9)), 0.3, 2.6, 0.6, 0, 0, 0, 1, 0.6, 1);
   });
 }
 

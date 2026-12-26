@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PartBuilder } from '../utils/modelKit';
 import { plastic, shade } from '../utils/plastic';
 import { createPoseFigure } from '../entities/Soldier';
+import { rockGeometry, stoneMaterial } from '../look/rock';
 
 /** A road-building machine: its model (front toward +Z), and the parts that turn as it drives. */
 export interface Machine {
@@ -94,7 +95,7 @@ export function dumpTruck(color: number): Machine {
   p.add(new THREE.BoxGeometry(2.6, 1.8, 1.8), body, 0, 2.0, 2.2);
   p.add(new THREE.BoxGeometry(2.4, 0.8, 0.1), plastic(0x9fd4f0), 0, 2.4, 3.12);
   p.add(new THREE.BoxGeometry(2.8, 1.5, 3.8), plastic(HAZARD), 0, 2.0, -1.1);
-  for (let i = 0; i < 9; i++) p.add(new THREE.DodecahedronGeometry(0.45 + (i % 3) * 0.12, 0), plastic(0x8a8a90), -0.8 + (i % 3) * 0.8, 2.9, -2.3 + Math.floor(i / 3) * 1.1, i, i * 2, 0);
+  for (let i = 0; i < 9; i++) p.add(rockGeometry(i, false).clone().scale(0.45 + (i % 3) * 0.12, 0.45 + (i % 3) * 0.12, 0.45 + (i % 3) * 0.12), stoneMaterial(0x8a8a90, 0), -0.8 + (i % 3) * 0.8, 2.9, -2.3 + Math.floor(i / 3) * 1.1, i, i * 2, 0);
   const driver = createPoseFigure(color, 'stand', true);
   driver.scale.setScalar(0.62);
   driver.position.set(0, 1.35, 2.1);

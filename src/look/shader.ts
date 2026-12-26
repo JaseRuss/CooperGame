@@ -97,12 +97,12 @@ function install(): void {
   varying vec4 vPaint; // rgb, and how much it glows (-1: not painted)
   const vec3 TOY_PALETTE[${NAMES.length}] = vec3[${NAMES.length}](${NAMES.map((n) => glsl(PALETTE[n])).join(', ')});
 #endif
-#if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER)
+#if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER) || defined(TOY_TRACK)
   varying vec2 vRoad; // metres from the middle (or the water's edge), and along it
 #endif
 `;
   chunk.uv_vertex += `
-#if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER)
+#if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER) || defined(TOY_TRACK)
   vRoad = uv;
 #endif
 #ifdef TOY_PAINT
@@ -119,15 +119,15 @@ function install(): void {
 #ifdef TOY_PAINT
   varying vec4 vPaint;
 #endif
-#if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER)
+#if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER) || defined(TOY_TRACK)
   varying vec2 vRoad;
 #endif
-#ifdef TOY_GROUND_EARTH
+#if defined(TOY_GROUND_EARTH) || defined(TOY_REGOLITH)
   struct ToySoil { highp sampler2DArray look; highp sampler2DArray shape; };
   uniform ToySoil toySoil;
   uniform vec3 toyMeadow;
 #endif
-#if defined(TOY_SNOW) || defined(TOY_GROUND_EARTH) || defined(TOY_GROUND_SNOW) || defined(TOY_STONE) || defined(TOY_AGED)
+#if defined(TOY_SNOW) || defined(TOY_GROUND_EARTH) || defined(TOY_GROUND_SNOW) || defined(TOY_STONE) || defined(TOY_AGED) || defined(TOY_REGOLITH)
   #define TOY_WORLD
   float toySnowCover = 0.0;
 ${TOY_NOISE}
@@ -139,6 +139,65 @@ vec3 toyBumped(vec3 up, vec3 at, float tall) {
   vec3 r2 = cross(up, dx);
   float det = dot(dx, r1);
   return normalize(abs(det) * up - sign(det) * (dFdx(tall) * r1 + dFdy(tall) * r2));
+}
+#endif
+#ifdef TOY_REGOLITH
+/** How much of the sun gets here past the rims and stones that are only drawn on (see Sunlight). */
+float toySunlit = 1.0;
+/**
+ * Craters, at most one to a cell this wide, each somewhere different in it. Gives the ground's slope
+ * there (xy) and how fresh the crater is by its rim (z). sun: which way it is over the ground (xy), and how steeply it comes down (z).
+ */
+vec3 toyPits(vec2 at, float cell, float seed, vec3 sun, float seen) {
+  vec2 id = floor(at / cell);
+  float size = toyHash(id + seed);
+  if (size < 0.38) return vec3(0.0);
+  size = (size - 0.38) / 0.62;
+  float r = cell * (0.045 + 0.215 * size * size * size);
+  vec2 middle = vec2(toyHash(id + seed + 17.3), toyHash(id + seed + 41.7)) - 0.5;
+  vec2 d = at - (id + 0.5 + middle * (1.0 - 3.4 * r / cell)) * cell;
+  float far = length(d);
+  // (Not quite round.)
+  float q = far / (r * (0.9 + 0.2 * toyNoise(d / r * 1.3 + id * 5.0).x));
+  if (q > 1.7) return vec3(0.0);
+  // The old ones are worn almost flat.
+  float fresh = toyHash(id + seed + 70.0);
+  float steep = mix(0.05, 0.38, fresh * fresh * fresh) * seen;
+  float soft = mix(0.42, 0.24, fresh);
+  float rim = exp(-pow((q - 1.0) / soft, 2.0));
+  float slope = 2.0 * q * (1.0 - smoothstep(1.02 - soft, 0.96 + soft * 0.6, q)) - 0.84 / (soft * soft) * (q - 1.0) * rim;
+  if (q < 1.0) {
+    // The near wall's in the shadow of its own rim.
+    float ahead = dot(d, sun.xy);
+    float over = -ahead + sqrt(max(ahead * ahead + r * r - far * far, 0.0));
+    float rise = steep * r * (1.36 - q * q);
+    toySunlit *= mix(1.0, smoothstep(-0.05, 0.05, (over * sun.z - rise) / r), seen);
+  }
+  return vec3(d / max(far, 0.001) * slope * steep, rim * fresh * fresh * seen);
+}
+/** Stones lying about, at most one to a cell, each with its shadow: how much it's a stone here (z), and its slope (xy). */
+vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
+  vec2 id = floor(at / cell);
+  float size = toyHash(id + seed);
+  if (size < 0.35) return vec3(0.0);
+  size = (size - 0.35) / 0.65;
+  float r = cell * (0.02 + 0.1 * size * size * size);
+  vec2 d = at - (id + 0.5 + (vec2(toyHash(id + seed + 3.7), toyHash(id + seed + 9.1)) - 0.5) * 0.45) * cell;
+  if (dot(d, d) > cell * cell * 0.1) return vec3(0.0);
+  vec3 knobbly = toyNoise(d / r * 1.15 + id * 3.0 + seed);
+  float q = length(d) / (r * (0.72 + 0.6 * knobbly.x));
+  float high = r * (0.7 + 0.5 * toyHash(id + seed + 5.0));
+  float behind = -dot(d, sun.xy);
+  float beside = abs(dot(d, vec2(-sun.y, sun.x)));
+  float reach = high / sun.z;
+  if (behind > 0.0) {
+    // Round-ended, and softer the further it is from the stone.
+    float t = behind / (reach + r * 0.3);
+    float in0 = length(vec2(beside / (r * 0.94), max(t - 0.25, 0.0) / 0.75));
+    toySunlit *= 1.0 - seen * smoothstep(0.62, 0.8, q) * (1.0 - smoothstep(0.92 - 0.3 * t, 1.04, in0));
+  }
+  float stone = 1.0 - smoothstep(0.86, 1.0, q);
+  return vec3((-d / r * 1.1 + (knobbly.yz) * 0.55) * stone, stone) * seen;
 }
 #endif
 `;
@@ -183,10 +242,10 @@ vec3 toyBumped(vec3 up, vec3 at, float tall) {
       vec2 cell = vec2(board, floor(run / 0.8));
       float knot = length(vec2((within - 0.3 - 0.4 * toyHash(cell + 3.0)) * 0.18, (run / 0.8 - cell.y - 0.5) * 0.34));
       float knotty = step(0.6, toyHash(cell));
-      float rings = toyNoise(vec2(within * 9.0 + bend * 3.0 + id * 20.0 + knotty * 2.2 * exp(-knot * 30.0), run * 0.6)).x;
+      float rings = toyNoise(vec2(within * 6.0 + bend * 3.0 + id * 20.0 + knotty * 2.2 * exp(-knot * 30.0), run * 0.6)).x;
       float fibre = toyNoise(vec2(vRoad.x * 140.0, run * 4.0)).x;
       float gap = (1.0 - smoothstep(0.02, 0.05 + px * 5.0, min(within, 1.0 - within))) / (1.0 + px * 40.0);
-      c *= 0.72 + 0.36 * id + (rings - 0.5) * 0.55 + (fibre - 0.5) * 0.5 * close;
+      c *= 0.72 + 0.36 * id + (rings - 0.5) * 0.36 + (fibre - 0.5) * 0.3 * close;
       c *= 1.0 - knotty * smoothstep(0.034, 0.012, knot) * 0.55 * close;
       // The weather turns it silver.
       c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.08, 1.0, 0.9), 0.2 + 0.4 * cloudy);
@@ -237,15 +296,26 @@ vec3 toyBumped(vec3 up, vec3 at, float tall) {
       roughnessFactor = 0.93;
     #endif
     #ifdef TOY_THATCH
-      // Bundles of straw in layers, each lying over the one below.
-      float across = on.x + (toyNoise(on * 1.3).x - 0.5) * 0.12;
-      float layer = on.y / 0.36 + (toyNoise(vec2(on.x * 2.6, floor(on.y / 0.36) * 7.0)).x - 0.5) * 0.9;
-      float lap = fract(layer);
-      float straw = toyNoise(vec2(across * 52.0, on.y * 3.4 + floor(layer) * 9.0)).x;
-      float bundle = toyNoise(vec2(across * 9.0, floor(layer) * 5.0)).x;
-      c *= (0.5 + 0.5 * mix(0.5, straw, close) + 0.32 * bundle) * mix(0.6, 1.12, smoothstep(0.0, 0.5, lap)) * (0.75 + 0.45 * cloudy);
-      c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.05, 1.0, 0.86), 0.35 * cloudy);
-      tall = straw * 0.012 * close + bundle * 0.02 + lap * -0.03;
+      #if TOY_THATCH > 0
+        // Bundles of straw in layers, each lying over the one below.
+        float across = on.x + (toyNoise(on * 1.3).x - 0.5) * 0.12;
+        float layer = on.y / 0.42 + (toyNoise(vec2(on.x * 0.9, 3.0)).x - 0.5) * 0.3 + (toyNoise(vec2(on.x * 7.0, 9.0)).x - 0.5) * 0.35;
+        float lap = fract(layer);
+        float lapped = smoothstep(0.0, 0.2, lap) * mix(1.0, 0.86, lap);
+        float straw = toyNoise(vec2(across * 60.0, on.y * 2.6 + floor(layer) * 9.0)).x;
+        float bundle = toyNoise(vec2(across * 9.0, floor(layer) * 5.0 + on.y)).x;
+      #else
+        // A bale: stalks lying all ways, but mostly along it.
+        float lapped = 1.0;
+        float lap = 0.0;
+        vec2 bent = on + (toyNoise(on * 3.0).yz) * 0.05;
+        float straw = toyNoise(vec2(bent.x * 5.0 + bent.y * 9.0, bent.y * 62.0 - bent.x * 12.0)).x * 0.5 + toyNoise(vec2(bent.x * 13.0 - bent.y * 6.0, bent.y * 48.0 + bent.x * 26.0) + 7.0).x * 0.5;
+        float bundle = toyNoise(on * 6.0).x;
+      #endif
+      float seen = mix(0.5, straw, max(close, 0.25));
+      c *= (0.34 + 0.72 * seen + 0.36 * bundle) * mix(0.62, 1.1, lapped) * (0.75 + 0.45 * cloudy);
+      c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.05, 1.0, 0.86), 0.45 * cloudy);
+      tall = straw * 0.012 * close + bundle * 0.02 + lapped * 0.02;
       roughnessFactor = 1.0;
     #endif
     #ifdef TOY_TILES
@@ -353,6 +423,84 @@ vec3 toyBumped(vec3 up, vec3 at, float tall) {
     roughnessFactor = mix(roughnessFactor, 0.82, toySnowCover);
     totalEmissiveRadiance *= 1.0 - toySnowCover;
     toySlope = (broad.yz * 0.16 + fine.yz * 0.1 * toyNear) * toySnowCover;
+  }
+  #endif
+  #ifdef TOY_REGOLITH
+  {
+    // The Moon: grey dust, pitted at every size by craters, the big ones too far apart to be worth building.
+    vec2 at = toyAt.xz;
+    vec3 sun = vec3(0.6, 0.8, 0.6);
+    #if NUM_DIR_LIGHTS > 0
+      vec3 toSun = (vec4(directionalLights[0].direction, 0.0) * viewMatrix).xyz;
+      float flat0 = max(length(toSun.xz), 0.001);
+      sun = vec3(toSun.xz / flat0, max(toSun.y / flat0, 0.05));
+    #endif
+    float smoothed = 0.0; // how far it's been rolled flat
+    #ifdef TOY_TRACK
+      float edge = TOY_TRACK - abs(vRoad.x) + (toyNoise(at * 0.7).x - 0.5) * 1.3 + (toyNoise(at * 3.1).x - 0.5) * 0.7;
+      edge = min(edge, vRoad.y * 0.8 + 0.3); // (and rounded off where it starts)
+      if (edge < 0.1 + 0.35 * toyNoise(at * 11.0).x) discard;
+      smoothed = smoothstep(0.2, 1.6, edge);
+    #endif
+    vec3 pits = vec3(0.0);
+    #define TOY_SEEN(cell) (1.0 - smoothstep((cell) * 16.0, (cell) * 46.0, toyFar))
+    // (Each size on a grid turned a different way, or you'd see it.)
+    float rough = 1.0 - smoothed;
+    pits += toyPits(at, 46.0, 3.0, sun, TOY_SEEN(46.0) * rough);
+    mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
+    vec3 pit = toyPits(turn * at, 13.0, 31.0, vec3(turn * sun.xy, sun.z), TOY_SEEN(13.0) * rough);
+    pits += vec3(pit.xy * turn, pit.z);
+    turn = mat2(0.28, 0.96, -0.96, 0.28);
+    pit = toyPits(turn * at, 4.1, 57.0, vec3(turn * sun.xy, sun.z), TOY_SEEN(4.1) * rough);
+    pits += vec3(pit.xy * turn, pit.z);
+    pits += toyPits(at + 0.7, 1.35, 83.0, sun, TOY_SEEN(1.35) * (1.0 - 0.7 * smoothed));
+    turn = mat2(0.6, 0.8, -0.8, 0.6);
+    pit = toyPits(turn * at, 0.43, 11.0, vec3(turn * sun.xy, sun.z), TOY_SEEN(0.43) * (1.0 - 0.5 * smoothed));
+    pits += vec3(pit.xy * turn, pit.z);
+    vec3 broad = toyNoise(at * 0.031 + 3.0);
+    vec3 mid = toyNoise(at * 0.23 + 9.0);
+    vec3 clods = toyNoise(at * 1.9);
+    vec3 crumbs = toyNoise(mat2(0.8, 0.6, -0.6, 0.8) * at * 5.3 + 4.0) * 0.6 + toyNoise(turn * at * 9.1) * 0.4;
+    // Close to, it's the grain of real earth (see soil.ts), at two sizes and angles.
+    vec2 one = at * 0.42;
+    vec2 two = turn * at * 0.273 + 0.37;
+    float blend = smoothstep(0.38, 0.62, toyNoise(at * 0.55 + 3.0).x);
+    vec4 grit = mix(texture(toySoil.shape, vec3(one, 1.0)), texture(toySoil.shape, vec3(two, 1.0)), blend);
+    float speck = mix(texture(toySoil.look, vec3(one, 1.0)).g, texture(toySoil.look, vec3(two, 1.0)).g, blend) * 2.5;
+    float n1 = 1.0 - smoothstep(60.0, 200.0, toyFar);
+    float n2 = 1.0 - smoothstep(14.0, 48.0, toyFar);
+    // (Nothing that size stays sharp on the side of a mountain.)
+    pits *= mix(0.35, 1.0, smoothstep(0.86, 0.97, toyUp.y));
+    toySlope = pits.xy + (mid.yz * 0.2 * (1.0 - 0.75 * smoothstep(60.0, 420.0, toyFar)) + clods.yz * 0.26 * n1 + crumbs.yz * 0.2 * n2) * (1.0 - 0.72 * smoothed) + (grit.xy - 0.5) * 1.9 * n1 * (1.0 - 0.45 * smoothed);
+    vec3 stones = vec3(0.0);
+    if (toyFar < 110.0) stones += toyPebbles(at + 5.0, 2.7, 19.0, sun, TOY_SEEN(2.4) * rough);
+    if (toyFar < 36.0) {
+      pit = toyPebbles(turn * at, 0.72, 47.0, vec3(turn * sun.xy, sun.z), TOY_SEEN(0.78) * (1.0 - 0.8 * smoothed));
+      stones += vec3(pit.xy * turn, pit.z);
+    }
+    toySlope = mix(toySlope, stones.xy, min(stones.z, 1.0));
+    float tone = 0.72 + 0.34 * broad.x + 0.18 * mid.x + 0.2 * (clods.x - 0.5) * n1 + 0.24 * (crumbs.x - 0.5) * n2 + pits.z * 0.3 + min(stones.z, 1.0) * 0.2;
+    tone *= mix(1.0, mix(1.0, speck, 0.55) * mix(1.0, grit.b, 0.8), n1);
+    #ifdef TOY_TRACK
+      // Packed down, and darker for it, with the marks of tyres.
+      tone *= mix(1.0, 0.72, smoothed);
+      diffuseColor.rgb = mix(vec3(0.36, 0.355, 0.342), diffuseColor.rgb, smoothed); // the plain's own grey at the edge
+      #ifdef TOY_TRACK_RUTS
+        float weave = (toyNoise(vec2(vRoad.y * 0.045, 4.0)).x - 0.5) * 1.6;
+        for (int i = 0; i < 2; i++) {
+          float off = vRoad.x - (i == 0 ? weave : 0.9 - weave * 1.4);
+          float wheel = abs(abs(off) - 1.05);
+          float mark = (1.0 - smoothstep(0.16, 0.24, wheel)) * smoothed;
+          float tread = fract((vRoad.y + wheel * 0.8) / 0.19);
+          tone *= 1.0 - mark * (0.16 + 0.24 * step(0.5, tread) * (1.0 - smoothstep(9.0, 30.0, toyFar)));
+          toySlope *= 1.0 - mark * 0.7;
+        }
+      #endif
+    #endif
+    // Dust throws light back the way it came, so it's brightest round your own shadow.
+    float back = max(dot(normalize(vViewPosition), normalize((viewMatrix * vec4(sun.x, sun.z, sun.y, 0.0)).xyz)), 0.0);
+    diffuseColor.rgb *= tone * (1.0 + 0.35 * pow(back, 14.0));
+    roughnessFactor = 1.0;
   }
   #endif
   #if defined(TOY_GROUND_EARTH) || defined(TOY_GROUND_SNOW)
@@ -515,6 +663,10 @@ vec3 toyBumped(vec3 up, vec3 at, float tall) {
   for (const lit of [THREE.ShaderLib.standard, THREE.ShaderLib.physical]) Object.assign(lit.uniforms, { toySoil: { value: soil }, toyMeadow: { value: meadowShade.value } });
   // Snow isn't glossy, whatever it's lying on.
   chunk.lights_physical_fragment += `
+#ifdef TOY_REGOLITH
+  material.specularF90 = 0.0;
+  material.specularColor *= 0.1;
+#endif
 #ifdef TOY_GROUND_EARTH
   // Earth and grass are too rough and broken up to shine at a low angle, except where they're wet.
   material.specularF90 = mix(1.0, 0.12, smoothstep(0.3, 0.7, roughnessFactor));
@@ -583,6 +735,15 @@ export function snowy<T extends THREE.Material>(mat: T, amount = 1, from = 0.55,
   return mat;
 }
 
+/**
+ * The Moon's dust, craters and stones. For a \`track\` packed down over it, give half its width: its
+ * uv must be metres from its middle, and along it. \`ruts\` are the marks of wheels.
+ */
+export function regolith<T extends THREE.Material>(mat: T, track?: number, ruts = false): T {
+  define(mat, { TOY_REGOLITH: '', ...(track === undefined ? {} : { TOY_TRACK: track.toFixed(3) }), ...(ruts ? { TOY_TRACK_RUTS: '' } : {}) });
+  return mat;
+}
+
 export type Ground = 'grass' | 'mud' | 'grit' | 'litter' | 'snow';
 
 /**
@@ -645,7 +806,8 @@ export type Stuff =
   | { timber: true }
   /** Stone in courses this many metres high, or 0 for concrete and render. `foot` is the height of the ground it stands on, if that's level. */
   | { masonry: number; foot?: number }
-  | { thatch: true }
+  /** Straw: a thatched roof, or (false) a bale of it. */
+  | { thatch: boolean }
   /** Roof tiles or slates, in rows this many metres apart. */
   | { tiles: number }
   | { hedge: true }
@@ -661,7 +823,7 @@ export function agedDetail<T extends THREE.Material>(mat: T, stuff: Stuff): T {
   const more: Record<string, string> =
     'timber' in stuff ? { TOY_TIMBER: '' }
     : 'masonry' in stuff ? { TOY_MASONRY: stuff.masonry.toFixed(3), ...(stuff.foot === undefined ? {} : { TOY_MASONRY_FOOT: stuff.foot.toFixed(3) }) }
-    : 'thatch' in stuff ? { TOY_THATCH: '' }
+    : 'thatch' in stuff ? { TOY_THATCH: stuff.thatch ? '1' : '0' }
     : 'sand' in stuff ? { TOY_SAND: `vec2(${stuff.sand[0].toFixed(2)}, ${stuff.sand[1].toFixed(1)})` }
     : 'hedge' in stuff ? { TOY_HEDGE: '' }
     : 'tiles' in stuff ? { TOY_TILES: stuff.tiles.toFixed(3) }

@@ -22,8 +22,9 @@ import { CHRISTMAS } from '../core/season';
 import { christmasTree, festiveMesh, lightString, put, snowman, v3, wreath, type Parts } from '../look/festive';
 import { frost, groundMaterial, pavedMaterial } from '../look/ground';
 import { addShelter } from '../look/Snowfall';
-import { ironwork, masonry, thatch, timber } from '../look/aged';
+import { ironwork, masonry, straw, thatch, timber } from '../look/aged';
 import { flame } from '../look/fire';
+import { rockGeometry, stoneMaterial } from '../look/rock';
 
 /** The courtyard: inside the walls it runs from -YARD_X to YARD_X across and -YARD_Z to YARD_Z deep. */
 export const YARD_X = 35.5;
@@ -327,7 +328,7 @@ export class Dungeon {
       const x = (i - (count - 1) / 2) * CELL_PITCH;
       p.add(new THREE.BoxGeometry(CELL_WIDTH - 0.6, 4, 0.1), gloom, x, 2, frontZ + 0.06);
       p.add(new THREE.BoxGeometry(CELL_WIDTH, 0.7, CELL_DEPTH), stoneDark, x, 4.05, frontZ + CELL_DEPTH / 2); // roof of the alcove
-      p.add(new THREE.BoxGeometry(CELL_WIDTH - 1, 0.25, CELL_DEPTH - 0.6), thatch(0xc8a050), x, 0.14, frontZ + CELL_DEPTH / 2); // straw
+      p.add(new THREE.BoxGeometry(CELL_WIDTH - 1, 0.25, CELL_DEPTH - 0.6), straw(0xc8a050), x, 0.14, frontZ + CELL_DEPTH / 2); // straw
       // A chain hanging on the back wall.
       p.add(new THREE.BoxGeometry(0.1, 1.6, 0.08), iron, x + 1.6, 3.1, frontZ + 0.15);
       p.add(new THREE.TorusGeometry(0.2, 0.04, 6, 10), iron, x + 1.6, 2.2, frontZ + 0.15);
@@ -427,7 +428,7 @@ export class Dungeon {
     const wood = timber(WOOD);
     const woodDark = timber(WOOD_DARK);
     const iron = ironwork(IRON);
-    const hay = thatch(0xe3c45a);
+    const hay = straw(0xe3c45a);
     const crate = (x: number, z: number, s: number, yaw: number) => {
       p.add(new THREE.BoxGeometry(2 * s, 1.6 * s, 2 * s), wood, x, 0.8 * s, z, 0, yaw);
       p.add(new THREE.BoxGeometry(2.1 * s, 0.18 * s, 2.1 * s), woodDark, x, 0.3 * s, z, 0, yaw);
@@ -459,7 +460,7 @@ export class Dungeon {
     const wood = timber(WOOD);
     const woodDark = timber(WOOD_DARK);
     const iron = ironwork(IRON);
-    const hay = thatch(0xe3c45a);
+    const hay = straw(0xe3c45a);
     const crate = (x: number, z: number, s: number, yaw: number) => {
       p.add(new THREE.BoxGeometry(2 * s, 1.6 * s, 2 * s), wood, x, 0.8 * s, z, 0, yaw);
       p.add(new THREE.BoxGeometry(2.1 * s, 0.18 * s, 2.1 * s), woodDark, x, 0.3 * s, z, 0, yaw);
@@ -513,13 +514,13 @@ export class Dungeon {
   private buildWelshHold(): void {
     const p = new PartBuilder();
     const rubble = masonry(0x9a9482, 0.34, 0);
-    const straw = thatch(0xcfa85a);
+    const thatched = thatch(0xcfa85a);
     const dark = plastic(GLOOM);
     const house = (x: number, z: number, yaw: number) => {
       const g = new PartBuilder();
       g.add(new THREE.CylinderGeometry(4.3, 4.6, 3, 16), rubble, 0, 1.5, 0);
       g.add(new THREE.CylinderGeometry(5.6, 5.6, 0.3, 16), timber(0x7a5a3a), 0, 3.1, 0);
-      g.add(new THREE.ConeGeometry(5.8, 4.8, 16), straw, 0, 5.4, 0);
+      g.add(new THREE.ConeGeometry(5.8, 4.8, 16), thatched, 0, 5.4, 0);
       g.add(new THREE.CylinderGeometry(0.5, 0.7, 0.8, 8), dark, 0, 8, 0);
       for (let i = 0; i < 9; i++) g.add(new THREE.BoxGeometry(0.1, 3.2, 0.1), thatch(0xb89a50), Math.cos(i) * 2.2, 4.8, Math.sin(i) * 2.2 + 1);
       g.add(new THREE.BoxGeometry(1.5, 2.2, 0.3), timber(WOOD_DARK), 0, 1.1, 4.5);
@@ -537,7 +538,7 @@ export class Dungeon {
     // The fire pit: a ring of stones, logs, and a flame the torches' lights pick up.
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
-      p.add(new THREE.SphereGeometry(0.42, 6, 5), rubble, -6.5 + Math.cos(a) * 1.7, 0.3, 14 + Math.sin(a) * 1.7);
+      p.add(rockGeometry(i), stoneMaterial(0x7d786c, 0.1), -6.5 + Math.cos(a) * 1.75, 0.22, 14 + Math.sin(a) * 1.75, i, i * 2.1, 0, 0.46, 0.36, 0.42);
     }
     for (let i = 0; i < 5; i++) p.add(new THREE.CylinderGeometry(0.16, 0.16, 2, 6).rotateZ(Math.PI / 2), timber(WOOD_DARK), -6.5, 0.3 + (i % 2) * 0.25, 14, 0, (i / 5) * Math.PI, 0);
     p.buildInto(this.group);
