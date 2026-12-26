@@ -37,7 +37,7 @@ export function linePaint(color: number, params: THREE.MeshStandardMaterialParam
 }
 
 /** A road or a track `width` metres wide: see `roadDetail` for how its geometry's `uv` should run. */
-export function roadMaterial(width: number, look: { tarmac?: number; dirt?: number; weeds?: number; line?: number; edges?: boolean; ragged?: number; trodden?: boolean; yard?: boolean }, params: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
+export function roadMaterial(width: number, look: { tarmac?: number; dirt?: number; weeds?: number; line?: number; edges?: boolean; ragged?: number; trodden?: boolean; yard?: boolean; wooded?: boolean }, params: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ roughness: 1, color: look.dirt ?? 0x4a4d50, ...params });
   if (CHRISTMAS) mat.color.lerp(new THREE.Color(SLUSH), 0.45);
   const soft = look.tarmac === undefined && !look.yard;

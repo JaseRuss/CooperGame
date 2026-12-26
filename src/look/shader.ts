@@ -1183,10 +1183,19 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
           #else
             diffuseColor.rgb = mix(diffuseColor.rgb, TOY_ROAD_WEEDS * turf.rgb * 2.5, min(weeds, 1.0) * 0.8);
           #endif
-          float wetRut = rut * smoothstep(0.5, 0.75, toyNoise(at * 0.16 + 60.0).x) * TOY_GROUND_WET * 1.6;
-          roughnessFactor = mix(roughnessFactor, 0.07, min(wetRut, 1.0));
-          toySlope *= 1.0 - min(wetRut, 1.0) * 0.95;
-          diffuseColor.rgb *= 1.0 - min(wetRut, 1.0) * 0.35;
+          // Rain stands in the bottoms of the ruts: with an edge as crisp as water's, and dark mud round it.
+          float standing = rut * 0.8 + (toyNoise(at * 2.3 + 6.0).x - 0.5) * 0.55 + (toyNoise(at * 9.0 + 2.0).x - 0.5) * 0.2 * toyNear
+            - mix(1.5, 0.3, smoothstep(0.46, 0.7, toyNoise(at * 0.16 + 60.0).x) * min(TOY_GROUND_WET * 1.6, 1.0));
+          float brim = 0.035 + 0.002 * toyFar;
+          float puddle = smoothstep(-brim, brim, standing);
+          float mire = smoothstep(-0.34, 0.0, standing);
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.5, 0.46, 0.42), mire);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.045, 0.026), puddle * 0.85);
+          #if !defined(USE_ENVMAP) && defined(USE_FOG)
+            diffuseColor.rgb = mix(diffuseColor.rgb, fogColor * 0.3, puddle * 0.7);
+          #endif
+          toySlope *= (1.0 - mire * 0.4) * (1.0 - puddle * 0.97);
+          roughnessFactor = mix(mix(roughnessFactor, 0.45, mire), 0.05, puddle);
         #endif
       }
       #endif
@@ -1213,6 +1222,10 @@ ${chunk.opaque_fragment}`;
   // Earth and grass are too rough and broken up to shine at a low angle, except where they're wet.
   material.specularF90 = mix(1.0, 0.12, smoothstep(0.3, 0.7, roughnessFactor));
   material.specularColor *= mix(1.0, 0.45, smoothstep(0.3, 0.7, roughnessFactor));
+  #ifdef TOY_ROAD_WOODED
+    // The sky's reflection knows nothing of the trees that stand between it and a puddle.
+    material.specularF90 *= 0.34;
+  #endif
 #endif
 #if defined(TOY_SNOW) && defined(USE_CLEARCOAT)
   material.clearcoat *= 1.0 - toySnowCover;
@@ -1405,13 +1418,15 @@ function feathered(mat: THREE.Material): void {
  * wide as that is; 0 for none) and, unless `edges` is false, one along each side, and otherwise a
  * rutted track with `weeds` of that colour on its crown. `half` is half its width. `snow` lies along the
  * sides and wherever wheels don't go. A `yard` is dry, driven all over, and has only a few weeds left in it.
+ * One that's `wooded` has trees over it, so its puddles don't mirror so much of the sky.
  */
-export function roadDetail<T extends THREE.Material>(mat: T, half: number, look: { tarmac?: number; weeds?: number; line?: number; edges?: boolean; ragged?: number; trodden?: boolean; yard?: boolean; snow?: boolean }): T {
+export function roadDetail<T extends THREE.Material>(mat: T, half: number, look: { tarmac?: number; weeds?: number; line?: number; edges?: boolean; ragged?: number; trodden?: boolean; yard?: boolean; snow?: boolean; wooded?: boolean }): T {
   feathered(mat);
   define(mat, {
     ...(look.trodden ? { TOY_TRODDEN: '' } : {}),
     ...(look.yard ? { TOY_YARD: '' } : {}),
     ...(look.snow ? { TOY_WINTER: '' } : {}),
+    ...(look.wooded ? { TOY_ROAD_WOODED: '' } : {}),
     TOY_ROAD: half.toFixed(3),
     TOY_ROAD_RAGGED: (look.ragged ?? 0.5).toFixed(3),
     TOY_ROAD_LINE: (look.line ?? 0.09).toFixed(3),
