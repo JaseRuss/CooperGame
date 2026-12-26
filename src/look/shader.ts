@@ -97,12 +97,12 @@ function install(): void {
   varying vec4 vPaint; // rgb, and how much it glows (-1: not painted)
   const vec3 TOY_PALETTE[${NAMES.length}] = vec3[${NAMES.length}](${NAMES.map((n) => glsl(PALETTE[n])).join(', ')});
 #endif
-#if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER) || defined(TOY_BARK) || defined(TOY_TRACK)
+#if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER) || defined(TOY_TILES_LAID) || defined(TOY_BARK) || defined(TOY_TRACK)
   varying vec2 vRoad; // metres from the middle (or the water's edge), and along it
 #endif
 `;
   chunk.uv_vertex += `
-#if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER) || defined(TOY_BARK) || defined(TOY_TRACK)
+#if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER) || defined(TOY_TILES_LAID) || defined(TOY_BARK) || defined(TOY_TRACK)
   vRoad = uv;
 #endif
 #ifdef TOY_PAINT
@@ -119,7 +119,7 @@ function install(): void {
 #ifdef TOY_PAINT
   varying vec4 vPaint;
 #endif
-#if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER) || defined(TOY_BARK) || defined(TOY_TRACK)
+#if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER) || defined(TOY_TILES_LAID) || defined(TOY_BARK) || defined(TOY_TRACK)
   varying vec2 vRoad;
 #endif
 #ifdef TOY_PAVED_ROOF
@@ -331,6 +331,9 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
     #endif
     #ifdef TOY_TILES
       // Slates or tiles in rows, each row lying over the one below.
+      #ifdef TOY_TILES_LAID
+        on = vRoad; // (laid course by course round a spire: see roofs.ts)
+      #endif
       float row = floor(on.y / TOY_TILES);
       float lap = on.y / TOY_TILES - row;
       float along = on.x / (TOY_TILES * 0.8) + 0.5 * mod(row, 2.0) + 0.06 * toyHash(vec2(row, 3.0));
@@ -901,7 +904,7 @@ export type Stuff =
   /** Straw: a thatched roof, or (false) a bale of it. */
   | { thatch: boolean }
   /** Roof tiles or slates, in rows this many metres apart. */
-  | { tiles: number }
+  | { tiles: number; laid?: boolean }
   | { hedge: true }
   /** A beach: the z of the water's edge, and which way (1 or -1 along z) the land is. */
   | { sand: [number, number] }
@@ -919,7 +922,7 @@ export function agedDetail<T extends THREE.Material>(mat: T, stuff: Stuff): T {
     : 'thatch' in stuff ? { TOY_THATCH: stuff.thatch ? '1' : '0' }
     : 'sand' in stuff ? { TOY_SAND: `vec2(${stuff.sand[0].toFixed(2)}, ${stuff.sand[1].toFixed(1)})` }
     : 'hedge' in stuff ? { TOY_HEDGE: '' }
-    : 'tiles' in stuff ? { TOY_TILES: stuff.tiles.toFixed(3) }
+    : 'tiles' in stuff ? { TOY_TILES: stuff.tiles.toFixed(3), ...(stuff.laid ? { TOY_TILES_LAID: '' } : {}) }
     : 'cloth' in stuff ? { TOY_CLOTH: stuff.cloth.toFixed(1) }
     : { TOY_METAL: stuff.metal.toFixed(3) };
   define(mat, { TOY_AGED: '', ...more });

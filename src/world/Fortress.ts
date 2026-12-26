@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { spire } from './roofs';
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { AssetLibrary } from './AssetLibrary';
 import type { Building } from './Building';
@@ -511,8 +512,9 @@ export class Fortress {
           p.add(new THREE.CylinderGeometry(6.9, 6.9, 1.2, 20), x < 0 ? tan : blue, x, 10.5, z);
           // The Great Castle's towers wear tall pointed roofs.
           const roof = KNIGHTS ? 12 : 0;
-          if (KNIGHTS) p.add(new THREE.ConeGeometry(7.4, roof, 20), plastic(ROYAL), x, 14 + roof / 2, z);
-          p.add(new THREE.CylinderGeometry(0.12, 0.15, 8, 6), dark, x, 17.6 + roof, z);
+          if (KNIGHTS) spire(p, ROYAL, 7.7, roof, x, 14.9, z, { course: 0.6 });
+          if (KNIGHTS) p.add(new THREE.CylinderGeometry(5.4, 5.4, 1.6, 24), concrete, x, 14.2, z);
+          p.add(new THREE.CylinderGeometry(0.12, 0.15, 8, 6), dark, x, 17.6 + roof + (KNIGHTS ? 0.6 : 0), z);
           flagY = 20 + roof;
         }
         const flag = new THREE.Mesh(new THREE.PlaneGeometry(4, 2.5).translate(2, 0, 0), new THREE.MeshStandardMaterial({ map: flagTexture(sideArmy(x)), side: THREE.DoubleSide }));

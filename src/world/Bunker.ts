@@ -4,7 +4,7 @@ import { Building } from './Building';
 import type { HitRegistry } from '../combat/HitRegistry';
 import { heightAt } from './Terrain';
 import { plastic, shade, ARMY_TAN } from '../utils/plastic';
-import { canvasCloth, ironwork, masonry, sacking, tiles, timber } from '../look/aged';
+import { canvasCloth, ironwork, masonry, sacking, timber } from '../look/aged';
 import type { Shot } from '../entities/Soldier';
 import type { Faction } from '../entities/Tank';
 import { PartBuilder, sandbagGeometry, tubeZ } from '../utils/modelKit';
@@ -12,6 +12,7 @@ import { KNIGHTS } from '../core/config';
 import { createArcherMesh } from '../entities/Soldier';
 import { STONE, STONE_DARK, WOOD, WOOD_DARK } from './Medieval';
 import { frost } from '../look/ground';
+import { spire } from './roofs';
 
 const BUNKER_COLOR = 0xa99f86;
 const BUNKER_HEALTH = 180;
@@ -186,11 +187,8 @@ function guardhouseShapes(trim: number): Map<THREE.Material, THREE.BufferGeometr
     p.add(box(0.18, 0.26, 0.3), dark, 2.9 + Math.sin(a) * 1.26, 4.98, 2.4 + Math.cos(a) * 1.26, 0, a);
   }
   for (const a of [0.2, 1.5, 2.9, 4.2]) p.add(box(0.14, 0.8, 0.12), gloom, 2.9 + Math.sin(a) * 1.23, 4.3, 2.4 + Math.cos(a) * 1.23, 0, a);
-  const roof = new THREE.LatheGeometry([[1.72, 5.56], [1.66, 5.66], [1.2, 6.35], [0.72, 7.2], [0.3, 8.0], [0.06, 8.5]].map(([r, y]) => new THREE.Vector2(r, y)), 26);
-  p.add(roof, tiles(trim, 0.3), 2.9, 0, 2.4);
-  p.add(new THREE.CylinderGeometry(1.7, 1.42, 0.08, 26), woodDark, 2.9, 5.6, 2.4);
+  spire(p, trim, 1.74, 2.95, 2.9, 5.62, 2.4, { course: 0.3 });
   p.add(new THREE.CylinderGeometry(0.035, 0.05, 1.5, 7), iron, 2.9, 9.1, 2.4);
-  p.add(new THREE.SphereGeometry(0.1, 10, 8), gold, 2.9, 8.55, 2.4);
   p.add(new THREE.SphereGeometry(0.07, 10, 8), gold, 2.9, 9.88, 2.4);
   p.add(hanging(1.25, 0.56, 8, 3, (u, v) => new THREE.Vector3(u * 1.25, -v * 0.56 * (1 - u * 0.55) - 0.1 * u * u, 0.1 * Math.sin(u * 6.5) * u)), cloth, 2.93, 9.76, 2.4);
   // An iron-bound plank door at the back, in an arch.
@@ -312,9 +310,8 @@ function archerTowerShapes(trim: number): Map<THREE.Material, THREE.BufferGeomet
     for (const s of [-1, 1]) p.beam(new THREE.Vector3(Math.sin(a) * (r + 1.5), roofY - 1.5, Math.cos(a) * (r + 1.5)), new THREE.Vector3(Math.sin(a + s * 0.24) * (r + 1.5), roofY - 0.2, Math.cos(a + s * 0.24) * (r + 1.5)), 0.22, woodDark);
   }
   p.add(new THREE.CylinderGeometry(r + 2.3, r + 2.2, 0.3, 40), woodDark, 0, roofY, 0);
-  p.add(lathe([[r + 2.75, 0.05], [r + 2.7, 0.3], [r + 1.9, 1.0], [r + 0.7, 2.25], [r - 1.1, 4.0], [1.35, 5.8], [0.12, 7.4]], 44), tiles(trim, 0.5), 0, roofY, 0);
+  spire(p, trim, r + 2.7, 7.4, 0, roofY + 0.16, 0);
   p.add(new THREE.CylinderGeometry(0.06, 0.08, 2.6, 8), iron, 0, roofY + 8.5, 0);
-  p.add(new THREE.SphereGeometry(0.26, 14, 10), gold, 0, roofY + 7.45, 0);
   p.add(new THREE.SphereGeometry(0.14, 12, 8), gold, 0, roofY + 9.85, 0);
   p.add(hanging(2.6, 1.1, 10, 4, (u, v) => new THREE.Vector3(u * 2.6, -v * 1.15 * (1 - u * 0.5) - 0.28 * u * u, 0.22 * Math.sin(u * 6.5) * u)), canvasCloth(trim), 0.07, roofY + 9.65, 0);
   // A ladder up the front, and barrels of arrows up top.

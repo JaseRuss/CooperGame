@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PartBuilder, tubeX, tubeZ } from '../utils/modelKit';
+import { spire } from './roofs';
 import { plastic, shade } from '../utils/plastic';
 import { frost } from '../look/ground';
 import { ironwork, masonry, straw, thatch, tiles, timber } from '../look/aged';
@@ -152,9 +153,9 @@ export function buildRoundTower(color: number, radius = 6, height = 13): THREE.G
       archedOpening(p, 0.5, 1.6, Math.sin(a) * (radius + 0.05), height * 0.6, Math.cos(a) * (radius + 0.05), a);
     }
     const roofH = radius * 1.9;
-    p.add(new THREE.ConeGeometry(radius + 0.7, roofH, 22), tiles(color, 0.5), 0, height + 1.2 + roofH / 2, 0);
-    p.add(new THREE.CylinderGeometry(radius + 0.8, radius + 0.8, 0.3, 22), plastic(shade(color, 0.7)), 0, height + 1.3, 0);
-    pennant(p, color, 0, height + 1.2 + roofH - 0.3, 0, 3);
+    p.add(new THREE.CylinderGeometry(radius - 0.5, radius - 0.5, 1.9, 22), stone(), 0, height + 0.95, 0); // the wall head the roof sits on
+    spire(p, color, radius + 0.8, roofH, 0, height + 1.85, 0);
+    pennant(p, color, 0, height + 1.85 + roofH - 0.3, 0, 3);
   });
 }
 
@@ -227,9 +228,17 @@ export function buildKeep(color: number): THREE.Group {
         const x = (sx * w) / 2;
         const z = (sz * w) / 2;
         p.add(new THREE.CylinderGeometry(2.4, 2.6, h + 3, 14), stone(), x, (h + 3) / 2, z);
-        merlonRing(p, stone(), 2.3, h + 3, 8, 0.9);
-        p.add(new THREE.ConeGeometry(2.9, 5.5, 14), tiles(color, 0.5), x, h + 3.9 + 2.75, z);
-        p.add(new THREE.SphereGeometry(0.25, 8, 6), plastic(0xd9a520), x, h + 3.9 + 5.6, z);
+        // The top storey stands out on corbels, with slits to look through, and the roof comes down over it.
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2;
+          p.add(box(0.34, 0.6, 0.5), stoneDark(), x + Math.sin(a) * 2.45, h + 2.75, z + Math.cos(a) * 2.45, 0, a);
+        }
+        p.add(new THREE.CylinderGeometry(2.72, 2.72, 1.5, 20), stone(), x, h + 3.75, z);
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2 + 0.26;
+          p.add(box(0.3, 0.75, 0.12), gloom(), x + Math.sin(a) * 2.68, h + 3.8, z + Math.cos(a) * 2.68, 0, a);
+        }
+        spire(p, color, 3.25, 5.6, x, h + 4.5, z);
       }
     }
     // A little roof house on top with the flag.
@@ -428,14 +437,13 @@ export function buildWizardTower(): THREE.Group {
       const a = (i / 6) * Math.PI * 2;
       archedOpening(p, 0.8, 1.6, Math.sin(a) * (r + 0.1 - (8 / h) * 0.8 * 0), 8 + (i % 3) * 5, Math.cos(a) * (r + 0.1), a);
     }
-    p.add(new THREE.ConeGeometry(r + 1.4, 12, 20), tiles(0x5a3c9a, 0.6), 0, h + 6, 0);
+    spire(p, 0x5a3c9a, r + 1.5, 12, 0, h, 0, { course: 0.6, ball: 0.6 });
     for (let i = 0; i < 9; i++) {
       const a = i * 2.4;
       const y = 2 + (i % 5) * 1.8;
       const rr = (r + 1.4) * (1 - y / 12) + 0.05;
       p.add(new THREE.OctahedronGeometry(0.45), plastic(0xffd24a), Math.cos(a) * rr, h + y, Math.sin(a) * rr);
     }
-    p.add(new THREE.SphereGeometry(0.6, 10, 8), plastic(0xffd24a), 0, h + 12.3, 0);
   });
 }
 
@@ -611,7 +619,7 @@ export function buildPrisonTower(color: number): THREE.Group {
         const z = cz * (w / 2);
         p.add(new THREE.CylinderGeometry(1.7, 1.9, h + 4, 14), stone(), x, (h + 4) / 2, z);
         p.add(new THREE.CylinderGeometry(2.1, 2.1, 0.6, 14), stoneDark(), x, h + 4.2, z);
-        p.add(new THREE.ConeGeometry(2.2, 3.2, 14), plastic(color), x, h + 6, z);
+        spire(p, color, 2.45, 3.6, x, h + 4.5, z, { course: 0.4 });
       }
     }
     // Barred windows: two on the front, two on each side, one at the back.

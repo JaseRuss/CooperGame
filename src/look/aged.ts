@@ -37,6 +37,9 @@ export const straw = (color: number): THREE.MeshStandardMaterial => made(color, 
 /** Roof tiles or slates in rows `row` metres apart. */
 export const tiles = (color: number, row = 0.32): THREE.MeshStandardMaterial => made(color, { tiles: row });
 
+/** The same for a roof whose geometry says where each tile goes (`uv`: metres round it, and up it). */
+export const laidTiles = (color: number, row: number): THREE.MeshStandardMaterial => made(color, { tiles: row, laid: true });
+
 /** A beach: `edge` is the z of the water's edge, and `land` which way (1 or -1 along z) it goes up. */
 export const beachSand = (color: number, edge: number, land: 1 | -1): THREE.MeshStandardMaterial => made(CHRISTMAS ? SLUSH : color, { sand: [edge, land] });
 
