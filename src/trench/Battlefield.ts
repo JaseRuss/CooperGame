@@ -609,9 +609,25 @@ const COIL = (() => {
     const a = t * Math.PI * 2;
     return new THREE.Vector3(Math.cos(a) * 0.46, Math.sin(a) * 0.42 + (Math.sin(a) > 0 ? -0.03 : 0), (t - 0.5) * TURN);
   };
-  const turn: THREE.BufferGeometry[] = [new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 13 }, (_, i) => at(i / 12))), 16, 0.012, 3)];
+  const turn: THREE.BufferGeometry[] = [new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 13 }, (_, i) => at(i / 12))), 14, 0.011, 3)];
   for (let i = 0; i < 9; i++) turn.push(new THREE.ConeGeometry(0.009, 0.13, 3).rotateZ(i * 2.1).rotateY(i * 1.3).translate(...at((i + 0.5) / 9).toArray()));
   return mergeGeometries(turn.map((g) => (g.index ? g.toNonIndexed() : g)));
+})();
+
+/**
+ * A screw picket: an iron rod a metre and a quarter long with loops twisted into it for the wire. They could be
+ * wound into the ground at night without a sound, where a mallet would have brought a machine gun down on you.
+ */
+const SCREW = (() => {
+  const rod = (from: number, to: number) => new THREE.CylinderGeometry(0.016, 0.016, to - from, 5, 1).translate(0, (from + to) / 2, 0);
+  const parts: THREE.BufferGeometry[] = [];
+  let y = -0.25;
+  for (const [i, h] of [0.34, 0.72, 1.12].entries()) {
+    parts.push(rod(y, h));
+    parts.push(new THREE.TorusGeometry(0.055, 0.015, 4, 8).rotateY(i * 1.9).translate(0, h + 0.05, 0));
+    y = h + 0.1;
+  }
+  return mergeGeometries(parts.map((g) => g.toNonIndexed()));
 })();
 
 function buildWire(d: Dressing, world: RAPIER.World, rng: () => number): void {
@@ -637,7 +653,9 @@ function buildWire(d: Dressing, world: RAPIER.World, rng: () => number): void {
         const y = heightAt(x, z);
         const h = 1.05 + rng() * 0.25;
         const picket = rng() < 0.5;
-        d.add(BOX, varied(picket ? WOOD_DARK : RUST, rng), place(x, y + h / 2 - 0.1, z, rng() * 3, (rng() - 0.5) * 0.3, (rng() - 0.5) * 0.3, 0.07, h + 0.2, 0.07), undefined, picket ? 'wood' : 'iron');
+        const lean = [rng() * 3, (rng() - 0.5) * 0.3, (rng() - 0.5) * 0.3] as const;
+        if (picket) d.add(BOX, varied(WOOD_DARK, rng), place(x, y + h / 2 - 0.1, z, ...lean, 0.08, h + 0.2, 0.08), undefined, 'wood');
+        else d.add(SCREW, varied(RUST, rng), place(x, y, z, ...lean, 1, h / 1.12, 1), undefined, 'plain');
         tops.push(new THREE.Vector3(x, y + h - 0.1, z));
       }
       if (last) {
@@ -648,15 +666,26 @@ function buildWire(d: Dressing, world: RAPIER.World, rng: () => number): void {
         }
         strand(last[0], tops[1], 0.02, WIRE);
         strand(low(last[1], 0.5), low(tops[0], 0.2), 0.02, WIRE);
+        // Where it's thick, more was thrown over it every night, any old how.
+        if (coils) for (let k = 0; k < 7; k++) {
+          const from = last[k % 2].clone().lerp(tops[k % 2], rng() * 0.5);
+          const to = last[(k + 1) % 2].clone().lerp(tops[(k + 1) % 2], 0.5 + rng() * 0.5);
+          strand(low(from, rng() * 0.95), low(to, rng() * 0.95), 0.016, varied(WIRE, rng, 0.5));
+        }
       }
       last = tops;
     }
     if (coils) {
       const yaw = Math.atan2(dx, dz);
-      for (let s = TURN / 2; s < len; s += TURN) {
-        const x = a.x + dx * s;
-        const z = a.z + dz * s;
-        d.add(COIL, varied(WIRE, rng, 0.4), place(x, heightAt(x, z) + 0.4, z, yaw + (rng() - 0.5) * 0.12, (rng() - 0.5) * 0.12, 0, 1 + (rng() - 0.5) * 0.12, 1 + (rng() - 0.5) * 0.12, 1.06), undefined, 'plain');
+      // Two coils side by side and a third pulled out along the top of them, sagging between the pickets.
+      for (const [side, up, big] of [[-0.34, 0.36, 0.92], [0.34, 0.38, 0.95], [0, 0.86, 0.8]]) {
+        const start = rng() * TURN;
+        for (let s = TURN / 2 + start; s < len; s += TURN) {
+          const x = a.x + dx * s - dz * side;
+          const z = a.z + dz * s + dx * side;
+          const sag = up > 0.5 ? Math.abs(Math.sin((s / 3) * Math.PI)) * 0.16 : 0;
+          d.add(COIL, varied(WIRE, rng, 0.4), place(x, heightAt(x, z) + up - sag, z, yaw + (rng() - 0.5) * 0.16, (rng() - 0.5) * 0.16, 0, big + (rng() - 0.5) * 0.14, big + (rng() - 0.5) * 0.14, 1.06), undefined, 'plain');
+        }
       }
     }
     if (!solid) return;

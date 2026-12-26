@@ -88,9 +88,16 @@ where the player is, by day and by night, and with and without Christmas.
   it is, has to do it per camera (`viewers.ts`, `onBeforeRender` or in the shader).
 - `src/world/Fields.ts` lays out the countryside's fields and hedges, and `src/jungle/Floor.ts` what
   grows on the jungle's floor.
-- `src/world/` has things to use again: containers, fences and tanks (`yard.ts`), crates, drums and
-  sandbag walls (`stores.ts`), `tent.ts`, `rubble.ts`, `jet.ts`, `checkpoint.ts`, `workshop.ts` and
-  `lakeside.ts`. `src/look/flag.ts` makes a flag stream.
+- `src/world/` has things to use again: containers, fences and tanks (`yard.ts`), crates, drums,
+  drum fires and sandbag walls (`stores.ts`), radio masts, dishes, solar panels and huts (`mast.ts`),
+  `tent.ts`, `rubble.ts`, `jet.ts`, `checkpoint.ts`, `workshop.ts` and `lakeside.ts`.
+  `src/look/flag.ts` makes a flag stream.
+- Part of a sphere is a shell with one side: from inside, there's nothing there. The enemy's radar
+  dishes were invisible for that reason. Use `dish` or `turningDish`.
+- A cone with few sides makes a poor roof, as its shading is round and surfaces swirl on it. Use
+  `pyramidRoof` (`roofs.ts`).
+- Things that come down on dry land raise dust: `ImpactEffects.landing`, not the splash.
+- `beachSand` with a `turf` distance ends in ragged turf. Run the grass on underneath it.
 
 ## The soldiers: `src/entities/armyMen.ts`
 
