@@ -136,7 +136,7 @@ export class Atmosphere {
     this.sunlight = new Sunlight(scene, sun, look.shadows ?? { near: 34, far: 200 });
     this.uniforms = {
       horizon: { value: scene.fog?.color ?? this.black },
-      zenith: { value: new THREE.Color(look.zenith ?? 0x3f7fc8) },
+      zenith: { value: new THREE.Color(look.zenith ?? 0x4279ba) },
       sunColor: { value: new THREE.Color() },
       sunDirection: { value: new THREE.Vector3(0.4, 0.8, 0.3).normalize() },
       cloudMap: { value: null as THREE.Texture | null },

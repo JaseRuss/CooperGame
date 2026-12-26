@@ -92,7 +92,7 @@ function noiseCube(): THREE.Data3DTexture {
  * more of them, and bigger.
  */
 function heaps(cover: number): THREE.DataTexture {
-  const rng = mulberry32(1917);
+  const rng = mulberry32(311);
   const total = new Float32Array(GRID * GRID);
   const girth = new Float32Array(GRID * GRID);
   const cell = TILE / GRID;
@@ -114,21 +114,30 @@ function heaps(cover: number): THREE.DataTexture {
     const x = rng() * TILE;
     const z = rng() * TILE;
     // A few big ones, and a lot of scraps.
-    const size = (260 + 1250 * rng() ** 2.2) * (0.75 + cover * 0.6);
+    const size = (300 + 1500 * rng() ** 1.9) * (0.75 + cover * 0.6);
     // Leave some blue straight overhead, or it's a lid.
     const off = Math.hypot(((x + TILE / 2) % TILE) - TILE / 2, ((z + TILE / 2) % TILE) - TILE / 2);
     if (cover < 0.75 && off < 1500 + size) continue;
     // A scrap that's nearly overhead is only a smudge, seen from underneath.
     if (off < 3600 && size < 700) continue;
+    // Wider than it's tall: a few heads in a row, of different heights, each a heap of puffs.
     const lean = rng() * Math.PI;
-    const puffs = 4 + Math.floor(size / 130);
-    for (let k = 0; k < puffs; k++) {
-      const a = rng() * Math.PI * 2;
-      const out = Math.sqrt(rng()) * size;
-      const along = Math.cos(a) * out;
-      const across = Math.sin(a) * out * 0.55;
-      const r = size * (0.8 - 0.42 * (out / size)) * (0.6 + rng() * 0.55);
-      puff(x + along * Math.cos(lean) - across * Math.sin(lean), z + along * Math.sin(lean) + across * Math.cos(lean), r, r * (0.95 + rng() * 0.5));
+    const heads = 1 + Math.floor(size / 330 + rng() * 1.6);
+    for (let h = 0; h < heads; h++) {
+      const place = heads > 1 ? (h / (heads - 1)) * 2 - 1 : 0;
+      const along = place * size * 0.95 + (rng() - 0.5) * size * 0.35;
+      const across = (rng() - 0.5) * size * 0.6;
+      const wide = (size * (0.5 + rng() * 0.4) * (1 - 0.35 * Math.abs(place))) / (1 + heads * 0.06);
+      const cx = x + along * Math.cos(lean) - across * Math.sin(lean);
+      const cz = z + along * Math.sin(lean) + across * Math.cos(lean);
+      const grown = 0.7 + rng() * 0.85;
+      const puffs = 5 + Math.floor(wide / 90);
+      for (let k = 0; k < puffs; k++) {
+        const a = rng() * Math.PI * 2;
+        const out = Math.sqrt(rng()) * wide;
+        const r = Math.max(cell * 2.2, wide * (0.62 - 0.34 * (out / wide)) * (0.65 + rng() * 0.6));
+        puff(cx + Math.cos(a) * out, cz + Math.sin(a) * out, r, r * grown * (1.25 - 0.5 * (out / wide)));
+      }
     }
   }
   const data = new Uint16Array(GRID * GRID * 4);
@@ -179,19 +188,29 @@ float density(vec3 p, float fine) {
   vec4 drift = textureLod(noise, p / 2300.0, 0.0);
   vec3 heap = textureLod(heaps, (p.xz + (drift.gb - 0.5) * 520.0) / ${TILE.toFixed(1)}, 0.0).rgb;
   if (heap.r < 20.0 || heap.r < high) return 0.0;
-  float billow = drift.r * 0.34 + textureLod(noise, p.zxy / 1050.0, 0.0).r * 0.36;
+  float billow = drift.r * 0.3 + textureLod(noise, p.zxy / 1050.0, 0.0).r * 0.34;
+  float tiny = 0.5;
   if (fine > 0.0) {
-    billow += mix(0.09, textureLod(noise, p.yzx / 430.0, 0.0).r * 0.19, fine);
-    billow += mix(0.055, textureLod(noise, p.xzy / 170.0, 0.0).r * 0.11, fine);
-  } else billow += 0.145;
+    // (Turned a little each time, or the grid the noise is on shows.)
+    vec3 q = vec3(p.x * 0.8 + p.z * 0.6, p.y, p.z * 0.8 - p.x * 0.6);
+    billow += mix(0.13, textureLod(noise, q.yzx / 430.0, 0.0).r * 0.22, fine);
+    billow += mix(0.085, textureLod(noise, q.xzy / 170.0, 0.0).r * 0.14, fine);
+    tiny = textureLod(noise, q / 74.0, 0.0).r;
+  } else billow += 0.215;
   // How far inside it p is, in metres, with the creases between the billows cut into it from all sides.
-  float carve = 60.0 + heap.b * 0.62;
-  float inside = (heap.r - max(high, 0.0)) * heap.g - (0.82 - billow) * 1.9 * carve;
-  float under = high + (billow - 0.55) * 200.0 - 190.0 * (1.0 - smoothstep(0.0, 420.0, heap.r));
-  // Where it's thin, and in the little scraps, it's torn to wisps you can see through.
-  float wisp = 1.0 - smoothstep(180.0, 760.0, heap.r);
-  if (fine > 0.0) inside -= wisp * textureLod(noise, p.zyx / 260.0, 0.0).g * 90.0;
-  return smoothstep(0.0, 1.0, min(inside / mix(45.0, 210.0, wisp), under / 60.0)) * mix(1.0, 0.5, wisp);
+  float carve = 70.0 + heap.b * 0.66;
+  // Where it's thin, and in the little scraps, it's torn to shreds you can see through.
+  float wisp = 1.0 - smoothstep(140.0, 620.0, heap.r);
+  float inside = (heap.r - max(high, 0.0)) * heap.g - (0.82 - billow) * 1.9 * carve + (tiny - 0.55) * 46.0 * fine;
+  float under = high + (billow - 0.55) * 260.0 + (tiny - 0.55) * 50.0 * fine - 190.0 * (1.0 - smoothstep(0.0, 420.0, heap.r));
+  if (fine > 0.0 && wisp > 0.0) {
+    // Drawn out sideways by the wind.
+    vec3 w = vec3(p.x * 0.55, p.y * 1.3, p.z);
+    float torn = textureLod(noise, w.zyx / 620.0, 0.0).g * 0.5 + textureLod(noise, w.yxz / 210.0, 0.0).b * 0.32 + textureLod(noise, w.xzy / 80.0, 0.0).g * 0.18;
+    inside += 40.0 - wisp * smoothstep(0.34, 0.66, torn) * 330.0;
+  }
+  float soft = mix(mix(60.0, 26.0, fine), 130.0, wisp);
+  return smoothstep(0.0, 1.0, min(inside / soft, under / 60.0)) * mix(1.0, 0.55, wisp);
 }
 
 /** Whether there might be any cloud about p: the outside of what the billows could come to. */
