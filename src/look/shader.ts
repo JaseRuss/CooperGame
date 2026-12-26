@@ -852,6 +852,11 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
       // Close up it's the photographed soils (see soil.ts), each at two sizes and angles, so that it never repeats;
       // further off, drifts of lighter and darker. Where the ground's own colour is green it's turf, and elsewhere earth.
       vec2 at = toyAt.xz;
+      #ifdef TOY_DUSTED_WHITE
+        // Its colour says where there's snow: that's laid on the mud further down, and here it's only the mud.
+        float white = smoothstep(0.1, 0.6, dot(diffuseColor.rgb, vec3(0.333)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.089, 0.066), white);
+      #endif
       vec3 plain = diffuseColor.rgb;
       float lush = toyLush(at);
       vec3 patchy = toyNoise(at * 0.29 + 5.0);
@@ -899,6 +904,9 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
       {
         // Snow that's been walked on all day: deep in the drifts and filling the hollows between the stones, worn through to the earth elsewhere.
         float lying = wide.x * 0.55 + patchy.x * 0.3 + mid.x * 0.15 + (0.5 - earth.a) * 0.3 * (0.35 + 0.65 * toyNear) + (toyNoise(at * 2.3).x - 0.5) * 0.14 * midFade;
+        #ifdef TOY_DUSTED_WHITE
+          lying = white + (lying - 0.5) * 1.6 - 0.14;
+        #endif
         lying = smoothstep(0.4, 0.56, lying);
         float churned = toyNoise(at * 4.3 + 7.0).x;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.78, 0.86) * (0.88 + 0.2 * churned), lying * 0.94);
@@ -1120,10 +1128,10 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
               // Straw dropped about, a stalk at a time close to.
               float strewn = smoothstep(0.56, 0.76, toyNoise(at * 0.14 + 63.0).x * 0.6 + toyNoise(at * 0.75 + 29.0).x * 0.4) * (1.0 - pool);
               float stalks = 0.0;
-              for (int k = 0; k < 3; k++) {
-                float a = float(k) * 1.13 + 0.4 + (toyNoise(at * 0.7 + float(k) * 9.0).x - 0.5) * 2.2;
+              for (int k = 0; k < 5; k++) {
+                float a = float(k) * 0.71 + 0.3;
                 vec2 lay = mat2(cos(a), sin(a), -sin(a), cos(a)) * at * vec2(5.0, 62.0) + float(k) * 13.0;
-                stalks = max(stalks, smoothstep(0.66, 0.8, toyNoise(lay).x));
+                stalks = max(stalks, smoothstep(0.72, 0.84, toyNoise(lay).x));
               }
               stalks = mix(0.34, stalks, smoothstep(26.0, 9.0, toyFar));
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.33, 0.15) * (0.7 + 0.6 * worn), strewn * stalks * 0.8);
@@ -1298,9 +1306,12 @@ export function groundDetail<T extends THREE.Material>(mat: T, kind: Ground, wet
   return mat;
 }
 
-/** Trodden snow over ground that has `groundDetail` already, with the earth showing where it's worn through. */
-export function dusted<T extends THREE.Material>(mat: T): T {
-  define(mat, { TOY_DUSTED: '' });
+/**
+ * Trodden snow over ground that has `groundDetail` already, with the earth showing where it's worn
+ * through. With `white` it lies where the ground's own colour is as pale as snow, and not elsewhere.
+ */
+export function dusted<T extends THREE.Material>(mat: T, white = false): T {
+  define(mat, { TOY_DUSTED: '', ...(white ? { TOY_DUSTED_WHITE: '' } : {}) });
   return mat;
 }
 

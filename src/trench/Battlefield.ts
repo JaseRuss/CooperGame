@@ -11,7 +11,7 @@ import { CHRISTMAS } from '../core/season';
 import { christmasTree, festiveMesh, lightString, presents, put, snowman, v3, type Parts } from '../look/festive';
 import { frost, SLUSH, SNOW } from '../look/ground';
 import type { Spot as Turf } from '../look/Meadow';
-import { agedDetail, groundDetail } from '../look/shader';
+import { agedDetail, dusted, groundDetail } from '../look/shader';
 import { addShelter } from '../look/Snowfall';
 import { waterMaterial, waterMesh } from '../look/water';
 import { fieldGun, gunPit, machineGun } from './Guns';
@@ -123,6 +123,7 @@ function buildGround(scene: THREE.Scene, world: RAPIER.World): void {
   }
   const isFine = (a: number, b: number) => a >= 0 && b >= 0 && a < bx && b < bz && fine[b * bx + a] === 1;
   const material = groundDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 }), 'mud', 0.7);
+  if (CHRISTMAS) dusted(material, true);
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
   const tint = new THREE.Color();
   for (let pz = 0; pz < bz; pz += PATCH_Z) {
