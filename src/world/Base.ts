@@ -10,6 +10,7 @@ import { buildJeep, buildTruck } from './Vehicles';
 import { CHRISTMAS } from '../core/season';
 import { bulbs, candyCane, christmasTree, festiveMesh, lightString, presents, put, reindeer, snowman, v3, wreath, type Parts } from '../look/festive';
 import { frost, pavedMaterial } from '../look/ground';
+import type { Roof } from '../look/shader';
 import { addShelter } from '../look/Snowfall';
 import { canvasCloth, ironwork, masonry, sacking, timber, windowGlass } from '../look/aged';
 import { beamMaterial, shining } from '../look/lights';
@@ -22,6 +23,9 @@ const WOOD = 0x9a7a4a;
 const UP = new THREE.Vector3(0, 1, 0);
 /** Height of the concrete pad's top above the (flat) base ground. */
 const PAD_TOP = 0.04;
+/** The repair bay: from the middle to the posts either side, and to the first and last frames along it. */
+const HALF_W = 6.5;
+const HALF_L = 8;
 
 function starShape(outer: number, inner: number): THREE.Shape {
   const s = new THREE.Shape();
@@ -530,13 +534,18 @@ export class HomeBase {
 
   // ---------- pieces ----------
 
+  /** What the repair bay's roof covers. */
+  private get bayRoof(): Roof {
+    return { x: this.center.x, z: this.center.z, halfX: HALF_W, halfZ: HALF_L, yaw: Math.atan2(-Math.cos(this.gateAngle), -Math.sin(this.gateAngle)) };
+  }
+
   private buildPad(): void {
     // The ground here is dead level; the pad is sunk so its top sits just proud of it and tanks
     // drive across it rather than through it.
     const padR = BASE_RADIUS * 0.9;
-    this.mesh(new THREE.CylinderGeometry(padR, padR + 1, 0.3, 48), pavedMaterial(4, { color: CONCRETE }), this.root, 0, PAD_TOP - 0.15, 0);
+    this.mesh(new THREE.CylinderGeometry(padR, padR + 1, 0.3, 48), pavedMaterial(4, { color: CONCRETE }, undefined, this.bayRoof), this.root, 0, PAD_TOP - 0.15, 0);
 
-    const white = pavedMaterial(4, { color: 0xc4c2b6, polygonOffset: true, polygonOffsetFactor: -0.6 }, CONCRETE);
+    const white = pavedMaterial(4, { color: 0xc4c2b6, polygonOffset: true, polygonOffsetFactor: -0.6 }, CONCRETE, this.bayRoof);
     const star = new THREE.Mesh(new THREE.ShapeGeometry(starShape(11, 4.4)), white);
     star.rotation.x = -Math.PI / 2;
     star.rotation.z = -this.gateAngle - Math.PI / 2; // point the star at the gate
@@ -797,7 +806,7 @@ export class HomeBase {
    */
   private buildRepairGantry(): void {
     // Local X spans across the gate line, so tanks drive through along local Z.
-    const yaw = Math.atan2(-Math.cos(this.gateAngle), -Math.sin(this.gateAngle));
+    const yaw = this.bayRoof.yaw;
     const bay = this.place(0, 0, yaw);
     const green = plastic(ARMY_GREEN);
     const dark = plastic(shade(ARMY_GREEN, 0.65));
@@ -808,8 +817,6 @@ export class HomeBase {
     const black = plastic(0x222222);
     const red = plastic(0xc0392b);
     const wood = timber(WOOD);
-    const HALF_W = 6.5; // posts either side of the bay
-    const HALF_L = 8; // first and last frame along the bay
     const EAVE = 5.2;
     const RISE = 2.8; // arch height above the eaves
     const b = new PartBuilder();
@@ -927,7 +934,7 @@ export class HomeBase {
     kit.add(new THREE.BoxGeometry(0.9, 0.2, 0.6), dark, 4.6, 0.12, -out);
     for (let i = 0; i < 4; i++) kit.add(new THREE.CylinderGeometry(0.6, 0.6, 0.3, 16), dark, -4.4, 0.15 + i * 0.32, -out, 0, i * 0.4);
     // Floor paint: bay edges, entrance chevrons.
-    const paint = pavedMaterial(4, { color: 0xe0ac2a, polygonOffset: true, polygonOffsetFactor: -1.2, polygonOffsetUnits: -4 }, CONCRETE);
+    const paint = pavedMaterial(4, { color: 0xe0ac2a, polygonOffset: true, polygonOffsetFactor: -1.2, polygonOffsetUnits: -4 }, CONCRETE, this.bayRoof);
     for (const s of [-1, 1]) kit.add(new THREE.PlaneGeometry(0.35, HALF_L * 2 + 6).rotateX(-Math.PI / 2), paint, s * (HALF_W - 1.8), 0.08, 0);
     for (const e of [-1, 1]) {
       for (let c = 0; c < 3; c++) {

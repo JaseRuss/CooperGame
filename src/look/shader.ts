@@ -122,6 +122,10 @@ function install(): void {
 #if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER) || defined(TOY_BARK) || defined(TOY_TRACK)
   varying vec2 vRoad;
 #endif
+#ifdef TOY_PAVED_ROOF
+  uniform vec2 toyRoofAt;
+  uniform vec4 toyRoofSize;
+#endif
 #if defined(TOY_GROUND_EARTH) || defined(TOY_REGOLITH)
   struct ToySoil { highp sampler2DArray look; highp sampler2DArray shape; };
   uniform ToySoil toySoil;
@@ -605,6 +609,13 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
         toySlope = (shape.xy - 0.5) * 0.35 + joint * 0.25 * (step(rim.x, rim.y) * vec2(sign(fract(g.x) - 0.5), 0.0) + step(rim.y, rim.x) * vec2(0.0, sign(fract(g.y) - 0.5))) * toyNear;
         #ifdef TOY_PAVED_SNOW
           float drift = smoothstep(0.42, 0.7, wide.x * 0.35 + mid.x * 0.4 + speck * 0.25 + joint * 0.12);
+          #ifdef TOY_PAVED_ROOF
+            // None indoors, but for what's blown in at the ends.
+            vec2 off = at - toyRoofAt;
+            vec2 inside = toyRoofSize.xy - abs(vec2(off.x * toyRoofSize.w - off.y * toyRoofSize.z, off.x * toyRoofSize.z + off.y * toyRoofSize.w));
+            float indoors = min(smoothstep(-0.2, 0.5, inside.x), smoothstep(-0.6, 2.4 + speck * 2.4, inside.y));
+            drift *= 1.0 - indoors;
+          #endif
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.8, 0.88), drift * 0.9);
         #endif
       }
@@ -753,6 +764,9 @@ export function paintable<T extends THREE.Material>(mat: T): T {
   return mat;
 }
 
+/** A roof over some paving, open at its two ends (along its own z), that keeps the snow off. */
+export interface Roof { x: number; z: number; halfX: number; halfZ: number; yaw: number }
+
 /**
  * Lays snow on everything the material covers that faces up. `from` is how level a surface must
  * be to hold it (the up part of its normal): 0.5 for roofs, lower for steep trees. `above` keeps
@@ -790,8 +804,14 @@ export function groundDetail<T extends THREE.Material>(mat: T, kind: Ground, wet
  * concrete yard, 1 or so for flagstones, a third for setts. With `under` (the colour of the
  * concrete) the material's own colour is worn paint on top of it.
  */
-export function pavedDetail<T extends THREE.Material>(mat: T, slab: number, under?: number, snow = false): T {
-  define(mat, { TOY_PAVED: slab.toFixed(3), ...(under === undefined ? {} : { TOY_PAVED_UNDER: glsl(under) }), ...(snow ? { TOY_PAVED_SNOW: '' } : {}) });
+export function pavedDetail<T extends THREE.Material>(mat: T, slab: number, under?: number, snow = false, roof?: Roof): T {
+  define(mat, { TOY_PAVED: slab.toFixed(3), ...(under === undefined ? {} : { TOY_PAVED_UNDER: glsl(under) }), ...(snow ? { TOY_PAVED_SNOW: '' } : {}), ...(snow && roof ? { TOY_PAVED_ROOF: '' } : {}) });
+  if (snow && roof) {
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.toyRoofAt = { value: new THREE.Vector2(roof.x, roof.z) };
+      shader.uniforms.toyRoofSize = { value: new THREE.Vector4(roof.halfX, roof.halfZ, Math.sin(roof.yaw), Math.cos(roof.yaw)) };
+    };
+  }
   return mat;
 }
 

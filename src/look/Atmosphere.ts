@@ -141,7 +141,7 @@ export class Atmosphere {
       airTo: { value: new THREE.Vector3(1e6, 2e6, 1) },
     };
     if (look.plain) {
-      const c = new THREE.Color(CHRISTMAS ? 0xb9c3cc : look.plain.color);
+      const c = new THREE.Color(CHRISTMAS ? 0xe6ebf2 : look.plain.color);
       this.uniforms.plain.value.set(c.r, c.g, c.b, look.plain.level ?? 0);
       this.uniforms.airTo.value.z = look.plain.haze;
       const thickens = 'smoothstep( fogNear, fogFar, vFogDepth )';

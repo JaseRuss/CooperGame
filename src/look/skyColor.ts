@@ -1,3 +1,4 @@
+import { CHRISTMAS } from '../core/season';
 import * as THREE from 'three';
 import { PANORAMA_GLSL } from './clouds';
 
@@ -117,13 +118,13 @@ vec4 countryAlong(vec3 ray) {
       float along = at.x / 260.0 + hillHash(vec2(row, n)) * 3.0;
       vec2 field = vec2(floor(along), row + n * 13.0);
       float crop = hillHash(field);
-      vec3 c = plain.rgb * mix(0.82, 1.16, hillHash(field + 9.0));
-      c = mix(c, plain.rgb * vec3(1.7, 1.4, 1.15), step(0.72, crop) * 0.75);
-      c = mix(c, plain.rgb * vec3(1.0, 0.68, 0.7), step(0.9, crop));
+      vec3 c = plain.rgb * ${CHRISTMAS ? 'mix(0.9, 1.04, hillHash(field + 9.0))' : 'mix(0.82, 1.16, hillHash(field + 9.0))'};
+      ${CHRISTMAS ? '' : `c = mix(c, plain.rgb * vec3(1.7, 1.4, 1.15), step(0.72, crop) * 0.75);
+      c = mix(c, plain.rgb * vec3(1.0, 0.68, 0.7), step(0.9, crop));`}
       float hedge = min(min(fract(along), 1.0 - fract(along)) * 260.0, min(fract(at.y / 170.0), 1.0 - fract(at.y / 170.0)) * 170.0);
       c *= 1.0 - 0.62 * smoothstep(9.0 + pixel, 3.0, hedge) / (1.0 + pixel * 0.03);
       float wood = max(smoothstep(0.6, 0.65, hillNoise(on * 0.0043 + n * 9.0) * 0.7 + hillNoise(on * 0.02) * 0.3), smoothstep(land - soft, land + soft, rise));
-      c = mix(c, plain.rgb * vec3(0.4, 0.5, 0.42) * (0.7 + 0.6 * hillNoise(on * vec2(0.09, 0.05))), wood);
+      c = mix(c, ${CHRISTMAS ? 'vec3(0.2, 0.215, 0.2)' : 'plain.rgb * vec3(0.4, 0.5, 0.42)'} * (0.7 + 0.6 * hillNoise(on * vec2(0.09, 0.05))), wood);
       seen.rgb += mix(c * light, horizon, hazeAt(d)) * cover;
       seen.a += cover;
     }

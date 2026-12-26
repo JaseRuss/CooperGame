@@ -219,7 +219,11 @@ void main() {
   float grain = toyNoise(at * 1.7).x * 0.5 + toyNoise(at * 5.3).x * 0.3 + toyNoise(at * 14.0).x * 0.2;
   float split = smoothstep(0.035, 0.0, abs(toyNoise(at * 0.5 + toyNoise(at * 1.3).yz * 0.12).x - 0.5));
   vec3 ice = (vec3(0.5, 0.6, 0.68) * (0.72 + grain * 0.4) + split * 0.18) * (horizon * 0.65 + sunColor * sunUp * 0.8);
-  color = mix(color, mix(ice, mirror, 0.05 + 0.5 * pow(1.0 - glance, 5.0)), frozen * 0.88);` : ''}
+  color = mix(color, mix(ice, mirror, 0.05 + 0.5 * pow(1.0 - glance, 5.0)), frozen * 0.88);
+  // And at the edge the bank's snow lies out over it, in drifts.
+  float drift = smoothstep(0.5, 0.05, down + (toyNoise(at * 0.8 + 7.0).x - 0.5) * 0.55 + (grain - 0.5) * 0.3);
+  vec3 bank = seeing > 0.5 ? texture2D(seen, here).rgb : vec3(0.8, 0.85, 0.92) * (horizon * 0.62 + sunColor * sunUp * 0.8);
+  color = mix(color, bank * mix(1.0, 0.96 + grain * 0.08, smoothstep(0.0, 0.1, down)), drift);` : ''}
   gl_FragColor = vec4(color, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
