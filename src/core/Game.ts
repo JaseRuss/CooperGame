@@ -604,7 +604,7 @@ export class Game {
     this.scene.fog = this.fog;
 
     this.hemi = DARK
-      ? new THREE.HemisphereLight(0x7c92ac, 0x1d1b22, 0.28)
+      ? new THREE.HemisphereLight(0x7c92ac, 0x1d1b22, 0.5)
       : JUNGLE
         ? new THREE.HemisphereLight(0xd8ecc8, 0x2e3a1c, 0.4)
         : new THREE.HemisphereLight(0xbfd9ff, 0x3a3226, 0.35);
