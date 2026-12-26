@@ -97,12 +97,12 @@ function install(): void {
   varying vec4 vPaint; // rgb, and how much it glows (-1: not painted)
   const vec3 TOY_PALETTE[${NAMES.length}] = vec3[${NAMES.length}](${NAMES.map((n) => glsl(PALETTE[n])).join(', ')});
 #endif
-#ifdef TOY_ROAD
-  varying vec2 vRoad; // metres from the middle, and along it
+#if defined(TOY_ROAD) || defined(TOY_SHORE)
+  varying vec2 vRoad; // metres from the middle (or the water's edge), and along it
 #endif
 `;
   chunk.uv_vertex += `
-#ifdef TOY_ROAD
+#if defined(TOY_ROAD) || defined(TOY_SHORE)
   vRoad = uv;
 #endif
 #ifdef TOY_PAINT
@@ -119,7 +119,7 @@ function install(): void {
 #ifdef TOY_PAINT
   varying vec4 vPaint;
 #endif
-#ifdef TOY_ROAD
+#if defined(TOY_ROAD) || defined(TOY_SHORE)
   varying vec2 vRoad;
 #endif
 #ifdef TOY_GROUND_EARTH
@@ -127,7 +127,7 @@ function install(): void {
   uniform ToySoil toySoil;
   uniform vec3 toyMeadow;
 #endif
-#if defined(TOY_SNOW) || defined(TOY_GROUND_EARTH) || defined(TOY_GROUND_SNOW)
+#if defined(TOY_SNOW) || defined(TOY_GROUND_EARTH) || defined(TOY_GROUND_SNOW) || defined(TOY_STONE)
   #define TOY_WORLD
   float toySnowCover = 0.0;
 ${TOY_NOISE}
@@ -150,6 +150,34 @@ ${TOY_NOISE}
   float toyFar = length(vViewPosition);
   float toyNear = 1.0 - smoothstep(18.0, 70.0, toyFar); // fine detail fades out before it can shimmer
   vec2 toySlope = vec2(0.0);
+  #ifdef TOY_STONE
+  {
+    // Looked at from whichever way it faces, so that nothing's stretched down its sides.
+    vec3 w = pow(abs(toyUp), vec3(4.0));
+    w /= w.x + w.y + w.z;
+    #define TOY_ALL(s, o) (toyNoise(toyAt.zy * s + o).x * w.x + toyNoise(toyAt.xz * s + o).x * w.y + toyNoise(toyAt.xy * s + o).x * w.z)
+    float broad = TOY_ALL(0.7, 0.0);
+    float lumps = TOY_ALL(2.6, 5.0);
+    float pits = TOY_ALL(9.5, 9.0);
+    float specks = TOY_ALL(34.0, 13.0);
+    float layers = toyNoise(vec2(dot(toyAt, vec3(0.5, 3.4, 0.35)) + lumps * 0.8, 7.0)).x;
+    float crack = smoothstep(0.0, 0.035, abs(TOY_ALL(1.15, 21.0) - 0.5)) * mix(1.0, smoothstep(0.0, 0.05, abs(TOY_ALL(3.4, 33.0) - 0.5)), 0.6);
+    float fineShow = 1.0 - smoothstep(8.0, 40.0, toyFar);
+    float tall = broad * 0.05 + lumps * 0.03 + layers * 0.018 + (pits * 0.012 + specks * 0.003) * fineShow + crack * 0.02;
+    diffuseColor.rgb *= (0.55 + broad * 0.4 + layers * 0.3 + lumps * 0.2) * mix(1.0, 0.72 + pits * 0.36 + specks * 0.24, fineShow) * mix(0.5, 1.0, crack);
+    // Lichen: pale and grey-green, with a clean edge to it. Moss: only on top.
+    float lichen = smoothstep(0.62, 0.68, TOY_ALL(1.7, 50.0) * 0.6 + pits * 0.4) * smoothstep(-0.4, 0.4, toyUp.y);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.43, 0.33) * (0.7 + specks * 0.6), lichen * 0.5);
+    float moss = smoothstep(0.3, 0.55, toyUp.y * 0.62 + (lumps - 0.5) * 0.7 + (pits - 0.5) * 0.4 + TOY_STONE - 0.62) * step(0.01, TOY_STONE);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.135, 0.032) * (0.55 + pits * 0.5 + specks * 0.5), moss * 0.9);
+    vec3 dx = dFdx(toyAt);
+    vec3 dy = dFdy(toyAt);
+    vec3 r1 = cross(dy, toyUp);
+    vec3 r2 = cross(toyUp, dx);
+    float det = dot(dx, r1);
+    toyUp = normalize(abs(det) * toyUp - sign(det) * (dFdx(tall) * r1 + dFdy(tall) * r2) * 1.6);
+  }
+  #endif
   #ifdef TOY_SNOW
   {
     vec3 broad = toyNoise(toyAt.xz * 0.8 + toyAt.y * 0.35);
@@ -258,6 +286,19 @@ ${TOY_NOISE}
         #endif
       }
       #endif
+      #ifdef TOY_SHORE
+      {
+        // Bare earth, dark and wet where the water laps it, running out raggedly into the grass.
+        float crumble = (toyNoise(at * 0.55).x - 0.5) * 2.2 + (toyNoise(at * 2.6).x - 0.5) * 1.1 + (toyNoise(at * 13.0).x - 0.5) * 0.4 * toyNear;
+        float left = TOY_SHORE - vRoad.x + crumble;
+        if (left < 0.0) discard;
+        float wetness = smoothstep(1.15, 0.1, vRoad.x + crumble * 0.22);
+        diffuseColor.rgb *= mix(1.0, 0.4, wetness);
+        roughnessFactor = mix(roughnessFactor, 0.32, wetness);
+        toySlope *= 1.0 - wetness * 0.5;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.15, 0.055) * turf.rgb * 2.5, smoothstep(0.9, 0.0, left) * 0.75);
+      }
+      #endif
       #ifdef TOY_ROAD
       {
         // Its edge is wherever the verge has got to, not a ruled line.
@@ -266,7 +307,7 @@ ${TOY_NOISE}
         if (inside < 0.0) discard;
         float worn = toyNoise(at * 2.7 + 9.0).x * 0.6 + toyNoise(at * 11.0).x * 0.4;
         #ifdef TOY_ROAD_TARMAC
-          float gritty = 1.0 - smoothstep(0.25, 0.75, inside);
+          float gritty = (1.0 - smoothstep(TOY_ROAD_RAGGED * 0.5, TOY_ROAD_RAGGED * 1.5 + 0.001, inside)) * step(0.01, TOY_ROAD_RAGGED);
           // Darker where tyres have polished it, paler between, and patched here and there.
           float lane = abs(abs(vRoad.x) - TOY_ROAD * 0.5);
           float tyres = smoothstep(0.55, 0.0, abs(lane - 0.95));
@@ -279,7 +320,10 @@ ${TOY_NOISE}
           float paint = 0.0;
           float dash = smoothstep(0.06, 0.0, abs(vRoad.x) - TOY_ROAD_LINE) * step(fract(vRoad.y / 9.0), 0.4);
           float side = smoothstep(0.05, 0.0, abs(abs(vRoad.x) - (TOY_ROAD - 0.75)) - TOY_ROAD_LINE * 0.7);
-          paint = max(dash, side) * smoothstep(0.24, 0.5, worn + 0.12) * 0.86;
+          #ifdef TOY_ROAD_NO_EDGES
+            side = 0.0;
+          #endif
+          paint = max(dash, side) * step(0.001, TOY_ROAD_LINE) * smoothstep(0.24, 0.5, worn + 0.12) * 0.86;
           tar = mix(tar, vec3(0.62, 0.61, 0.56), paint);
           diffuseColor.rgb = mix(tar, vec3(0.2, 0.165, 0.115) * earth.rgb * 2.5, gritty);
           roughnessFactor = mix(0.86 - tyres * 0.14, 0.97, gritty);
@@ -309,6 +353,11 @@ ${TOY_NOISE}
   for (const lit of [THREE.ShaderLib.standard, THREE.ShaderLib.physical]) Object.assign(lit.uniforms, { toySoil: { value: soil }, toyMeadow: { value: meadowShade.value } });
   // Snow isn't glossy, whatever it's lying on.
   chunk.lights_physical_fragment += `
+#ifdef TOY_GROUND_EARTH
+  // Earth and grass are too rough and broken up to shine at a low angle, except where they're wet.
+  material.specularF90 = mix(1.0, 0.12, smoothstep(0.3, 0.7, roughnessFactor));
+  material.specularColor *= mix(1.0, 0.45, smoothstep(0.3, 0.7, roughnessFactor));
+#endif
 #if defined(TOY_SNOW) && defined(USE_CLEARCOAT)
   material.clearcoat *= 1.0 - toySnowCover;
 #endif
@@ -397,16 +446,33 @@ export function pavedDetail<T extends THREE.Material>(mat: T, slab: number, unde
 
 /**
  * Makes ground into a road. Its geometry's `uv` must be metres: across from the middle, and along.
- * With `tarmac` (its colour) it's a surfaced one with a line down the middle, and otherwise a
+ * With `tarmac` (its colour) it's a surfaced one with a line down the middle (`line` is half as
+ * wide as that is; 0 for none) and, unless `edges` is false, one along each side, and otherwise a
  * rutted track with `weeds` of that colour on its crown. `half` is half its width.
  */
-export function roadDetail<T extends THREE.Material>(mat: T, half: number, look: { tarmac?: number; weeds?: number; line?: number; ragged?: number }): T {
+export function roadDetail<T extends THREE.Material>(mat: T, half: number, look: { tarmac?: number; weeds?: number; line?: number; edges?: boolean; ragged?: number }): T {
   define(mat, {
     TOY_ROAD: half.toFixed(3),
     TOY_ROAD_RAGGED: (look.ragged ?? 0.5).toFixed(3),
     TOY_ROAD_LINE: (look.line ?? 0.09).toFixed(3),
     TOY_ROAD_WEEDS: glsl(look.weeds ?? 0x5f7a3a),
+    ...(look.edges === false ? { TOY_ROAD_NO_EDGES: '' } : {}),
     ...(look.tarmac === undefined ? {} : { TOY_ROAD_TARMAC: glsl(look.tarmac) }),
   });
+  return mat;
+}
+
+/**
+ * Makes ground into the bank of a river or a pond. Its geometry's `uv` must be metres: from the
+ * water's edge (below 0 is under it), and along. `reach` is about how far the bare part goes.
+ */
+export function shoreDetail<T extends THREE.Material>(mat: T, reach: number): T {
+  define(mat, { TOY_SHORE: reach.toFixed(3) });
+  return mat;
+}
+
+/** Weathered stone, with cracks, layers and lichen, and `moss` on top (0 to 1). */
+export function stoneDetail<T extends THREE.Material>(mat: T, moss = 0): T {
+  define(mat, { TOY_STONE: moss.toFixed(3) });
   return mat;
 }

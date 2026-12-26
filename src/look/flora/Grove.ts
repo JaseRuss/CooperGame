@@ -136,9 +136,18 @@ export class Grove extends THREE.Group {
     };
     this.near = mesh(this.model.near, plantMaterial(this.uniforms(this.fades.near)), n, true);
     this.mid = mesh(this.model.mid, plantMaterial(this.uniforms(this.fades.mid)), n, true);
+    if (this.species.solid) {
+      this.far = null;
+      this.shadows(mesh, n);
+      return;
+    }
     const portrait = portraitOf(renderer, this.species, this.model);
     this.far = mesh(CARD, portraitMaterial(portrait, this.uniforms(this.fades.far)), n, true);
     this.far.receiveShadow = false; // it stands right in the middle of its own tree's shadow
+    this.shadows(mesh, n);
+  }
+
+  private shadows(mesh: (g: THREE.BufferGeometry, mat: THREE.Material, count: number, colored: boolean) => THREE.InstancedMesh, n: number): void {
     if (this.castsShadow) {
       const depth = plantDepthMaterial(this.uniforms(this.fades.near));
       const shade = (g: THREE.BufferGeometry, wide: boolean) => {
@@ -173,6 +182,7 @@ export class Grove extends THREE.Group {
     fades.near.set(-2, -1, a * 0.86, a * 1.06);
     fades.mid.set(a * 0.86, a * 1.06, b * 0.88, b * 1.06);
     fades.far.set(b * 0.88, b * 1.06, c * 0.82, c);
+    if (species.solid) fades.mid.setZ(c * 0.7).setW(c);
     counts.near = counts.mid = counts.far = counts.shadowNear = counts.shadowFar = 0;
     const eye = camera.matrixWorld.elements;
     const ex = eye[12];
@@ -210,12 +220,12 @@ export class Grove extends THREE.Group {
       if (!_frustum.intersectsSphere(_sphere)) continue;
       if (d < a * 1.06) put(this.near, counts.near++, i);
       if (d > a * 0.86 && (d < b * 1.06 || this.down.has(i))) put(this.mid, counts.mid++, i);
-      if (d > b * 0.88 && !this.down.has(i)) put(this.far as THREE.InstancedMesh, counts.far++, i);
+      if (this.far && d > b * 0.88 && !this.down.has(i)) put(this.far, counts.far++, i);
     }
     if (this.down.size) fades.mid.setZ(1e8).setW(2e8);
     this.show(this.near, counts.near);
     this.show(this.mid, counts.mid);
-    this.show(this.far as THREE.InstancedMesh, counts.far);
+    if (this.far) this.show(this.far, counts.far);
     if (this.castsShadow) {
       this.show(this.shadowNear, counts.shadowNear);
       this.show(this.shadowFar, counts.shadowFar);

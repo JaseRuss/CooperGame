@@ -319,7 +319,7 @@ export class TownGame {
     this.sun = new THREE.DirectionalLight(0xfff2d8, 4.4);
     this.sun.castShadow = true;
     this.scene.add(this.sun, this.sun.target);
-    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x3a78c4, clouds: 0.5, shadows: { near: 28, far: 200 }, reflections: 1 });
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x3a78c4, clouds: 0.5, hills: { tall: 0.1, jagged: 0.8, color: 0x66693f, toward: [-0.45, -0.35] }, shadows: { near: 28, far: 200 }, reflections: 1 });
 
     window.addEventListener('resize', () => this.onResize());
     void this.init();

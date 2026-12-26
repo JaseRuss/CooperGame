@@ -6,6 +6,7 @@ import { mulberry32 } from '../utils/rng';
 import { CHRISTMAS } from '../core/season';
 import { candyCane, christmasTree, festiveMesh, lightString, put, snowman, v3, wreath, type Parts } from '../look/festive';
 import { frost, groundMaterial, pavedMaterial } from '../look/ground';
+import { rockGeometry, stoneMaterial } from '../look/rock';
 import { addShelter } from '../look/Snowfall';
 
 const CONCRETE = 0x9c988c;
@@ -712,7 +713,7 @@ export class Facility {
 
     // The rock: a cliff all round the edge of the island, and boulders at its foot.
     const g = GROUND;
-    const rock = plastic(0x5f625c);
+    const rock = stoneMaterial(0x5f625c, 0.2);
     const skirt = 6;
     for (const [x0, z0, x1, z1] of [
       [g.minX - 5, g.maxZ, g.maxX + 5, g.maxZ + 5],
@@ -720,10 +721,11 @@ export class Facility {
       [g.maxX, g.minZ, g.maxX + 5, g.maxZ],
     ]) this.parts.add(this.box, rock, (x0 + x1) / 2, -skirt / 2, (z0 + z1) / 2, 0, 0, 0, x1 - x0, skirt, z1 - z0);
     const rng = mulberry32(404);
-    const boulders = [plastic(0x6a6c66), plastic(0x55584f), plastic(0x7a7a72)];
+    const boulders = [stoneMaterial(0x6a6c66, 0.15), stoneMaterial(0x55584f, 0.25), stoneMaterial(0x7a7a72, 0.1)];
+    let boulderKind = 0;
     const boulder = (x: number, z: number) => {
       const r = 1.2 + rng() * 3;
-      this.parts.add(new THREE.DodecahedronGeometry(r, 0), boulders[Math.floor(rng() * 3)], x, -0.2 + r * 0.25, z, rng(), rng() * 3, rng(), 1, 0.7 + rng() * 0.4, 1);
+      this.parts.add(rockGeometry(boulderKind++), boulders[Math.floor(rng() * 3)], x, -0.2 + r * 0.25, z, rng(), rng() * 3, rng(), r, r * (0.7 + rng() * 0.4), r);
     };
     for (let x = g.minX - 3; x < g.maxX + 4; x += 3.5) boulder(x + rng() * 2, g.maxZ + 1 + rng() * 3);
     for (let z = g.minZ + 2; z < g.maxZ; z += 3.5) {

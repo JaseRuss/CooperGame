@@ -18,6 +18,8 @@ export interface Species {
   shadow: boolean;
   /** How far it leans in the wind, as a share of its height. */
   sway: number;
+  /** Has no picture of itself for the distance (a hedge: it'd turn to face you). Something solid of the same shape should stand in it. */
+  solid?: boolean;
   /** Gets baubles at Christmas, with a star on top or not. */
   trim?: 'star' | 'baubles';
 }
@@ -263,6 +265,29 @@ function bamboo(g: Grower, o: { seed: number; tall: number; canes: number; sprea
 }
 const rngOf = (g: Grower): number => g.rng();
 
+/** Two metres of clipped hedge, 1.5 m high and 0.9 thick: twigs of leaves all over the outside. (There's a plain box inside it.) */
+function hedge(g: Grower, o: { seed: number; long: number; tall: number; thick: number; spray: Spray; tint: number }, detail: Detail): void {
+  const near = detail === 'near';
+  const tint = new THREE.Color(o.tint);
+  const put = (at: THREE.Vector3, out: THREE.Vector3, count: number, w: number, h: number, u: THREE.Vector3, v: THREE.Vector3) => {
+    for (let k = 0; k < count; k++) {
+      const a = (k + 0.5) / count - 0.5;
+      const b = ((k * 0.618) % 1) - 0.5;
+      const from = at.clone().addScaledVector(u, a * w).addScaledVector(v, b * h).addScaledVector(out, g.r(-0.2, -0.04));
+      const way = out.clone().multiplyScalar(g.r(0.4, 1)).add(v3(g.r(-0.7, 0.7), g.r(0, 1), g.r(-0.7, 0.7))).normalize();
+      const face = out.clone().add(v3(g.r(-0.8, 0.8), g.r(-0.2, 0.9), g.r(-0.8, 0.8)));
+      const long = g.r(0.24, 0.34) * (near ? 1 : 1.7);
+      const low = Math.min(1, Math.max(0, from.y / o.tall));
+      g.card(from, way, face, long, long * 1.05, o.spray, { shade: (0.55 + low * 0.45) * g.r(0.82, 1.12), tint, around: from.clone().addScaledVector(out, -0.8).add(v3(0, -0.35, 0)), own: 0.3, flutter: 0.5 });
+    }
+  };
+  const [x, y, z] = [v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1)];
+  const sides = near ? 92 : 24;
+  for (const s of [-1, 1]) put(v3(0, o.tall * 0.47, (s * o.thick) / 2), v3(0, 0, s), sides, o.long * 1.02, o.tall * 0.95, x, y);
+  put(v3(0, o.tall, 0), v3(0, 1, 0), near ? 60 : 16, o.long * 1.02, o.thick * 0.95, x, z);
+  for (const s of [-1, 1]) put(v3((s * o.long) / 2, o.tall * 0.47, 0), v3(s, 0, 0), near ? 14 : 4, o.thick * 0.9, o.tall * 0.95, z, y);
+}
+
 /** A tuft: cards standing up, crossing. */
 function tuft(g: Grower, o: { seed: number; tall: number; wide: number; cards: number; spray: Spray }, detail: Detail): void {
   const count = detail === 'near' ? o.cards : Math.max(2, Math.round(o.cards / 2));
@@ -335,3 +360,19 @@ export const HEDGEROW: Species[] = [
   species('reeds', 1, 63, (g, d) => tuft(g, { seed: 1, tall: 1.8, wide: 1.1, cards: 6, spray: 'reed' }, d), { reach: PLANT_REACH, shadow: false, sway: 0.05 }),
   species('tussock', 1, 65, (g, d) => tuft(g, { seed: 2, tall: 0.6, wide: 0.8, cards: 5, spray: 'meadow' }, d), { reach: [16, 40, 120], shadow: false, sway: 0.06 }),
 ];
+
+/** A length of garden or farm hedge, `HEDGE.long` metres of it (stretch it to fit). */
+export const HEDGE = { long: 2.4, tall: 1.5, thick: 0.9 };
+export const HEDGE_PIECE: Species = {
+  name: 'hedge',
+  height: HEDGE.tall,
+  reach: [13, 42, 42],
+  shadow: false,
+  sway: 0.002,
+  solid: true,
+  build(detail) {
+    const g = new Grower(71);
+    hedge(g, { seed: 71, ...HEDGE, spray: 'birch', tint: 0xa9c486 }, detail);
+    return g.finish(1, 1); // (built to size)
+  },
+};

@@ -58,7 +58,7 @@ const KINDS: Record<Bark, (u: number, v: number) => { h: number; c: Rgb }> = {
     const plates = Math.min(Math.abs(noise(u + warp, v, 8, 7, 1) * 2 - 1), Math.abs(noise(u, v + warp, 7, 15, 2) * 2 - 1) * 1.3);
     const fine = noise(u, v, 50, 110, 4);
     const h = step(0.02, 0.24, plates) * 0.8 + fine * 0.2;
-    return { h, c: mix([62, 40, 28], mix([148, 98, 66], [168, 128, 98], noise(u, v, 7, 12, 8)), h * (0.78 + fine * 0.3)) };
+    return { h, c: mix([52, 40, 32], mix([128, 96, 74], [146, 124, 104], noise(u, v, 7, 12, 8)), h * (0.78 + fine * 0.3)) };
   },
   palm: (u, v) => {
     const rings = 15;

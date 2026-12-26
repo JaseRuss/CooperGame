@@ -6,10 +6,13 @@ import { createFigureMesh, createCheeringFigure } from '../entities/Soldier';
 import { buildJeepParts } from '../world/Vehicles';
 import type { GuardPost } from './Facility';
 import { mulberry32 } from '../utils/rng';
+import { placement } from '../utils/instancing';
 import { FRIENDLY_BASES, BASE_RADIUS as CAMP_RADIUS } from '../core/config';
 import { HomeBase } from '../world/Base';
 import { grown } from '../world/AssetLibrary';
-import { WOODLAND } from '../look/flora/species';
+import { HEDGE, HEDGE_PIECE, HEDGEROW, WOODLAND } from '../look/flora/species';
+import { groveIn } from '../look/flora/Grove';
+import { rockGeometry, stoneMaterial } from '../look/rock';
 import { toppleInstances } from '../world/WorldGenerator';
 import { TreeManager } from '../world/TreeManager';
 import { TREE_SIZE, type Tree } from '../world/Tree';
@@ -147,6 +150,26 @@ export class Outside {
     );
   }
 
+  /** A field hedge `long` metres long, 1.9 m high and 1.1 thick, overgrown here and there. */
+  private hedge(b: PartBuilder, x: number, z: number, long: number, yaw: number, rng: () => number): void {
+    const [tall, thick] = [1.9, 1.1];
+    // The dark inside of it (the leaves are all over that), and what stops you.
+    b.add(this.box, plastic(0x1d2c14), x, tall * 0.46, z, 0, yaw, 0, long * 0.995, tall * 0.92, thick * 0.75);
+    this.world.createCollider(
+      RAPIER.ColliderDesc.cuboid(long / 2, tall / 2, thick / 2).setTranslation(x, tall / 2, z).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }),
+      this.body,
+    );
+    const hawthorn = HEDGEROW[0];
+    const n = Math.max(1, Math.round(long / (HEDGE.long * 1.25)));
+    const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    for (let i = 0; i < n; i++) {
+      const at = ((i + 0.5) / n - 0.5) * long;
+      const [px, pz] = [x + Math.cos(yaw) * at, z - Math.sin(yaw) * at];
+      groveIn(this.group, HEDGE_PIECE).plant(new THREE.Matrix4().compose(new THREE.Vector3(px, 0, pz), turn, new THREE.Vector3(long / n / HEDGE.long, (tall / HEDGE.tall) * (0.94 + rng() * 0.1), thick / HEDGE.thick)));
+      if (rng() < 0.4) groveIn(this.group, hawthorn).plant(placement(px, 0, pz, rng() * 6.3, 1.8 + rng() * 0.9));
+    }
+  }
+
   /** Sand down to the water, grass beyond it, and an invisible wall round the edge of the world. */
   private buildGround(): void {
     const g = SHORE.ground;
@@ -212,12 +235,11 @@ export class Outside {
   private buildScenery(b: PartBuilder, road: { x: number; z: number }[], home: { x: number; z: number }): void {
     const rng = mulberry32(5050);
     const hay = plastic(0xd8b45a);
-    const hedge = 0x35602a;
     // Hedgerows: long lines across the way, each with gaps (the first lets the road through).
     const hedgeLine = (z: number, gaps: [number, number][]) => {
       let x = SHORE.ground.minX + 2;
       for (const [g0, g1] of [...gaps, [SHORE.ground.maxX - 2, SHORE.ground.maxX - 2] as [number, number]]) {
-        if (g0 - x > 1) this.solid(b, hedge, (x + g0) / 2, z, g0 - x, 1.9, 1.1, 0);
+        if (g0 - x > 1) this.hedge(b, (x + g0) / 2, z, g0 - x, 0, rng);
         x = g1;
       }
     };
@@ -226,7 +248,7 @@ export class Outside {
     hedgeLine(-1490, [[-24, 22]]);
     // A few short hedges running the other way, to make lanes and pockets to hide in.
     for (const [x, z0, z1] of [[-60, -1303, -1395], [26, -1303, -1395], [-85, -1395, -1490], [60, -1395, -1490], [100, -1303, -1395]]) {
-      this.solid(b, hedge, x, (z0 + z1) / 2, 1.1, 1.9, Math.abs(z1 - z0) * 0.62, 0);
+      this.hedge(b, x, (z0 + z1) / 2, Math.abs(z1 - z0) * 0.62, Math.PI / 2, rng);
     }
     const clear = (x: number, z: number, room: number) => Outside.distToRoad(road, x, z) > room && Math.hypot(x - home.x, z - home.z) > BASE_WALL + 12;
     for (let i = 0; i < 34; i++) {
@@ -320,13 +342,13 @@ export class Outside {
       b.add(new THREE.CylinderGeometry(0.28, 0.32, 3.4, 8).rotateZ(Math.PI / 2), wood, x, 0.3, z, 0, yaw, 0);
       this.world.createCollider(RAPIER.ColliderDesc.cuboid(1.7, 0.3, 0.3).setTranslation(x, 0.3, z).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }), this.body);
     }
-    const rock = plastic(0x6a6a66);
+    const rock = stoneMaterial(0x6a6a66, 0.1);
     for (let i = 0; i < 7; i++) {
       const x = -130 + rng() * 260;
       const z = SHORE.waterZ - 22 - rng() * 22;
       if (Math.abs(x) < 10) continue;
       const r = 0.9 + rng() * 1.2;
-      b.add(new THREE.DodecahedronGeometry(r, 0), rock, x, r * 0.5, z, rng(), rng() * 3, rng());
+      b.add(rockGeometry(i), rock, x, r * 0.5, z, rng(), rng() * 3, rng(), r, r, r);
       this.world.createCollider(RAPIER.ColliderDesc.ball(r * 0.8).setTranslation(x, r * 0.5, z), this.body);
     }
   }

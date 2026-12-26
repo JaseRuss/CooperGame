@@ -32,6 +32,8 @@ export interface SkyLook {
   shadows?: ShadowReach;
   /** How much the haze glows towards the sun. */
   glow?: number;
+  /** Hills on the horizon: how tall they look (0.05 is modest, 0.1 is mountains), how jagged (0 to 2), their colour, and which way (x, z) they're highest. */
+  hills?: { tall: number; jagged?: number; color?: number; toward?: [number, number] };
   /** Whose sky Father Christmas may cross at the moment, at Christmas: nobody's if it's empty, and he never comes if it's left out. */
   santa?: () => THREE.Vector3[];
 }
@@ -123,7 +125,10 @@ export class Atmosphere {
       sunDirection: { value: new THREE.Vector3(0.4, 0.8, 0.3).normalize() },
       cloudMap: { value: null as THREE.Texture | null },
       cloudy: { value: 0 },
+      hills: { value: new THREE.Vector4(look.hills?.tall ?? 0, look.hills?.jagged ?? 1, ...(look.hills?.toward ?? [0, 0])) },
+      hillColor: { value: new THREE.Color(look.hills?.color ?? 0x59683f) },
     };
+    if (CHRISTMAS) this.uniforms.hillColor.value.lerp(new THREE.Color(0xc4d0dc), 0.75);
     shareSky(this.uniforms);
     fillWater(this.lens);
     if (!look.airless) {

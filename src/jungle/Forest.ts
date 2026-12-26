@@ -16,7 +16,10 @@ const DENSITY = 0.86;
 const JITTER = 0.42;
 /** How tall the trees stand, in metres. */
 const TREE_HEIGHT: [number, number] = [7.5, 12.5];
-const BUSH_COUNT = 1100;
+/** How many plants there are under the trees, how many grow together, and how the kinds share it out. */
+const BUSH_COUNT = 6600;
+const PATCH = 6;
+const SHARE: Record<string, number> = { fern: 0.36, palmetto: 0.2, bush: 0.2, banana: 0.16, bamboo: 0.08 };
 
 export type Clearing = { x: number; z: number; r: number } | { x0: number; x1: number; z0: number; z1: number } | ((x: number, z: number, margin: number) => boolean);
 
@@ -57,7 +60,6 @@ export class Forest {
       }
     }
     for (const [name, placements] of byModel) {
-      // No shadows from the trees (there are thousands): the fog and the rain do the moodiness.
       this.trees.push(...toppleInstances(world, scene, this.hits, body, assets.template('jungleTree', name), placements, TRUNK, false));
     }
     this.manager = new TreeManager(this.trees);
@@ -73,27 +75,29 @@ export class Forest {
       };
     }
 
-    // Undergrowth: bushes and ferns with no collision, scattered thickly.
-    const bushNames = assets.names('undergrowth');
+    // Undergrowth: ferns, bushes and the like with no collision. Each kind grows in patches.
+    const kinds = assets.names('undergrowth');
+    const total = kinds.reduce((sum, k) => sum + (SHARE[k] ?? 0.1), 0);
     const per = new Map<string, THREE.Matrix4[]>();
-    for (let i = 0; i < BUSH_COUNT; i++) {
-      const x = (rng() * 2 - 1) * (half - 4);
-      const z = (rng() * 2 - 1) * (half - 4);
-      if (clearings.some((c) => inside(c, x, z, 0))) continue;
-      const name = bushNames[Math.floor(rng() * bushNames.length)];
+    for (let i = 0; i < BUSH_COUNT; i += PATCH) {
+      const cx = (rng() * 2 - 1) * (half - 4);
+      const cz = (rng() * 2 - 1) * (half - 4);
+      let pick = rng() * total;
+      const name = kinds.find((k) => (pick -= SHARE[k] ?? 0.1) <= 0) ?? kinds[0];
       let list = per.get(name);
       if (!list) per.set(name, (list = []));
-      list.push(placement(x, groundAt(x, z), z, rng() * Math.PI * 2, 2.6 + rng() * 1.8));
+      for (let k = 0; k < PATCH; k++) {
+        const a = rng() * Math.PI * 2;
+        const r = Math.sqrt(rng()) * (name === 'bamboo' ? 2.6 : 4.2);
+        const x = cx + Math.cos(a) * r;
+        const z = cz + Math.sin(a) * r;
+        const size = 2.4 + rng() * 2;
+        if (clearings.some((c) => inside(c, x, z, 0))) continue;
+        list.push(placement(x, groundAt(x, z), z, rng() * Math.PI * 2, size));
+      }
     }
     for (const [name, list] of per) {
-      const g = instanceTemplate(assets.template('undergrowth', name), list);
-      g.traverse((o) => {
-        if (o instanceof THREE.Mesh) {
-          o.castShadow = false;
-          o.receiveShadow = false;
-        }
-      });
-      scene.add(g);
+      scene.add(instanceTemplate(assets.template('undergrowth', name), list));
     }
   }
 

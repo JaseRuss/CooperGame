@@ -59,7 +59,7 @@ export interface HeliReport {
   hits: HeliHit[];
 }
 
-const beamGeometry = new THREE.CylinderGeometry(0.2, POOL, 1, 22, 1, true).translate(0, -0.5, 0).rotateX(-Math.PI / 2);
+const beamGeometry = new THREE.CylinderGeometry(0.2, POOL, 1, 40, 1, true).translate(0, -0.5, 0).rotateX(-Math.PI / 2);
 const poolGeometry = new THREE.CircleGeometry(POOL, 32).rotateX(-Math.PI / 2);
 const WHITE = new THREE.Color(0xfff4d6);
 const AMBER = new THREE.Color(0xffa23a);

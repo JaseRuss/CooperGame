@@ -326,7 +326,7 @@ export class TrenchGame {
     this.sun = new THREE.DirectionalLight(0xf2ead8, 2.4);
     this.sun.castShadow = true;
     this.scene.add(this.sun, this.sun.target);
-    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x74808a, clouds: 0.95, shadows: { near: 22, far: 130 }, reflections: 1 });
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x74808a, clouds: 0.95, hills: { tall: 0.03, jagged: 0.6, color: 0x4d5238 }, shadows: { near: 22, far: 130 }, reflections: 1 });
 
     window.addEventListener('resize', () => this.onResize());
     void this.init();

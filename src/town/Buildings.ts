@@ -10,7 +10,10 @@ import { CAR_TYPES, parkedCars, type CarPlacement } from './Cars';
 import { OpeningWriter, WINDOWS, SCHOOL_WINDOW, DOUBLE_DOOR, DOOR_CELLS, GARAGE_DOORS, type Cell } from './Openings';
 import { CHRISTMAS } from '../core/season';
 import { christmasTree, festiveMesh, festivePlastic, put, star, wreath } from '../look/festive';
+import { groveIn } from '../look/flora/Grove';
+import { HEDGE, HEDGE_PIECE, HEDGEROW, WOODLAND, type Species } from '../look/flora/species';
 import { frost } from '../look/ground';
+import { placement } from '../utils/instancing';
 import { paint, snowy, twinkle } from '../look/shader';
 
 /** White and pale grey render on most of the new houses (as in a drone shot of the estate), some buff, a few rows of red brick. */
@@ -1102,39 +1105,42 @@ export class Buildings {
     }
     const n = spots.length;
     this.count.trees = n;
-    const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.28, 1, 6, 1, true).translate(0, 0.5, 0), withDetail(new THREE.MeshStandardMaterial({ color: 0x6b4a2e, roughness: 0.95 }), 'bark'), n);
-    const leafy = spots.filter((s) => !s.conifer);
-    const pines = spots.filter((s) => s.conifer);
-    const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), snowed(withDetail(new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), 'leaves'), 0.3), leafy.length);
-    const cone = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 8).translate(0, 0.5, 0), snowed(withDetail(new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), 'leaves'), 0.3), pines.length);
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const col = new THREE.Color();
-    let li = 0, pi = 0;
-    spots.forEach((s, i) => {
-      const y = this.ground(s.p) - 0.2;
-      const h = (s.conifer ? 3 : 2.6) * s.size;
-      m.compose(new THREE.Vector3(s.p.x, y, s.p.z), q, new THREE.Vector3(s.size * 1.2, h + 0.4, s.size * 1.2));
-      trunk.setMatrixAt(i, m);
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rng() * Math.PI * 2);
-      if (s.conifer) {
-        m.compose(new THREE.Vector3(s.p.x, y + h * 0.5, s.p.z), q, new THREE.Vector3(2.2 * s.size, 7.5 * s.size, 2.2 * s.size));
-        cone.setMatrixAt(pi, m);
-        cone.setColorAt(pi++, col.setHSL(0.33 + rng() * 0.04, 0.45, 0.2 + rng() * 0.06));
-      } else {
-        const r = 2.4 * s.size * (0.85 + rng() * 0.3);
-        m.compose(new THREE.Vector3(s.p.x, y + h + r * 0.7, s.p.z), q, new THREE.Vector3(r, r * 0.9, r));
-        crown.setMatrixAt(li, m);
-        crown.setColorAt(li++, col.setHSL(0.24 + rng() * 0.08, 0.5, 0.28 + rng() * 0.1));
-      }
-      q.identity();
+    const kind = (name: string) => WOODLAND.find((k) => k.name === name) as Species;
+    const leafy = [kind('oak'), kind('oak-old'), kind('birch')];
+    const conifers = [kind('spruce'), kind('pine')];
+    for (const s of spots) {
+      const y = this.ground(s.p) - 0.12;
+      const species = s.conifer ? conifers[Math.floor(rng() * 2)] : leafy[Math.floor(rng() * rng() * 3)];
+      const tall = (s.conifer ? 10.5 : 8.8) * s.size * (0.86 + rng() * 0.28);
+      groveIn(this.group, species).plant(placement(s.p.x, y, s.p.z, rng() * Math.PI * 2, tall / species.height));
       this.world.createCollider(RAPIER.ColliderDesc.cylinder(2, 0.3 * s.size).setTranslation(s.p.x, y + 2, s.p.z), this.body);
-    });
-    for (const im of [trunk, crown, cone]) {
-      im.castShadow = true;
-      im.receiveShadow = true;
-      im.computeBoundingSphere();
-      this.group.add(im);
+    }
+    // Scrub: thorn bushes thick along the edges of the woods, and thinner inside them. (You push through these.)
+    for (const a of this.town.areas) {
+      if (a.kind !== 'wood' && a.kind !== 'scrub') continue;
+      const mid = centroid(a.pts);
+      a.pts.forEach((p, i) => {
+        const q = a.pts[(i + 1) % a.pts.length];
+        const len = Math.hypot(q.x - p.x, q.z - p.z);
+        for (let m = 0; m < len; m += 2.6) {
+          if (rng() < 0.3) continue;
+          const inward = rng() * rng() * 9;
+          const at = { x: p.x + ((q.x - p.x) * m) / len, z: p.z + ((q.z - p.z) * m) / len };
+          const toMid = Math.hypot(mid.x - at.x, mid.z - at.z) || 1;
+          const spot = { x: at.x + ((mid.x - at.x) / toMid) * inward + rng() - 0.5, z: at.z + ((mid.z - at.z) / toMid) * inward + rng() - 0.5 };
+          if (this.clear(spot, 1.6)) groveIn(this.group, HEDGEROW[0]).plant(placement(spot.x, this.ground(spot) - 0.1, spot.z, rng() * Math.PI * 2, 1.1 + rng() * 1.5));
+        }
+      });
+    }
+    // Reeds round the pond, and in the damp bottoms.
+    for (const a of this.town.areas) {
+      if (a.kind !== 'water' && a.kind !== 'basin') continue;
+      const mid = centroid(a.pts);
+      for (const p of a.pts) for (let k = 0; k < 9; k++) {
+        const t = a.kind === 'water' ? 0.9 + rng() * 0.12 : rng() * 0.45;
+        const spot = { x: mid.x + (p.x - mid.x) * t + (rng() - 0.5) * 5, z: mid.z + (p.z - mid.z) * t + (rng() - 0.5) * 5 };
+        groveIn(this.group, HEDGEROW[1]).plant(placement(spot.x, this.ground(spot) - 0.05, spot.z, rng() * Math.PI * 2, 0.9 + rng() * 0.7));
+      }
     }
   }
 
@@ -1248,7 +1254,7 @@ export class Buildings {
   /** Hedges, garden walls and fences, as runs of short boxes that follow the ground. */
   private barriers(): void {
     const kinds: Record<string, { h: number; t: number; color: number; solid: boolean }> = {
-      hedge: { h: 1.5, t: 0.9, color: 0x3d6a2a, solid: true },
+      hedge: { h: 1.5, t: 0.9, color: 0x24361a, solid: true },
       wall: { h: 1.1, t: 0.35, color: 0x9c968a, solid: true },
       retaining_wall: { h: 1.0, t: 0.45, color: 0x8e8a80, solid: true },
       fence: { h: 1.15, t: 0.08, color: 0x7a5a3a, solid: false },
@@ -1278,6 +1284,11 @@ export class Buildings {
         const y = Math.min(this.ground(p.a), this.ground(p.b)) - 0.25;
         const top = Math.max(this.ground(p.a), this.ground(p.b)) + k.h;
         m.compose(new THREE.Vector3(mid.x, y, mid.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(len, top - y, k.t));
+        if (kind === 'hedge') {
+          // The box is only the dark inside of it: the leaves are all over that.
+          groveIn(this.group, HEDGE_PIECE).plant(m.clone().scale(new THREE.Vector3(1 / HEDGE.long, 1 / HEDGE.tall, 1 / HEDGE.thick)));
+          m.scale(new THREE.Vector3(1, 0.93, 0.8));
+        }
         im.setMatrixAt(i, m);
         if (k.solid) {
           const hy = (top - y) / 2;

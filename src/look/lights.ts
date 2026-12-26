@@ -51,9 +51,10 @@ export function poolMaterial(color: THREE.ColorRepresentation, opacity: number):
 
 const BEHIND_CLOUDS = /* glsl */ `
 float clearOfCloud(vec3 ray) {
-  if (cloudy < 0.5) return 1.0;
+  float clear = 1.0 - hillsAlong(ray).a;
+  if (cloudy < 0.5) return clear;
   float low = smoothstep(0.012, 0.075, ray.y);
-  return 1.0 - textureLod(cloudMap, panoramaAt(ray), 0.0).a * low;
+  return clear - clear * textureLod(cloudMap, panoramaAt(ray), 0.0).a * low;
 }`;
 
 /** A sky full of stars, on a dome of this radius: a few bright ones, and a dusting of faint ones, thickest along the Milky Way. */

@@ -113,6 +113,7 @@ vec3 ripples(vec2 at, float pixel) {
 vec3 mirrored(vec3 from, vec3 ray, vec3 worldRay, float jitter) {
   vec3 sky = skyAlong(worldRay, 0.0);
   if (seeing < 0.5) return sky;
+  vec3 up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
   float t = 0.0;
   float stride = 0.25 - from.z * 0.012;
   for (int i = 0; i < 26; i++) {
@@ -134,6 +135,10 @@ vec3 mirrored(vec3 from, vec3 ray, vec3 worldRay, float jitter) {
         if (zOf(texture2D(seenDepth, onPicture(r)).r) > r.z) b = m; else a = m;
       }
       uv = onPicture(from + ray * b);
+      // The bank it's lying against, or its own bed, isn't a reflection: only what stands above it.
+      float z = zOf(texture2D(seenDepth, uv).r);
+      vec3 hit = vec3((uv * 2.0 - 1.0) * seenEye.xy * -z, z);
+      if (dot(hit - from, up) < 0.06 - z * seenEye.y / seenSize.y * 7.0) continue;
       vec2 rim = smoothstep(vec2(0.0), vec2(0.09), uv) * smoothstep(vec2(0.0), vec2(0.09), 1.0 - uv);
       return mix(sky, min(texture2D(seen, uv).rgb, vec3(8.0)), rim.x * rim.y);
     }
@@ -153,7 +158,8 @@ void main() {
   vec2 here = gl_FragCoord.xy / seenSize;
   float glance = max(-toWater.y, 0.03);
   #ifdef WATER_BED
-    float down = vBed;
+    float down = max(0.0, vBed + (toyNoise(at * 0.6).x - 0.5) * 0.34 * smoothstep(0.6, 0.1, vBed) + (toyNoise(at * 3.1).x - 0.5) * 0.1);
+    if (down <= 0.0) discard;
     float through = down / max(glance, 0.35);
   #else
     float through = seeing > 0.5 ? max(0.0, (vWaterView.z - zOf(texture2D(seenDepth, here).r)) * far / -vWaterView.z) : 6.0;

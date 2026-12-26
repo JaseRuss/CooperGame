@@ -272,7 +272,7 @@ export class JungleGame {
     this.sun = new THREE.DirectionalLight(0xfff1d8, 4.2);
     this.sun.castShadow = true;
     this.scene.add(this.sun, this.sun.target);
-    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x4f8ec4, clouds: 0.6, shadows: { near: 24, far: 130 }, reflections: 1 });
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x4f8ec4, clouds: 0.6, hills: { tall: 0.11, jagged: 1.6, color: 0x2f4a2a }, shadows: { near: 24, far: 130 }, reflections: 1 });
 
     window.addEventListener('resize', () => this.onResize());
     void this.init();

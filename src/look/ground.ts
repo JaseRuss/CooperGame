@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CHRISTMAS } from '../core/season';
 import { plastic, snowPlastic } from '../utils/plastic';
-import { groundDetail, pavedDetail, roadDetail, snowy } from './shader';
+import { groundDetail, pavedDetail, roadDetail, shoreDetail, snowy } from './shader';
 
 /** What fresh snow and trodden, muddy snow are painted. */
 export const SNOW = 0xd3dee9;
@@ -29,11 +29,16 @@ export function pavedMaterial(slab: number, params: THREE.MeshStandardMaterialPa
 }
 
 /** A road or a track `width` metres wide: see `roadDetail` for how its geometry's `uv` should run. */
-export function roadMaterial(width: number, look: { tarmac?: number; dirt?: number; weeds?: number; line?: number; ragged?: number }, params: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
+export function roadMaterial(width: number, look: { tarmac?: number; dirt?: number; weeds?: number; line?: number; edges?: boolean; ragged?: number }, params: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ roughness: 1, color: look.dirt ?? 0x4a4d50, ...params });
   if (CHRISTMAS) mat.color.lerp(new THREE.Color(SLUSH), 0.45);
   groundDetail(mat, look.tarmac === undefined ? 'mud' : 'grit', look.tarmac === undefined ? 0.6 : 0.1);
   return roadDetail(mat, width / 2, { ...look, ...(CHRISTMAS ? { weeds: SNOW, ...(look.tarmac === undefined ? {} : { tarmac: 0x6d7276 }) } : {}) });
+}
+
+/** The bank of a river or a pond, about `reach` metres wide: see `shoreDetail` for how its geometry's `uv` should run. */
+export function shoreMaterial(reach: number, params: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
+  return shoreDetail(groundMaterial('mud', params, 0.35), reach);
 }
 
 /** Snow-covered twins, by the height the snow starts at (0 for everywhere). */

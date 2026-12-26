@@ -25,7 +25,7 @@ interface Light {
 }
 
 /** Shared, so nothing here is disposed. */
-const beamGeometry = new THREE.CylinderGeometry(0.25, RADIUS, 1, 20, 1, true).translate(0, -0.5, 0).rotateX(-Math.PI / 2);
+const beamGeometry = new THREE.CylinderGeometry(0.25, RADIUS, 1, 40, 1, true).translate(0, -0.5, 0).rotateX(-Math.PI / 2);
 const poolGeometry = new THREE.CircleGeometry(RADIUS, 28).rotateX(-Math.PI / 2);
 
 /**

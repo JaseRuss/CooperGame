@@ -4,24 +4,25 @@ import type { TownData, Pt } from './TownData';
 import { CHRISTMAS } from '../core/season';
 import type { Spot } from '../look/Meadow';
 import { groundDetail } from '../look/shader';
+import { waterMaterial, waterMesh } from '../look/water';
 
 /** What each kind of ground is painted (the base is rough grass). */
 const AREA_COLOR: Record<string, string> = {
-  grass: '#6f8a45',
-  garden: '#6b8c40',
+  grass: '#6b7b42',
+  garden: '#667b3e',
   wood: '#4c5a2e',
-  scrub: '#697a42',
-  water: '#4a8fc4',
-  basin: '#5f7a3c',
-  pitch: '#5c8638',
+  scrub: '#6a7443',
+  water: '#4c4631',
+  basin: '#5d6f3c',
+  pitch: '#5d7a39',
   parking: '#8c8e90',
   playground: '#b56d4e',
   allotment: '#75643f',
-  school: '#74914a',
+  school: '#6e8046',
   // Mauricewood Primary's playground, its little all-weather pitch, the lawn and the yard (traced from photos).
   court: '#6f6c66',
   astro: '#4f8a48',
-  lawn: '#648a3c',
+  lawn: '#627a3a',
   yard: '#8c7c64',
 };
 /** The same at Christmas: under snow, but for the tarmac and the school's playground, which have been swept. */
@@ -104,6 +105,7 @@ export class TownTerrain {
     this.mesh = new THREE.Mesh(geo, groundDetail(new THREE.MeshStandardMaterial({ map, roughness: 0.95 }), CHRISTMAS ? 'snow' : 'grass'));
     this.mesh.receiveShadow = true;
     scene.add(this.mesh);
+    this.water(scene);
 
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     world.createCollider(RAPIER.ColliderDesc.trimesh(positions, index), body);
@@ -112,6 +114,54 @@ export class TownTerrain {
     for (const [x, z, hx, hz] of [[0, -edge, edge, 1], [0, edge, edge, 1], [-edge, 0, 1, edge], [edge, 0, 1, edge]]) {
       world.createCollider(RAPIER.ColliderDesc.cuboid(hx, 120, hz).setTranslation(x, 100, z), body);
     }
+  }
+
+  /** The pond, and the burns that run down through the woods. They lie on the ground, which has no beds for them. */
+  private water(scene: THREE.Scene): void {
+    const pos: number[] = [];
+    const bed: number[] = [];
+    const index: number[] = [];
+    const put = (x: number, z: number, deep: number) => {
+      pos.push(x, this.town.heightAt(x, z) + 0.07, z);
+      bed.push(deep);
+      return bed.length - 1;
+    };
+    for (const l of this.town.lines) {
+      if (l.kind !== 'stream') continue;
+      const pts: Pt[] = [];
+      for (let i = 1; i < l.pts.length; i++) {
+        const [a, b] = [l.pts[i - 1], l.pts[i]];
+        const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 1.5));
+        for (let k = i === 1 ? 0 : 1; k <= n; k++) pts.push({ x: a.x + ((b.x - a.x) * k) / n, z: a.z + ((b.z - a.z) * k) / n });
+      }
+      pts.forEach((p, i) => {
+        const [a, b] = [pts[Math.max(0, i - 1)], pts[Math.min(pts.length - 1, i + 1)]];
+        const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+        const wide = 0.95 + 0.3 * Math.sin(i * 0.7 + p.x);
+        const row = [-1, -0.45, 0.45, 1].map((k) => put(p.x - ((b.z - a.z) / len) * wide * k, p.z + ((b.x - a.x) / len) * wide * k, Math.abs(k) === 1 ? 0 : 0.3));
+        if (i > 0) for (let k = 0; k < 3; k++) index.push(row[k] - 4, row[k + 1] - 4, row[k], row[k + 1] - 4, row[k + 1], row[k]);
+      });
+    }
+    for (const a of this.town.areas) {
+      if (a.kind !== 'water') continue;
+      const mid = { x: a.pts.reduce((t, p) => t + p.x, 0) / a.pts.length, z: a.pts.reduce((t, p) => t + p.z, 0) / a.pts.length };
+      const n = a.pts.length;
+      let area = 0;
+      a.pts.forEach((p, i) => (area += p.x * a.pts[(i + 1) % n].z - a.pts[(i + 1) % n].x * p.z));
+      const rings = [[1, 0], [0.88, 0.4], [0.66, 1], [0.33, 1.5], [0.02, 1.7]].map(([k, deep]) => a.pts.map((p) => put(mid.x + (p.x - mid.x) * k, mid.z + (p.z - mid.z) * k, deep)));
+      for (let r = 1; r < rings.length; r++) for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        const quad = [rings[r - 1][i], rings[r - 1][j], rings[r][i], rings[r][i], rings[r - 1][j], rings[r][j]];
+        index.push(...(area > 0 ? quad.reverse() : quad));
+      }
+    }
+    if (!index.length) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('bed', new THREE.Float32BufferAttribute(bed, 1));
+    g.setIndex(index);
+    g.computeVertexNormals();
+    scene.add(waterMesh(g, waterMaterial({ deep: 0x2a3018, clear: 0.6, chop: 0.45, bed: true, offset: -3 })));
   }
 
   /** Painted games on the school playground: a hopscotch, a court outline and a centre line, along its longest side. */
@@ -158,7 +208,7 @@ export class TownTerrain {
     const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
     const s = size / (town.half * 2);
     const px = (p: Pt) => [(p.x + town.half) * s, (p.z + town.half) * s] as const;
-    ctx.fillStyle = CHRISTMAS ? '#d5dfe8' : '#6e8644';
+    ctx.fillStyle = CHRISTMAS ? '#d5dfe8' : '#6a7a43';
     ctx.fillRect(0, 0, size, size);
     // A little mottling, so open grass isn't one flat colour.
     let seed = 7;
@@ -223,14 +273,14 @@ export class TownTerrain {
     for (const l of town.lines) {
       if (l.kind !== 'stream') continue;
       line(l.pts);
-      ctx.strokeStyle = '#4a8fc4';
-      ctx.lineWidth = 1.6 * s;
+      ctx.strokeStyle = CHRISTMAS ? '#8d8a80' : '#5d5136';
+      ctx.lineWidth = 2.6 * s;
       ctx.stroke();
     }
     for (const r of town.roads) {
       if (!FOOT.has(r.kind)) continue;
       line(r.pts);
-      ctx.strokeStyle = CHRISTMAS ? '#bfc0be' : r.kind === 'steps' ? '#9a9890' : '#b4aa94';
+      ctx.strokeStyle = CHRISTMAS ? '#bfc0be' : r.kind === 'steps' ? '#9a9890' : '#77725a';
       ctx.lineWidth = r.width * s;
       ctx.stroke();
     }

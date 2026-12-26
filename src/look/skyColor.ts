@@ -9,6 +9,8 @@ let sky: Record<string, THREE.IUniform> = {
   sunDirection: { value: new THREE.Vector3(0, 1, 0) },
   cloudMap: { value: null },
   cloudy: { value: 0 },
+  hills: { value: new THREE.Vector4() },
+  hillColor: { value: new THREE.Color(0) },
 };
 export function shareSky(uniforms: Record<string, THREE.IUniform>): void {
   sky = uniforms;
@@ -24,6 +26,50 @@ uniform vec3 sunColor;
 uniform vec3 sunDirection;
 uniform sampler2D cloudMap;
 uniform float cloudy;
+uniform vec4 hills; // how tall they look (as a slope), how jagged, and which way they're highest
+uniform vec3 hillColor;
+
+float hillHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float hillNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = p - i;
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hillHash(i), hillHash(i + vec2(1.0, 0.0)), f.x), mix(hillHash(i + vec2(0.0, 1.0)), hillHash(i + 1.0), f.x), f.y);
+}
+float ridge(vec2 p) {
+  return hillNoise(p) * 0.62 + hillNoise(p * 2.6 + 3.1) * 0.26 + (hillNoise(p * 6.7 + 7.0) * 0.12 + hillNoise(p * 16.0) * 0.045) * hills.y;
+}
+/** The hills a long way off: ridge behind ridge, each paler than the one in front. Colour, and how much they cover. */
+vec4 hillsAlong(vec3 ray) {
+  float rise = ray.y / max(length(ray.xz), 0.0001);
+  vec2 way = ray.xz / max(length(ray.xz), 0.0001);
+  float soft = clamp(fwidth(rise), 0.0002, 0.004);
+  vec4 seen = vec4(0.0);
+  if (hills.x <= 0.0 || rise > hills.x * 1.5 || rise < -0.004) return seen;
+  float higher = max(1.0 + dot(way, hills.zw), 0.15);
+  vec2 across = vec2(-way.y, way.x);
+  float sunUp = clamp(sunDirection.y * 1.6, 0.0, 1.0);
+  for (int i = 0; i < 3; i++) {
+    float n = float(i);
+    vec2 p = way * (2.9 + n * 1.5) + n * 19.7;
+    float shape = ridge(p);
+    float top = hills.x * higher * (0.34 + 0.33 * n) * smoothstep(0.12, 0.92, shape);
+    float cover = smoothstep(soft, -soft, rise - top) * (1.0 - seen.a);
+    if (cover <= 0.0) continue;
+    // Slopes that face the sun are lighter; woods and fields make patches on them.
+    float slope = (ridge(p + across * 0.09) - shape) * 9.0;
+    float lit = clamp(0.62 - slope * dot(across, sunDirection.xz), 0.15, 1.15);
+    vec2 on = vec2(atan(way.y, way.x) * 40.0, rise * 900.0 / (0.6 + n));
+    float patches = hillNoise(on * vec2(0.5, 0.35) + n * 7.0) * 0.6 + hillNoise(on * vec2(1.7, 1.0)) * 0.4;
+    vec3 c = hillColor * mix(0.6, 1.35, patches) * (horizon * 0.75 + sunColor * sunUp * lit * 0.8);
+    // Air between here and there: more of it the further the ridge, and the lower down you look.
+    float haze = 0.5 + 0.17 * n + 0.42 * smoothstep(top * 0.75, 0.0, rise);
+    seen.rgb += mix(c, horizon, min(haze, 1.0)) * cover;
+    seen.a += cover;
+  }
+  return seen;
+}
+
 vec3 skyAlong(vec3 ray, float disc) {
   float up = max(ray.y, 0.0);
   float day = smoothstep(0.02, 0.45, dot(horizon, vec3(0.2126, 0.7152, 0.0722)));
@@ -44,6 +90,8 @@ vec3 skyAlong(vec3 ray, float disc) {
     color = color * (1.0 - c.a * low) + lit * low;
     sun *= 1.0 - c.a * low * 0.94;
   }
-  return color + sun;
+  color += sun;
+  vec4 land = hillsAlong(ray);
+  return color * (1.0 - land.a) + land.rgb;
 }
 `;

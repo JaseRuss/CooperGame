@@ -286,7 +286,7 @@ export class PrisonGame {
     this.sun = new THREE.DirectionalLight(0x9fb6ff, 0.85);
     this.sun.castShadow = true;
     this.scene.add(this.sun, this.sun.target);
-    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x3f7fc8, clouds: 0.45, shadows: { near: 24, far: 150 }, reflections: 1, film: { night: 3 } });
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x3f7fc8, clouds: 0.45, hills: { tall: 0.028, jagged: 0.8, color: 0x3d4636 }, shadows: { near: 24, far: 150 }, reflections: 1, film: { night: 3 } });
     // A few real lights that hop between the floodlight poles nearest the player (the rest just glow).
     for (let i = 0; i < LAMP_LIGHTS; i++) {
       const light = new THREE.PointLight(0xffe2a8, 0, 42, 2);

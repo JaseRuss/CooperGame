@@ -193,7 +193,7 @@ export class JailbreakGame {
     this.sun = new THREE.DirectionalLight(0xa8bcff, 2.2);
     this.sun.castShadow = true;
     this.scene.add(this.sun, this.sun.target);
-    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { clouds: 0.4, shadows: { near: 24, far: 130 }, reflections: 1 });
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { clouds: 0.4, hills: { tall: 0.05 }, shadows: { near: 24, far: 130 }, reflections: 1 });
     for (let i = 0; i < LAMP_LIGHTS; i++) {
       const light = new THREE.PointLight(0xffc890, 0, 36, 2);
       this.scene.add(light);
