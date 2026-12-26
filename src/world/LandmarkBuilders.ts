@@ -72,7 +72,7 @@ function flat(w: number, d: number, color: number, parent: THREE.Object3D, x: nu
   const at = geo.attributes.position;
   const uv = geo.attributes.uv;
   for (let i = 0; i < at.count; i++) uv.setXY(i, w > d ? at.getZ(i) : at.getX(i), w > d ? at.getX(i) : at.getZ(i));
-  const m = new THREE.Mesh(geo, slab ? pavedMaterial(slab, { color, ...under }) : roadMaterial(Math.min(w, d), { tarmac: color, line: 0, edges: false, ragged: 0.5 }, under));
+  const m = new THREE.Mesh(geo, slab ? pavedMaterial(slab, { color, ...under }) : roadMaterial(Math.min(w, d), { tarmac: color, line: 0, edges: false, ragged: 0.16 }, under));
   m.position.set(x, y, z);
   m.receiveShadow = true;
   parent.add(underfoot(m));

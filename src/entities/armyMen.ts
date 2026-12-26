@@ -846,8 +846,8 @@ export function stand(halfWidth = 0.31, halfLength = 0.47, z = 0): THREE.BufferG
     if (i) outline.lineTo(x, y);
     else outline.moveTo(x, y);
   }
-  const g = new THREE.ExtrudeGeometry(outline, { depth: 0.036, bevelEnabled: true, bevelSize: 0.014, bevelThickness: 0.012, bevelSegments: 1, steps: 1 });
-  g.rotateX(-Math.PI / 2).translate(0, 0.012, z);
+  const g = new THREE.ExtrudeGeometry(outline, { depth: 0.066, bevelEnabled: true, bevelSize: 0.014, bevelThickness: 0.012, bevelSegments: 1, steps: 1 });
+  g.rotateX(-Math.PI / 2).translate(0, -0.018, z); // (its foot is a little under the ground, or you would see the shadow in beneath it)
   return mergeGeometries([mergeVertices(g), pad(0.05, 0.03, 0.04, halfWidth + 0.004, 0.03, z + 0.1)]);
 }
 

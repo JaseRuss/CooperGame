@@ -35,10 +35,11 @@ export function linePaint(color: number, params: THREE.MeshStandardMaterialParam
 }
 
 /** A road or a track `width` metres wide: see `roadDetail` for how its geometry's `uv` should run. */
-export function roadMaterial(width: number, look: { tarmac?: number; dirt?: number; weeds?: number; line?: number; edges?: boolean; ragged?: number; trodden?: boolean }, params: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
+export function roadMaterial(width: number, look: { tarmac?: number; dirt?: number; weeds?: number; line?: number; edges?: boolean; ragged?: number; trodden?: boolean; yard?: boolean }, params: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ roughness: 1, color: look.dirt ?? 0x4a4d50, ...params });
   if (CHRISTMAS) mat.color.lerp(new THREE.Color(SLUSH), 0.45);
-  groundDetail(mat, look.tarmac === undefined ? 'mud' : 'grit', look.tarmac === undefined ? 0.6 : 0.1);
+  const soft = look.tarmac === undefined && !look.yard;
+  groundDetail(mat, soft ? 'mud' : 'grit', soft ? 0.6 : 0.1);
   return roadDetail(mat, width / 2, { ...look, ...(CHRISTMAS ? { snow: true, ...(look.tarmac === undefined ? {} : { tarmac: 0x6d7276 }) } : {}) });
 }
 
@@ -72,7 +73,7 @@ export function yardGround(w: number, d: number, dirt: number, offset = -2): THR
   const g = new THREE.PlaneGeometry(w, d, Math.ceil(w / 3), Math.ceil(d / 3)).rotateX(-Math.PI / 2);
   const at = g.attributes.position;
   for (let i = 0; i < at.count; i++) g.attributes.uv.setXY(i, Math.max(0, HALF - Math.min(w / 2 - Math.abs(at.getX(i)), d / 2 - Math.abs(at.getZ(i)))), 0);
-  const mesh = new THREE.Mesh(g, roadMaterial(HALF * 2, { dirt, ragged: 1.1, trodden: true }, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: offset * 0.15, polygonOffsetUnits: offset }));
+  const mesh = new THREE.Mesh(g, roadMaterial(HALF * 2, { dirt, ragged: 1.1, trodden: true, yard: true }, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: offset * 0.15, polygonOffsetUnits: offset }));
   mesh.receiveShadow = true;
   return mesh;
 }

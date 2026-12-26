@@ -224,8 +224,8 @@ const DARKNESS_PER_BASE = 0.8;
 /** It's dusk from this dark on: once the second base is down. */
 const DUSK = 0.3;
 const DAY_SKY = new THREE.Color(0x9fd3f0);
-const DUSK_SKY = new THREE.Color(0xe0946a);
-const NIGHT_SKY = new THREE.Color(0x0d1733);
+const DUSK_SKY = new THREE.Color(0xd9a283);
+const NIGHT_SKY = new THREE.Color(0x151c29);
 const DAY_SUN = new THREE.Vector3(150, 160, 105);
 const DUSK_SUN = new THREE.Vector3(240, 70, 120);
 /** Interpolates a value through day, dusk and night keys as the darkness goes from 0 to 1. */
@@ -233,9 +233,9 @@ const ramp = (day: number, dusk: number, night: number, d: number) => (d < 0.5 ?
 const rampColor = (out: THREE.Color, keys: readonly [THREE.Color, THREE.Color, THREE.Color], d: number) =>
   d < 0.5 ? out.lerpColors(keys[0], keys[1], d * 2) : out.lerpColors(keys[1], keys[2], (d - 0.5) * 2);
 const SKY_KEYS = [DAY_SKY, DUSK_SKY, NIGHT_SKY] as const;
-const HEMI_SKY = [new THREE.Color(0xbfd9ff), new THREE.Color(0x98a2dc), new THREE.Color(0x7088c4)] as const;
+const HEMI_SKY = [new THREE.Color(0xbfd9ff), new THREE.Color(0x8e9cd6), new THREE.Color(0x7c8db4)] as const;
 const HEMI_GROUND = [new THREE.Color(0x3a3226), new THREE.Color(0x4a3428), new THREE.Color(0x1d1b26)] as const;
-const SUN_COLOR = [new THREE.Color(0xfff2d9), new THREE.Color(0xff9a55), new THREE.Color(0xaec4ff)] as const;
+const SUN_COLOR = [new THREE.Color(0xfff2d9), new THREE.Color(0xffb071), new THREE.Color(0xbccaf0)] as const;
 
 // The zombie mission: every army holds the Fortress while waves of zombies come at it. Zombies
 // that reach the wall batter it; when the wall's strength runs out, the zombies are in and the
@@ -591,7 +591,7 @@ export class Game {
     // Daylight (which darkens into moonlight as the first mission goes on: dark enough for the flares to show, light enough to play).
     // The jungle is a steamy haze: close green-grey fog and warm, filtered sun.
     // The zombies come at night too, under a slightly greener, spookier sky, glowing as they come.
-    const sky = ZOMBIES ? 0x101a2c : JUNGLE ? 0xa9c4a2 : KNIGHTS ? 0xa8d9f4 : 0x9fd3f0;
+    const sky = ZOMBIES ? 0x141c24 : JUNGLE ? 0xa9c4a2 : KNIGHTS ? 0xa8d9f4 : 0x9fd3f0;
     this.scene.background = new THREE.Color(sky);
     this.fog = DARK
       ? new THREE.Fog(sky, 280, 1250)
@@ -601,13 +601,13 @@ export class Game {
     this.scene.fog = this.fog;
 
     this.hemi = DARK
-      ? new THREE.HemisphereLight(0x7898c0, 0x1d1b26, 0.5)
+      ? new THREE.HemisphereLight(0x7c92ac, 0x1d1b22, 0.28)
       : JUNGLE
         ? new THREE.HemisphereLight(0xd8ecc8, 0x2e3a1c, 0.4)
         : new THREE.HemisphereLight(0xbfd9ff, 0x3a3226, 0.35);
     this.scene.add(this.hemi);
     this.sun = DARK
-      ? new THREE.DirectionalLight(0xaec4ff, 1.2)
+      ? new THREE.DirectionalLight(0xbccaf0, 0.9)
       : JUNGLE
         ? new THREE.DirectionalLight(0xffe7b8, 4)
         : new THREE.DirectionalLight(0xfff2d9, 4.6);
@@ -838,9 +838,9 @@ export class Game {
     this.fog.far = ramp(1700, 1500, 1250, d);
     rampColor(this.hemi.color, HEMI_SKY, d);
     rampColor(this.hemi.groundColor, HEMI_GROUND, d);
-    this.hemi.intensity = ramp(0.35, 0.62, 0.5, d);
+    this.hemi.intensity = ramp(0.35, 0.72, 0.26, d);
     rampColor(this.sun.color, SUN_COLOR, d);
-    this.sun.intensity = ramp(4.6, 3.4, 1.2, d);
+    this.sun.intensity = ramp(4.6, 3.3, 0.85, d);
     // The sun sinks to the horizon, then the moon takes over its job.
     const day = DAY_SUN.clone().normalize();
     const dusk = DUSK_SUN.clone().normalize();

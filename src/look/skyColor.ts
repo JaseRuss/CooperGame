@@ -137,7 +137,7 @@ vec3 skyAlong(vec3 ray, float disc) {
   float up = max(ray.y, 0.0);
   float day = smoothstep(0.02, 0.45, dot(horizon, vec3(0.2126, 0.7152, 0.0722)));
   // The horizon is exactly the fog's colour, so the far hills melt into it.
-  vec3 top = mix(horizon * 0.45, mix(horizon * zenith * 1.5, zenith, 0.55), day);
+  vec3 top = mix(horizon * vec3(0.26, 0.28, 0.32), mix(horizon * zenith * 1.5, zenith, 0.55), day);
   vec3 color = mix(horizon, top, 1.0 - pow(1.0 - up, 3.4));
   float toSun = max(dot(ray, sunDirection), 0.0);
   vec3 sunlight = sunColor * day;

@@ -285,13 +285,13 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
     float cloth = taste < 0.62 ? smoothstep(-0.02, 0.02, abs(inRoom.x - 0.5) - (0.5 - drawn)) : smoothstep(-0.02, 0.02, inRoom.y - (1.0 - drawn * 1.3));
     vec3 weave = mix(vec3(0.62, 0.55, 0.44), taste < 0.3 ? vec3(0.42, 0.13, 0.1) : vec3(0.2, 0.27, 0.32), step(fract(taste * 13.0), 0.5));
     if (taste < 0.62) weave *= 0.75 + 0.25 * sin(inRoom.x * 95.0) * (1.0 - smoothstep(0.02, 0.06, fwidth(inRoom.x)));
-    float on = smoothstep(0.0, 0.05, toyNight.dark - (0.3 + who * 1.25));
+    float on = smoothstep(0.0, 0.05, toyNight.dark - (0.26 + who * 1.05));
     // The room: lit from the ceiling, by a lamp in a corner, or by the television.
     vec2 lamp = inRoom - vec2(0.25 + 0.5 * fract(who * 31.0), 0.72);
     vec3 glow = fract(who * 57.0) < 0.1 ? vec3(0.4, 0.62, 1.0) * 0.55 : mix(vec3(1.0, 0.62, 0.3), vec3(1.0, 0.78, 0.5), fract(taste * 23.0));
     glow *= 0.34 + 0.95 * exp(-dot(lamp, lamp) * 5.0);
     diffuseColor.rgb = mix(mix(vec3(0.016, 0.02, 0.024), weave * 0.4, cloth), diffuseColor.rgb * 0.7, bar);
-    totalEmissiveRadiance = glow * mix(vec3(1.0), weave * 0.95, cloth) * on * (1.0 - bar) * 0.85;
+    totalEmissiveRadiance = glow * mix(vec3(1.0), weave * 0.95, cloth) * on * (1.0 - bar) * 1.9;
     roughnessFactor = mix(0.07, 0.6, bar);
     metalnessFactor = 0.0;
   }
@@ -377,13 +377,33 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
         float crack = (1.0 - smoothstep(0.002, 0.007 + 0.0011 * toyFar, abs(line))) * step(0.66, toyHash(patch3 + 57.0)) * reach;
         c *= (1.0 - hole * 0.35) * (1.0 - crack * 0.45);
         tall -= hole * 0.0018 + crack * 0.004;
+        c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.02, 1.0, 0.96), c, 0.4);
+        #ifndef TOY_MASONRY_PLAIN
+        if (side.y < 0.72) {
+          // Cast a panel at a time: each came out a little different, with a seam round it and the holes where the ties went through.
+          const vec2 PANEL = vec2(2.44, 1.22);
+          vec2 form = on / PANEL;
+          vec2 panel = floor(form);
+          vec2 within2 = (form - panel) * PANEL;
+          vec2 edge2 = min(within2, PANEL - within2);
+          float seam = (1.0 - smoothstep(0.004, 0.012 + px * 0.8, min(edge2.x, edge2.y) + (speck - 0.5) * 0.008)) / (1.0 + px * 34.0);
+          vec2 tie = abs(within2 - PANEL * 0.5) - PANEL * vec2(0.27, 0.25);
+          float ties = (1.0 - smoothstep(0.012, 0.02 + px * 0.6, length(tie))) / (1.0 + px * 60.0);
+          c *= (0.92 + 0.16 * toyHash(panel + 2.0)) * (1.0 - seam * 0.34) * (1.0 - ties * 0.6);
+          // It's darker and smoother low down in each lift, where the mix settled.
+          c *= 1.0 - 0.07 * smoothstep(0.5, 0.0, within2.y / PANEL.y + (cloudy - 0.5) * 0.5);
+          tall -= seam * 0.004 + ties * 0.01;
+        }
+        #endif
       }
-      c *= mix(1.0, 0.8 + speck * 0.4, close) * (0.74 + 0.5 * cloudy);
+      bool poured = TOY_MASONRY <= 0.0;
+      c *= mix(1.0, 0.8 + speck * 0.4, poured ? close * 0.6 : close) * (poured ? 0.84 + 0.3 * cloudy : 0.74 + 0.5 * cloudy);
       // Rain has run down it, and carried the dirt with it.
       float upright = 1.0 - smoothstep(0.4, 0.75, side.y);
       // (Each streak starts and stops at its own height, and wanders: the noise's own grid would show otherwise.)
       float stray = on.x + (toyNoise(on * vec2(2.3, 0.9) + 17.0).x - 0.5) * 0.45;
       float runs = smoothstep(0.42, 0.78, toyNoise(vec2(stray * 1.7, on.y * 0.16 + toyNoise(vec2(on.x * 0.83, 3.0)).x * 5.0)).x * 0.6 + toyNoise(vec2(stray * 6.5, on.y * 0.35 + toyNoise(vec2(on.x * 2.9, 8.0)).x * 6.0) + 4.0).x * 0.4);
+      if (poured) runs = smoothstep(0.68, 0.9, toyNoise(vec2(stray * 2.6, on.y * 0.05 + 3.0)).x * 0.75 + cloudy * 0.25) * (0.55 + 0.45 * speck);
       c *= 1.0 - runs * 0.24 * upright;
       #ifdef TOY_MASONRY_FOOT
         // Splashed with mud at the bottom, and green where it stays damp.
@@ -950,7 +970,17 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
           weeds *= smoothstep(0.42, 0.62, worn + lush * 0.35 - 0.1);
           #ifdef TOY_TRODDEN
             // The grass that's left at the edges, and in islands, is what's underneath showing through.
-            float left2 = smoothstep(1.9, -0.2, inside) + smoothstep(0.58, 0.72, toyNoise(at * 0.5 + 77.0).x) * 0.75;
+            #ifdef TOY_YARD
+              float left2 = smoothstep(1.9, -0.2, inside) + smoothstep(0.7, 0.86, toyNoise(at * 0.17 + 77.0).x * 0.7 + toyNoise(at * 0.9 + 7.0).x * 0.3) * 0.75;
+              // Paler where it's packed hard, darker where oil and rain have lain, and the arcs of tracks turning.
+              float packed = toyNoise(at * 0.07 + 13.0).x * 0.6 + toyNoise(at * 0.31 + 50.0).x * 0.4;
+              vec2 hub = (floor(at / 23.0) + 0.5) * 23.0 + (vec2(toyHash(floor(at / 23.0)), toyHash(floor(at / 23.0) + 9.0)) - 0.5) * 9.0;
+              float ring = length(at - hub) - 6.0 - 5.0 * toyHash(floor(at / 23.0) + 4.0);
+              float arc = smoothstep(0.24, 0.14, abs(abs(ring) - 0.92)) * smoothstep(0.42, 0.62, toyNoise(at * 0.12 + 31.0).x) * smoothstep(1.0, 3.0, 11.5 - max(abs(at.x - (floor(at.x / 23.0) + 0.5) * 23.0), abs(at.y - (floor(at.y / 23.0) + 0.5) * 23.0)));
+              diffuseColor.rgb *= (0.78 + 0.42 * packed) * (1.0 - arc * 0.2);
+            #else
+              float left2 = smoothstep(1.9, -0.2, inside) + smoothstep(0.58, 0.72, toyNoise(at * 0.5 + 77.0).x) * 0.75;
+            #endif
             diffuseColor.a *= 1.0 - smoothstep(0.42, 0.62, left2 + (worn - 0.5) * 0.9 * toyNear + (toyNoise(at * 23.0).x - 0.5) * 0.35 * toyNear);
             weeds = 0.0;
           #endif
@@ -1150,12 +1180,13 @@ function feathered(mat: THREE.Material): void {
  * With `tarmac` (its colour) it's a surfaced one with a line down the middle (`line` is half as
  * wide as that is; 0 for none) and, unless `edges` is false, one along each side, and otherwise a
  * rutted track with `weeds` of that colour on its crown. `half` is half its width. `snow` lies along the
- * sides and wherever wheels don't go.
+ * sides and wherever wheels don't go. A `yard` is dry, driven all over, and has only a few weeds left in it.
  */
-export function roadDetail<T extends THREE.Material>(mat: T, half: number, look: { tarmac?: number; weeds?: number; line?: number; edges?: boolean; ragged?: number; trodden?: boolean; snow?: boolean }): T {
+export function roadDetail<T extends THREE.Material>(mat: T, half: number, look: { tarmac?: number; weeds?: number; line?: number; edges?: boolean; ragged?: number; trodden?: boolean; yard?: boolean; snow?: boolean }): T {
   feathered(mat);
   define(mat, {
     ...(look.trodden ? { TOY_TRODDEN: '' } : {}),
+    ...(look.yard ? { TOY_YARD: '' } : {}),
     ...(look.snow ? { TOY_WINTER: '' } : {}),
     TOY_ROAD: half.toFixed(3),
     TOY_ROAD_RAGGED: (look.ragged ?? 0.5).toFixed(3),

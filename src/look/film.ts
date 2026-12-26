@@ -50,7 +50,7 @@ export const nightfall = { dark: 0 };
  */
 export function filmFor(look: Required<FilmLook>, day: number, evening = 0): number {
   film.contrast = THREE.MathUtils.lerp(Math.min(look.contrast, 1.22), look.contrast, day);
-  film.saturation = THREE.MathUtils.lerp(Math.min(look.saturation, 0.95), look.saturation, day);
+  film.saturation = THREE.MathUtils.lerp(Math.min(look.saturation, 0.8), look.saturation, day);
   film.levels.set(THREE.MathUtils.lerp(NIGHT_LEVELS[0], DAY_LEVELS[0], day), THREE.MathUtils.lerp(NIGHT_LEVELS[1], DAY_LEVELS[1], day));
   const exposure = look.exposure * look.night ** (1 - day);
   glare.value = FILM_DEFAULTS.exposure / exposure;

@@ -12,7 +12,7 @@ import { sharedSky, SKY_GLSL } from './skyColor';
  */
 export function beamMaterial(color: THREE.ColorRepresentation, opacity: number, reach = 0.25, marker = false): THREE.MeshBasicMaterial {
   const mat = new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true, fog: false });
-  mat.defines = { BEAM_REACH: reach.toFixed(3) };
+  mat.defines = { BEAM_REACH: reach.toFixed(3), ...(marker ? { BEAM_MARKER: '' } : {}) };
   const dimmed = marker ? glare : { value: 1 };
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.beamDim = dimmed;
@@ -22,12 +22,17 @@ export function beamMaterial(color: THREE.ColorRepresentation, opacity: number, 
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vBeamNormal;\nvarying vec3 vBeamView;\nvarying float vBeam;\nuniform float beamDim;')
       .replace('#include <opaque_fragment>', `float square = abs(dot(normalize(vBeamNormal), normalize(vBeamView)));
-diffuseColor.a *= beamDim * square * square * (0.4 + 0.6 * square) * 1.9 * mix(1.0, BEAM_REACH, sqrt(clamp(vBeam, 0.0, 1.0))) * smoothstep(1.0, 0.86, vBeam + 0.1 * (1.0 - BEAM_REACH));
+#ifdef BEAM_MARKER
+  // Only a hint of colour in the air: you should see what's behind it.
+  diffuseColor.a *= beamDim * square * square * square * 0.95 * pow(clamp(1.0 - vBeam, 0.0, 1.0), 1.6) * smoothstep(0.0, 0.03, vBeam);
+#else
+  diffuseColor.a *= beamDim * square * square * (0.4 + 0.6 * square) * 1.9 * mix(1.0, BEAM_REACH, sqrt(clamp(vBeam, 0.0, 1.0))) * smoothstep(1.0, 0.86, vBeam + 0.1 * (1.0 - BEAM_REACH));
+#endif
 // Right up against the glass it fades out rather than filling the picture.
 diffuseColor.a *= smoothstep(0.0, 6.0, length(vBeamView));
 #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => 'beam';
+  mat.customProgramCacheKey = () => (marker ? 'beam-marker' : 'beam');
   return mat;
 }
 
@@ -293,7 +298,7 @@ export function streetLight(lamp: THREE.Vector3, reach: number, color: THREE.Col
       varying float vOn;
       void main() {
         float d = length(vAt);
-        gl_FragColor = vec4(color * vOn * 9.0 / pow(1.0 + 5.0 * d * d, 1.5) * (1.0 - smoothstep(0.5, 1.0, d)), 1.0);
+        gl_FragColor = vec4(color * vOn * 22.0 / pow(1.0 + 5.5 * d * d, 1.5) * (1.0 - smoothstep(0.5, 1.0, d)), 1.0);
       }`,
     }),
   );
@@ -315,7 +320,7 @@ export function streetLight(lamp: THREE.Vector3, reach: number, color: THREE.Col
         float d = length(vAt);
         // From far off it's still a point of light, so the middle grows to stay about a pixel across.
         float core = 0.07 + vFar * 0.0011;
-        float light = 3.5 * (1.0 - smoothstep(core * 0.55, core, d)) + 0.5 * exp(-d * 9.0) + 0.1 * exp(-d * 3.2);
+        float light = 6.0 * (1.0 - smoothstep(core * 0.55, core, d)) + 0.9 * exp(-d * 9.0) + 0.17 * exp(-d * 3.2);
         gl_FragColor = vec4(mix(color, vec3(1.0, 0.93, 0.8), 1.0 - smoothstep(0.0, core, d)) * light * vOn * glare * (1.0 - smoothstep(0.75, 1.0, d)), 1.0);
       }`,
     }),
