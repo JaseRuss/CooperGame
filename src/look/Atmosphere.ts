@@ -11,6 +11,7 @@ import { Snowfall } from './Snowfall';
 import { Meadow, type Lay, type MeadowLook } from './Meadow';
 import { makeSoil } from './soil';
 import { fillWater } from './water';
+import { fillSmoke } from './smoke';
 import { Sunlight, type ShadowReach } from './Sunlight';
 import { drawnFrom } from './viewers';
 import { lookTime } from './shader';
@@ -32,8 +33,11 @@ export interface SkyLook {
   shadows?: ShadowReach;
   /** How much the haze glows towards the sun. */
   glow?: number;
-  /** Hills on the horizon: how tall they look (0.05 is modest, 0.1 is mountains), how jagged (0 to 2), their colour, and which way (x, z) they're highest. */
-  hills?: { tall: number; jagged?: number; color?: number; toward?: [number, number] };
+  /**
+   * Hills on the horizon: how tall they look (0.05 is modest, 0.1 is mountains), how jagged (0 to 2), their colour,
+   * which way (x, z) they're highest, and how hazy they are (1, unless you can see the edge of the level: then less, and there's land beyond it).
+   */
+  hills?: { tall: number; jagged?: number; color?: number; toward?: [number, number]; haze?: number };
   /** Whose sky Father Christmas may cross at the moment, at Christmas: nobody's if it's empty, and he never comes if it's left out. */
   santa?: () => THREE.Vector3[];
 }
@@ -127,10 +131,12 @@ export class Atmosphere {
       cloudy: { value: 0 },
       hills: { value: new THREE.Vector4(look.hills?.tall ?? 0, look.hills?.jagged ?? 1, ...(look.hills?.toward ?? [0, 0])) },
       hillColor: { value: new THREE.Color(look.hills?.color ?? 0x59683f) },
+      hillHaze: { value: look.hills?.haze ?? 1 },
     };
     if (CHRISTMAS) this.uniforms.hillColor.value.lerp(new THREE.Color(0xc4d0dc), 0.75);
     shareSky(this.uniforms);
     fillWater(this.lens);
+    fillSmoke(this.lens);
     if (!look.airless) {
       if (look.clouds !== 0) {
         this.clouds = new Clouds(renderer, look.clouds ?? 0.5);

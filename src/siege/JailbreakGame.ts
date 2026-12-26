@@ -16,7 +16,8 @@ import { Guards, type Guard, type GuardWorld, type Shot } from '../prison/Guards
 import { VisionCones } from '../prison/VisionCones';
 import { FRIEND_SHOTS, ENEMY_SHOTS, WALLS_ONLY } from '../prison/groups';
 import { loadRequest, saveResult, type JailbreakRequest } from '../core/SiegeSave';
-import { Dungeon, START, GATE_HALF, DOOR_Z, YARD_Z, type DungeonCell } from './Dungeon';
+import { builtOver } from '../look/cover';
+import { Dungeon, DUNGEON_GRASS, START, GATE_HALF, DOOR_Z, YARD_Z, type DungeonCell } from './Dungeon';
 
 const SKY = 0x070b18;
 const SHOT_RANGE = 220;
@@ -213,6 +214,17 @@ export class JailbreakGame {
     // As many cells as it takes at two prisoners to a cell; each figure in a cell stands for a share of those held.
     const cells = Math.min(6, Math.max(1, Math.ceil(this.request.held / 2)));
     this.dungeon = new Dungeon(this.world, cells, this.request.army === 'blue' ? 0x3d6fc4 : 0xc4a468, this.request.royal ? 'royal' : this.request.army === 'blue' ? 'german' : 'welsh');
+    const built = builtOver(this.world);
+    const turf = new THREE.Color(DUNGEON_GRASS);
+    this.atmosphere.sow(
+      this.scene,
+      (x, z, spot) => {
+        spot.y = -0.02;
+        spot.color.copy(turf);
+        spot.grow = Dungeon.turf(x, z) && !built(x, 0, z) ? 0.8 : 0;
+      },
+      { height: 0.42, near: 12, flowers: 0.5 },
+    );
     this.scene.add(this.dungeon.group);
     this.weights = Array.from({ length: cells }, (_, i) => Math.floor(this.request.held / cells) + (i < this.request.held % cells ? 1 : 0));
     this.dungeon.layout.cells.forEach((cell, i) => this.dungeon.fillCell(cell, Math.min(2, this.weights[i])));

@@ -4,6 +4,7 @@ import { PartBuilder, sandbagGeometry } from '../utils/modelKit';
 import { plastic } from '../utils/plastic';
 import type { Pt } from './TownData';
 import { frost, groundMaterial } from '../look/ground';
+import { canvasCloth, sacking, timber } from '../look/aged';
 
 /** The upgrades waiting at the supply depot. */
 export type Upgrade = 'rifle' | 'armour' | 'launcher';
@@ -59,7 +60,7 @@ function label(text: string): THREE.Sprite {
 function itemModel(kind: Upgrade): THREE.Group {
   const g = new THREE.Group();
   const p = new PartBuilder();
-  const steel = plastic(0x2f3236), olive = plastic(0x4f5a32), wood = plastic(0x6b4a2e);
+  const steel = plastic(0x2f3236), olive = plastic(0x4f5a32), wood = timber(0x6b4a2e);
   if (kind === 'rifle') {
     p.add(new THREE.BoxGeometry(0.07, 0.13, 0.55), steel, 0, 0, 0);
     p.add(new THREE.CylinderGeometry(0.022, 0.022, 0.5, 8).rotateX(Math.PI / 2), steel, 0, 0.03, -0.5);
@@ -109,14 +110,14 @@ export function buildDepot(parent: THREE.Object3D, world: RAPIER.World, ground: 
   // The yard.
   const dirt = new THREE.Mesh(
     new THREE.CircleGeometry(11, 28).rotateX(-Math.PI / 2),
-    groundMaterial('grit', { color: 0x7d6a4e, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
+    groundMaterial('grit', { color: 0x7d6a4e, polygonOffset: true, polygonOffsetFactor: -0.3, polygonOffsetUnits: -4 }),
   );
   dirt.position.set(at.x, ground(at.x, at.z) + 0.06, at.z);
   dirt.receiveShadow = true;
   parent.add(dirt);
 
   // The tent at the back: a canvas ridge tent on poles, built in its own frame (x across, -z toward the road).
-  const canvas = plastic(0x5d6b3e), pole = plastic(0x6b4a2e);
+  const canvas = canvasCloth(0x5d6b3e), pole = timber(0x6b4a2e);
   const canvasDark = new THREE.MeshStandardMaterial({ color: 0x4c5832, roughness: 0.8, side: THREE.DoubleSide });
   const tt = -6.5;
   const tent = new THREE.Group();
@@ -137,7 +138,7 @@ export function buildDepot(parent: THREE.Object3D, world: RAPIER.World, ground: 
 
   // Stacks of ammo crates either side of the tent.
   const crate = new THREE.BoxGeometry(1.0, 0.55, 0.6);
-  const crateMat = plastic(0x5a6b3a), crateDark = plastic(0x4a5a30);
+  const crateMat = timber(0x5a6b3a), crateDark = timber(0x4a5a30);
   for (const s of [-5.5, 5.5]) {
     for (let row = 0; row < 3; row++) for (let k = 0; k < 3 - row; k++) put(crate, (row + k) % 2 ? crateDark : crateMat, s + (k - (2 - row) / 2) * 1.05, -4.5, 0.28 + row * 0.56);
     box(s, -4.5, 0.85, 1.6, 0.85, 0.35);
@@ -151,7 +152,7 @@ export function buildDepot(parent: THREE.Object3D, world: RAPIER.World, ground: 
 
   // A low ring of sandbags round the back half of the yard, open toward the road.
   const bag = sandbagGeometry();
-  const bagMat = plastic(0xb5a47a), bagDark = plastic(0xa39368);
+  const bagMat = sacking(0xb5a47a), bagDark = sacking(0xa39368);
   for (let j = 0; j < 24; j++) {
     const a = Math.PI * 0.12 + (j / 23) * Math.PI * 0.76;
     const s = Math.cos(a) * 10, t = -Math.sin(a) * 9.5 + 0.5;
@@ -169,7 +170,7 @@ export function buildDepot(parent: THREE.Object3D, world: RAPIER.World, ground: 
 
   // The three tables, side by side at the front of the yard, each with its upgrade.
   const kinds: Upgrade[] = ['rifle', 'armour', 'launcher'];
-  const top = plastic(0x8a6a44), leg = plastic(0x5a4028);
+  const top = timber(0x8a6a44), leg = timber(0x5a4028);
   const ring = new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
   const tables: Depot['tables'] = [];
   kinds.forEach((kind, i) => {
@@ -216,7 +217,7 @@ export function buildNest(parent: THREE.Object3D, world: RAPIER.World, ground: G
   const { yaw, P } = frame(at, toward);
   const p = new PartBuilder();
   const bag = sandbagGeometry();
-  const bagMat = plastic(0xb5a47a), bagDark = plastic(0xa39368);
+  const bagMat = sacking(0xb5a47a), bagDark = sacking(0xa39368);
   const rot = (a: number) => ({ x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) });
   for (let j = 0; j < 11; j++) {
     const a = -Math.PI * 0.8 + (j / 10) * Math.PI * 1.6;

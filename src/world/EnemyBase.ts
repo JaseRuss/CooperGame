@@ -32,6 +32,7 @@ import {
   WOOD_DARK,
 } from './Medieval';
 import { pavedMaterial } from '../look/ground';
+import { canvasCloth, masonry, thatch, timber } from '../look/aged';
 
 export interface Objective {
   label: string;
@@ -351,11 +352,11 @@ export class EnemyBase {
     // A well in the middle of the green, and a pair of market stalls.
     const well = new THREE.Group();
     const wp = new PartBuilder();
-    wp.add(new THREE.CylinderGeometry(1.5, 1.6, 1.1, 14), plastic(STONE), 0, 0.55, 0);
+    wp.add(new THREE.CylinderGeometry(1.5, 1.6, 1.1, 14), masonry(STONE, 0.3), 0, 0.55, 0);
     wp.add(new THREE.CylinderGeometry(1.1, 1.1, 0.12, 14), plastic(0x2e5f86), 0, 1.0, 0);
-    for (const sx of [-1, 1]) wp.add(new THREE.BoxGeometry(0.2, 2.6, 0.2), plastic(WOOD_DARK), sx * 1.5, 2.2, 0);
-    wp.add(new THREE.BoxGeometry(3.6, 0.2, 0.2), plastic(WOOD_DARK), 0, 3.4, 0);
-    wp.add(new THREE.ConeGeometry(2.4, 1.3, 4).rotateY(Math.PI / 4), plastic(0xcfa85a), 0, 4.2, 0, 0, 0, 0, 1, 0.8, 0.6);
+    for (const sx of [-1, 1]) wp.add(new THREE.BoxGeometry(0.2, 2.6, 0.2), timber(WOOD_DARK), sx * 1.5, 2.2, 0);
+    wp.add(new THREE.BoxGeometry(3.6, 0.2, 0.2), timber(WOOD_DARK), 0, 3.4, 0);
+    wp.add(new THREE.ConeGeometry(2.4, 1.3, 4).rotateY(Math.PI / 4), thatch(0xcfa85a), 0, 4.2, 0, 0, 0, 0, 1, 0.8, 0.6);
     wp.buildInto(well);
     const wpos = at(0, 30);
     well.position.set(wpos.x + Math.sin(yaw) * 0, heightAt(wpos.x, wpos.z), wpos.z);
@@ -363,9 +364,9 @@ export class EnemyBase {
     for (const [lx, lz, awning] of [[-7, 20, 0xb8392e], [7, 33, 0x3d6fc4]] as [number, number, number][]) {
       const stall = new THREE.Group();
       const sp = new PartBuilder();
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) sp.add(new THREE.CylinderGeometry(0.1, 0.12, 2.6, 6), plastic(WOOD_DARK), sx * 1.5, 1.3, sz * 1);
-      sp.add(new THREE.BoxGeometry(3.4, 0.9, 1.6), plastic(WOOD), 0, 0.45, 0);
-      sp.add(new THREE.BoxGeometry(3.8, 0.12, 2.6), plastic(awning), 0, 2.7, 0, 0.25);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) sp.add(new THREE.CylinderGeometry(0.1, 0.12, 2.6, 6), timber(WOOD_DARK), sx * 1.5, 1.3, sz * 1);
+      sp.add(new THREE.BoxGeometry(3.4, 0.9, 1.6), timber(WOOD), 0, 0.45, 0);
+      sp.add(new THREE.BoxGeometry(3.8, 0.12, 2.6), canvasCloth(awning), 0, 2.7, 0, 0.25);
       for (let i = 0; i < 5; i++) sp.add(new THREE.SphereGeometry(0.22, 8, 6), plastic(i % 2 ? 0xd9a520 : 0xb8392e), -1.2 + i * 0.6, 1.05, 0.1);
       sp.buildInto(stall);
       const sPos = at(lx, lz);
@@ -383,7 +384,7 @@ export class EnemyBase {
     const flat = (w: number, d: number, color: number, x: number, z: number, offset: number) => {
       const m = new THREE.Mesh(
         new THREE.PlaneGeometry(w, d),
-        pavedMaterial(offset < -2 ? 0.42 : 1.3, { color, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset }),
+        pavedMaterial(offset < -2 ? 0.42 : 1.3, { color, polygonOffset: true, polygonOffsetFactor: offset * 0.15, polygonOffsetUnits: offset }),
       );
       m.rotation.x = -Math.PI / 2;
       m.position.set(x, 0.05, z);
@@ -401,7 +402,7 @@ export class EnemyBase {
     this.scene.add(g);
     const pad = new THREE.Mesh(
       new THREE.PlaneGeometry(ENEMY_BASE_HALF * 2 - 4, ENEMY_BASE_HALF * 2 - 4),
-      new THREE.MeshStandardMaterial({ color: 0xa89c7c, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+      new THREE.MeshStandardMaterial({ color: 0xa89c7c, roughness: 1, polygonOffset: true, polygonOffsetFactor: -0.3, polygonOffsetUnits: -2 }),
     );
     pad.rotation.x = -Math.PI / 2;
     pad.position.y = 0.05;
@@ -409,7 +410,7 @@ export class EnemyBase {
     g.add(pad);
     const road = new THREE.Mesh(
       new THREE.PlaneGeometry(12, ENEMY_BASE_HALF),
-      new THREE.MeshStandardMaterial({ color: 0x45484d, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
+      new THREE.MeshStandardMaterial({ color: 0x45484d, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -0.45, polygonOffsetUnits: -3 }),
     );
     road.rotation.x = -Math.PI / 2;
     road.position.set(0, 0.07, ENEMY_BASE_HALF / 2);

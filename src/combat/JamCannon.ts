@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { surfaceHeightAt } from '../world/Terrain';
+import { shining } from '../look/lights';
 
 const GRAVITY = -12;
 /** The jeep's jam rounds drop like a tank shell, so the aim guide's arc fits them too. */
@@ -42,7 +43,7 @@ const blobGeometry = new THREE.SphereGeometry(0.24, 12, 8);
 const dropletGeometry = new THREE.SphereGeometry(0.12, 8, 6);
 const roundGeometry = new THREE.SphereGeometry(0.13, 8, 6);
 /** Bright pink so a burst of jam rounds reads as a tracer stream. */
-const roundMaterial = new THREE.MeshBasicMaterial({ color: 0xff4f78 });
+const roundMaterial = shining(0xff4f78);
 
 /** A glob of jam stuck over a gun's muzzle (friendly fire from the jam cannon). */
 export function createMuzzleGlob(size = 1): THREE.Mesh {

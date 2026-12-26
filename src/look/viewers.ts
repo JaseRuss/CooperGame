@@ -28,3 +28,9 @@ export function viewDistance(at: THREE.Vector3): number {
   }
   return nearest === Infinity ? 0 : nearest;
 }
+
+/** Where the game's being looked at from (the first player's camera, on a split screen), or null if it hasn't been drawn yet. */
+export function viewer(): THREE.Vector3 | null {
+  for (const [camera, when] of drawn) if (latest - when <= FORGET) return camera.position;
+  return null;
+}

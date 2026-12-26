@@ -4,6 +4,7 @@ import { Building } from './Building';
 import type { HitRegistry } from '../combat/HitRegistry';
 import { heightAt } from './Terrain';
 import { plastic, shade, ARMY_TAN } from '../utils/plastic';
+import { ironwork, masonry, sacking, timber } from '../look/aged';
 import type { Shot } from '../entities/Soldier';
 import type { Faction } from '../entities/Tank';
 import { PartBuilder, sandbagGeometry, tubeZ } from '../utils/modelKit';
@@ -39,12 +40,12 @@ const netMaterials = new Map<number, THREE.Material>();
 function bunkerShapes(trim: number): Map<THREE.Material, THREE.BufferGeometry> {
   const cached = shapeCache.get(trim);
   if (cached) return cached;
-  const concrete = plastic(BUNKER_COLOR);
-  const lip = plastic(shade(BUNKER_COLOR, 0.85));
+  const concrete = masonry(BUNKER_COLOR);
+  const lip = masonry(shade(BUNKER_COLOR, 0.85));
   const dark = plastic(shade(BUNKER_COLOR, 0.35));
-  const metal = plastic(0x5b5f58);
-  const wood = plastic(0x9a7a4a);
-  const sandbag = plastic(shade(trim, 0.85));
+  const metal = ironwork(0x5b5f58);
+  const wood = timber(0x9a7a4a);
+  const sandbag = sacking(shade(trim, 0.85));
   let net = netMaterials.get(trim);
   if (!net) {
     net = new THREE.MeshStandardMaterial({ color: shade(trim, 0.55), roughness: 1, side: THREE.DoubleSide });

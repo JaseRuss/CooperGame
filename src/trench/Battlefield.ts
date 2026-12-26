@@ -15,6 +15,7 @@ import { groundDetail } from '../look/shader';
 import { addShelter } from '../look/Snowfall';
 import { waterMaterial, waterMesh } from '../look/water';
 import { fieldGun, gunPit, machineGun } from './Guns';
+import { ironwork, timber } from '../look/aged';
 import {
   AID_POST, AMMO_DUMP, BANK, CELL, DEPTH, DUGOUTS, ENEMY_GUN, ENTRANCES, FRONT, GUN, HOLES, MG_STEP, NESTS, NX, NZ, RACK_STEP, SCENERY_HALF, SIDE_WALL, STEP_H, STEP_HALF,
   STUMPS, WRECK, Z0, Z_HALF, breaches, grounded, heightAt, heights, ladders, levelAt, onto, outline, rooms, runs, stepTop, steps, wallAt, wallGone, wires, zoneOf, type Spot, type Step,
@@ -675,8 +676,8 @@ function buildNests(d: Dressing, solids: Solids, scene: THREE.Scene, rng: () => 
 function wreck(): THREE.Group {
   const g = new THREE.Group();
   const p = new PartBuilder();
-  const hull = plastic(0x5c6048);
-  const rust = plastic(0x7b5236);
+  const hull = ironwork(0x5c6048, 1);
+  const rust = ironwork(0x7b5236, 1);
   const dark = plastic(0x35332c);
   // The famous shape from the side, as (z, y): up over the nose, along the top, down to the tail.
   const outlineOf = [[-3.9, 1.55], [-3.3, 2.25], [-1.6, 2.5], [1.4, 2.35], [3.7, 1.15], [3.75, 0.75], [3.1, 0.15], [1.2, 0], [-1.8, 0], [-3.2, 0.55]].map(([z, y]) => new THREE.Vector2(-z, y));
@@ -816,8 +817,8 @@ function signpost(text: string, x: number, z: number, yaw: number, up = 1.35): T
   const face = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.33), new THREE.MeshStandardMaterial({ map, roughness: 0.8 }));
   face.position.set(0, up, 0.031);
   const p = new PartBuilder();
-  p.add(new THREE.BoxGeometry(1.36, 0.37, 0.05), plastic(WOOD_DARK), 0, up, 0);
-  for (const dx of [-0.5, 0.5]) p.add(new THREE.BoxGeometry(0.08, up + 0.4, 0.08), plastic(WOOD_DARK), dx, (up - 0.1) / 2, -0.05);
+  p.add(new THREE.BoxGeometry(1.36, 0.37, 0.05), timber(WOOD_DARK), 0, up, 0);
+  for (const dx of [-0.5, 0.5]) p.add(new THREE.BoxGeometry(0.08, up + 0.4, 0.08), timber(WOOD_DARK), dx, (up - 0.1) / 2, -0.05);
   p.buildInto(g);
   g.add(face);
   g.position.copy(grounded({ x, z }));
@@ -855,14 +856,14 @@ export function buildBattlefield(scene: THREE.Scene, world: RAPIER.World, solids
   for (let i = 0; i < 3; i++) {
     const x = tent.x - 5 + i * 1.3;
     p.add(box(0.7, 0.06, 2), plastic(0x9a8f6a), x, tent.y + 0.3, tent.z + 3.4);
-    for (const dz of [-0.9, 0.9]) p.add(box(0.06, 0.3, 0.06), plastic(WOOD_DARK), x, tent.y + 0.15, tent.z + 3.4 + dz);
+    for (const dz of [-0.9, 0.9]) p.add(box(0.06, 0.3, 0.06), timber(WOOD_DARK), x, tent.y + 0.15, tent.z + 3.4 + dz);
   }
   solids.box(tent.x, tent.y + 1, tent.z, 2.4, 1, 1.6);
   // The sniper's rack, on the step.
   const rack = onto(RACK_STEP.step, RACK_STEP.t, -0.3);
   const top = stepTop(RACK_STEP.step);
-  for (const dx of [-0.5, 0.5]) p.add(box(0.08, 1.1, 0.08), plastic(WOOD_DARK), rack.x + dx, top + 0.55, rack.z);
-  p.add(box(1.2, 0.08, 0.12), plastic(WOOD), rack.x, top + 0.95, rack.z);
+  for (const dx of [-0.5, 0.5]) p.add(box(0.08, 1.1, 0.08), timber(WOOD_DARK), rack.x + dx, top + 0.55, rack.z);
+  p.add(box(1.2, 0.08, 0.12), timber(WOOD), rack.x, top + 0.95, rack.z);
   for (const mesh of p.buildInto(scene, true, true)) frost(mesh);
   // Sandbag pits round both big guns (open at the back).
   for (const [g, face] of [[GUN, -1], [ENEMY_GUN, 1]] as const) {

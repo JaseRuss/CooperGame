@@ -3,6 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import type { SearchlightSpot } from './Facility';
 import { WALLS_ONLY } from './groups';
 import { beamMaterial, poolMaterial } from '../look/lights';
+import { shining } from '../look/lights';
 
 /** The pool of light on the roof: anyone inside it (with a clear line to the lamp) is seen. */
 const RADIUS = 2.5;
@@ -47,7 +48,7 @@ export class Searchlights {
       const housing = new THREE.Group();
       housing.position.copy(lamp);
       const can = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 0.7, 12).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x30343a, metalness: 0 }));
-      const glass = new THREE.Mesh(new THREE.CircleGeometry(0.42, 16), new THREE.MeshBasicMaterial({ color: 0xfff6d8 }));
+      const glass = new THREE.Mesh(new THREE.CircleGeometry(0.42, 16), shining(0xfff6d8));
       glass.position.z = 0.36; // (lookAt points the housing's +Z at the beam's pool)
       housing.add(can, glass);
       const beam = new THREE.Mesh(beamGeometry, beamMaterial(WHITE, 0.11, 0.35));

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { FRIEND_SHOTS } from '../prison/groups';
+import { shining } from '../look/lights';
 
 const GRAVITY = 15;
 const FUSE = 2.6;
@@ -64,7 +65,7 @@ export class Explosives {
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.5, 0.45), new THREE.MeshStandardMaterial({ color: 0x5a3b24 }));
     const strap = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.08, 0.5), new THREE.MeshStandardMaterial({ color: 0x24262a }));
     strap.position.y = 0.1;
-    const light = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2a1a }));
+    const light = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), shining(0xff2a1a));
     light.position.set(0, 0.34, 0);
     g.add(body, strap, light);
     g.position.copy(pos);

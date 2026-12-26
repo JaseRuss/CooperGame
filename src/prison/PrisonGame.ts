@@ -11,9 +11,10 @@ import { NightSky } from '../world/NightSky';
 import { loadSettings, saveSettings, AIM_SPEED_SCALE, GRAPHICS_QUALITY, type Settings } from '../core/Settings';
 import { Atmosphere } from '../look/Atmosphere';
 import { MISSION, startMission } from '../core/config';
-import { Facility, isOutsidePrisonPerimeter, ROOF_TOP, JETTY, type ClimbSpot, type FacilityLayout } from './Facility';
+import { Facility, onPrisonGrass, isOutsidePrisonPerimeter, ROOF_TOP, JETTY, type ClimbSpot, type FacilityLayout } from './Facility';
 import { Lighthouse } from './Lighthouse';
 import { Searchlights } from './Searchlights';
+import { builtOver } from '../look/cover';
 import { Outside, SHORE, SHORE_CHECKPOINTS, SHORE_GUARDS, HOME_REACH } from './Outside';
 import { PlayerSoldier, MAX_HEALTH } from './PlayerSoldier';
 import { ShoulderCam } from './ShoulderCam';
@@ -344,6 +345,20 @@ export class PrisonGame {
     this.sharks = new Sharks(RAFT_START_Z, landing);
     this.scene.add(this.sharks.group);
     this.outside = new Outside(this.world);
+    // Grass in the rough ground round the walls, and in the fields across the water.
+    const built = builtOver(this.world);
+    const turf = new THREE.Color(0x4f6a36);
+    const pasture = new THREE.Color(0x55703a);
+    this.atmosphere.sow(
+      this.scene,
+      (x, z, spot) => {
+        spot.y = -0.03;
+        const here = onPrisonGrass(x, z);
+        spot.color.copy(here ? turf : pasture);
+        spot.grow = (here || Outside.turf(x, z)) && !built(x, 0, z) ? (here ? 0.55 : 0.9) : 0;
+      },
+      { height: 0.42, near: 12, flowers: 0.35 },
+    );
     this.scene.add(this.outside.group);
     // Stars and a moon; the day cycle fades them and brings the dawn (there are no firefights on the horizon here).
     this.sky = new NightSky(this.scene, { bases: () => [], troops: () => [] }, MOON_DIR.clone().normalize());

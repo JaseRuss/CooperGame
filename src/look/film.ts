@@ -30,12 +30,12 @@ export const film = {
 };
 
 /**
- * Opens the camera up as it gets dark, and softens the film: `day` is 0 at night and 1 in daylight.
+ * Opens the camera up as it gets dark, and softens the film (by moonlight there's not much colour to see): `day` is 0 at night and 1 in daylight.
  * Gives back the exposure. (On Low, only that changes: its film is written into the shaders.)
  */
 export function filmFor(look: Required<FilmLook>, day: number): number {
   film.contrast = THREE.MathUtils.lerp(Math.min(look.contrast, 1.22), look.contrast, day);
-  film.saturation = THREE.MathUtils.lerp(Math.min(look.saturation, 1.1), look.saturation, day);
+  film.saturation = THREE.MathUtils.lerp(Math.min(look.saturation, 0.84), look.saturation, day);
   return look.exposure * look.night ** (1 - day);
 }
 

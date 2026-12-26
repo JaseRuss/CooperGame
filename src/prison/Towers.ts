@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { PartBuilder } from '../utils/modelKit';
 import { plastic } from '../utils/plastic';
+import { timber } from '../look/aged';
 
 const WOOD = 0x7a5a32;
 const WOOD_DARK = 0x5e4526;
@@ -30,8 +31,8 @@ let geos: Map<THREE.Material, THREE.BufferGeometry> | null = null;
 /** A wooden guard tower: four braced legs, a railed platform at TOWER_TOP, and a little roof on posts. */
 function towerGeometry(): Map<THREE.Material, THREE.BufferGeometry> {
   const b = new PartBuilder();
-  const wood = plastic(WOOD);
-  const dark = plastic(WOOD_DARK);
+  const wood = timber(WOOD);
+  const dark = timber(WOOD_DARK);
   const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   const s = LEG_SPREAD;
   for (const [x, z] of [[-s, -s], [s, -s], [s, s], [-s, s]]) {

@@ -18,6 +18,7 @@ import {
 } from './Landmarks';
 import { waterMaterial, waterMesh } from '../look/water';
 import { plastic, shade, ARMY_TAN } from '../utils/plastic';
+import { ironwork, masonry } from '../look/aged';
 import { mulberry32 } from '../utils/rng';
 import { PartBuilder } from '../utils/modelKit';
 import { WORLD_SEED } from '../core/config';
@@ -58,7 +59,7 @@ function box(w: number, h: number, d: number, mat: THREE.Material, parent: THREE
 function flat(w: number, d: number, color: number, parent: THREE.Object3D, x: number, y: number, z: number, offset = -2): THREE.Mesh {
   const m = new THREE.Mesh(
     new THREE.PlaneGeometry(w, d),
-    new THREE.MeshStandardMaterial({ color, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset }),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: offset * 0.15, polygonOffsetUnits: offset }),
   );
   m.rotation.x = -Math.PI / 2;
   m.position.set(x, y, z);
@@ -223,9 +224,9 @@ export class LandmarkSet {
   private buildMall(site: Site, rng: () => number): void {
     const g = this.siteGroup(site);
     const half = siteLocalHalf(site);
-    const wall = plastic(0xefe3c8);
+    const wall = masonry(0xefe3c8);
     const glass = new THREE.MeshPhysicalMaterial({ color: 0x2d4a6a, roughness: 0.1, clearcoat: 1 });
-    const roof = plastic(0xb9b3a4);
+    const roof = masonry(0xb9b3a4);
     const shops = [
       { name: 'TOY TOWN', band: 0xe05a7a },
       { name: 'MEGA MART', band: 0x2fa4a8 },
@@ -246,7 +247,7 @@ export class LandmarkSet {
       box(44, 6.5, 0.5, glass, section, 0, 4, 18.1);
       box(6, 4.5, 0.6, plastic(0x1e1e1e), section, 0, 2.25, 18.3);
       box(48, 0.6, 36, roof, section, 0, 12.4, 0);
-      for (let k = 0; k < 3; k++) box(4, 2, 3, plastic(0xa9a9a0), section, -14 + k * 14, 13.7, -6 + rng() * 12);
+      for (let k = 0; k < 3; k++) box(4, 2, 3, ironwork(0xa9a9a0, 0.4), section, -14 + k * 14, 13.7, -6 + rng() * 12);
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(22, 3.2), canvasSign(shop.name, '#fffaf0', '#' + shop.band.toString(16).padStart(6, '0')));
       sign.position.set(0, 11.2, 18.35);
       section.add(sign);
@@ -254,7 +255,7 @@ export class LandmarkSet {
     });
 
     // Painted bays: two double rows of stalls.
-    const lineMat = new THREE.MeshBasicMaterial({ color: LINE_WHITE, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    const lineMat = new THREE.MeshBasicMaterial({ color: LINE_WHITE, polygonOffset: true, polygonOffsetFactor: -0.6, polygonOffsetUnits: -4 });
     const lineGeo = new THREE.PlaneGeometry(0.3, 5.5).rotateX(-Math.PI / 2);
     const bays: { x: number; z: number; facing: number }[] = [];
     const lines = new THREE.InstancedMesh(lineGeo, lineMat, 200);
@@ -309,11 +310,11 @@ export class LandmarkSet {
   private buildAirport(site: Site, rng: () => number): void {
     const g = this.siteGroup(site);
     const half = siteLocalHalf(site);
-    const khaki = plastic(0xb9a57a);
-    const cream = plastic(0xefe3c8);
+    const khaki = ironwork(0xb9a57a, 0.7);
+    const cream = masonry(0xefe3c8);
     const glass = new THREE.MeshPhysicalMaterial({ color: 0x2d4a6a, roughness: 0.1, clearcoat: 1 });
-    const marking = new THREE.MeshBasicMaterial({ color: LINE_WHITE, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-    const yellow = new THREE.MeshBasicMaterial({ color: 0xf2c230, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    const marking = new THREE.MeshBasicMaterial({ color: LINE_WHITE, polygonOffset: true, polygonOffsetFactor: -0.6, polygonOffsetUnits: -4 });
+    const yellow = new THREE.MeshBasicMaterial({ color: 0xf2c230, polygonOffset: true, polygonOffsetFactor: -0.6, polygonOffsetUnits: -4 });
 
     const runwayLen = half.x * 2 - 40;
     flat(runwayLen, 40, ASPHALT, g, 0, 0.06, -70);

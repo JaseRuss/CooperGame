@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PartBuilder, tubeZ } from '../utils/modelKit';
 import { plastic, shade } from '../utils/plastic';
+import { ironwork, masonry, tiles, timber } from '../look/aged';
 import { model, prism, gableRoof, gableRoofAlongX, merlonRing, pennant, WOOD, WOOD_DARK } from './Medieval';
 
 /**
@@ -24,16 +25,16 @@ const GLOOM = 0x25211c;
 const BRASS = 0xd9a520;
 const LION_RED = 0xc0332a;
 
-const buff = () => plastic(BUFF);
-const buffDark = () => plastic(BUFF_DARK);
+const buff = () => masonry(BUFF, 0.6);
+const buffDark = () => masonry(BUFF_DARK, 0.6);
 const gold = () => plastic(GOLD);
-const slate = () => plastic(SLATE);
-const slateDark = () => plastic(SLATE_DARK);
-const iron = () => plastic(IRON);
+const slate = () => tiles(SLATE, 0.45);
+const slateDark = () => tiles(SLATE_DARK, 0.45);
+const iron = () => ironwork(IRON);
 const gloom = () => plastic(GLOOM);
 const brass = () => plastic(BRASS);
-const wood = () => plastic(WOOD);
-const woodDark = () => plastic(WOOD_DARK);
+const wood = () => timber(WOOD);
+const woodDark = () => timber(WOOD_DARK);
 const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 
 /** Places parts in a frame turned by `ry` about Y at (ox, oz): local +Z is the face's outward normal. */
@@ -187,7 +188,7 @@ function turret(p: PartBuilder, x: number, from: number, z: number, r: number, h
     const a = i * Math.PI;
     p.add(box(0.2, 1.1, 0.2), gloom(), x + Math.cos(a) * (r + 0.01), from + h * 0.55, z + Math.sin(a) * (r + 0.01));
   }
-  p.add(new THREE.ConeGeometry(r + 0.45, roofH, 14), plastic(roofColor), x, from + h + 0.15 + roofH / 2, z);
+  p.add(new THREE.ConeGeometry(r + 0.45, roofH, 14), tiles(roofColor, 0.45), x, from + h + 0.15 + roofH / 2, z);
   p.add(new THREE.SphereGeometry(0.22, 8, 6), brass(), x, from + h + 0.3 + roofH, z);
   return from + h + roofH;
 }
@@ -196,7 +197,7 @@ function turret(p: PartBuilder, x: number, from: number, z: number, r: number, h
 function chimney(p: PartBuilder, x: number, y: number, z: number, w: number, h: number): void {
   p.add(box(w, h, w), buff(), x, y + h / 2, z);
   p.add(box(w + 0.5, 0.3, w + 0.5), buffDark(), x, y + h + 0.1, z);
-  for (const s of [-1, 1]) p.add(new THREE.CylinderGeometry(0.28, 0.34, 0.9, 8), plastic(0xa5502e), x + s * w * 0.22, y + h + 0.7, z);
+  for (const s of [-1, 1]) p.add(new THREE.CylinderGeometry(0.28, 0.34, 0.9, 8), masonry(0xa5502e), x + s * w * 0.22, y + h + 0.7, z);
 }
 
 /** A dormer window on a roof slope: a little gabled box with a window, standing at (x, y, z) in a frame. */
@@ -210,7 +211,7 @@ function dormer(put: Put, x: number, y: number, z: number): void {
 /** A row of lead-capped cannon on carriages looking over a parapet. */
 function cannon(p: PartBuilder, x: number, y: number, z: number, barrel = 3.6): void {
   p.add(tubeZ(0.4, 0.5, barrel, 10), iron(), x, y + 1.0, z - 0.3);
-  p.add(tubeZ(0.52, 0.52, 0.3, 10), plastic(shade(IRON, 0.7)), x, y + 1.0, z + barrel / 2 - 0.7);
+  p.add(tubeZ(0.52, 0.52, 0.3, 10), ironwork(shade(IRON, 0.7)), x, y + 1.0, z + barrel / 2 - 0.7);
   p.add(box(1.2, 0.5, 2.2), wood(), x, y + 0.55, z);
   for (const s of [-1, 1]) p.add(new THREE.CylinderGeometry(0.62, 0.62, 0.22, 12).rotateZ(Math.PI / 2), woodDark(), x + s * 0.75, y + 0.62, z + 0.2);
 }
@@ -245,9 +246,9 @@ export function buildStirlingPalace(): THREE.Group {
       put(new THREE.CylinderGeometry(0.75, 0.75, 0.2, 10, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2), gloom(), x, 9.8, front + 0.02);
       put(new THREE.TorusGeometry(0.87, 0.09, 5, 10, Math.PI), buffDark(), x, 9.8, front + 0.1);
       put(box(1.1, 0.35, 0.7), buffDark(), x, 6.8, front + 0.35);
-      put(new THREE.CylinderGeometry(0.3, 0.42, 1.7, 8), plastic(0xe8dfc6), x, 7.85, front + 0.4);
-      put(new THREE.SphereGeometry(0.32, 10, 8), plastic(0xe8dfc6), x, 8.9, front + 0.4);
-      put(new THREE.ConeGeometry(0.34, 0.5, 8), plastic(0xe8dfc6), x, 9.35, front + 0.4);
+      put(new THREE.CylinderGeometry(0.3, 0.42, 1.7, 8), masonry(0xe8dfc6), x, 7.85, front + 0.4);
+      put(new THREE.SphereGeometry(0.32, 10, 8), masonry(0xe8dfc6), x, 8.9, front + 0.4);
+      put(new THREE.ConeGeometry(0.34, 0.5, 8), masonry(0xe8dfc6), x, 9.35, front + 0.4);
     }
     // The doorway: pilasters, an arch, doors, steps, a balcony above it and the royal arms.
     put(box(4.4, 5.2, 0.5), buffDark(), 0, 2.6, front + 0.12);
@@ -488,7 +489,7 @@ export function buildGreatKitchens(color: number): THREE.Group {
       p.add(box(3, 12, 3.4), buff(), w / 2 + 1.3, 6, z);
       p.add(box(3.8, 0.6, 4.2), buffDark(), w / 2 + 1.3, 12.2, z);
       p.add(box(3.2, 1.6, 3.6), buff(), w / 2 + 1.3, 13.1, z);
-      for (const s of [-1, 1]) p.add(new THREE.CylinderGeometry(0.34, 0.4, 1.1, 8), plastic(0xa5502e), w / 2 + 1.3 + s * 0.8, 14.4, z);
+      for (const s of [-1, 1]) p.add(new THREE.CylinderGeometry(0.34, 0.4, 1.1, 8), masonry(0xa5502e), w / 2 + 1.3 + s * 0.8, 14.4, z);
     }
     // The louvred lantern on the ridge, to let the steam out.
     p.add(box(2.6, 1.4, 8), woodDark(), 0, h + 5.2, 0);
@@ -551,7 +552,7 @@ export function buildGrandBattery(color: number): THREE.Group {
     const h = 3.6;
     p.add(box(w + 1, 1, d + 1), buffDark(), 0, 0.5, 0);
     p.add(box(w, h, d), buffDark(), 0, h / 2, 0);
-    for (let x = -w / 2 + 1; x < w / 2; x += 2) p.add(box(0.12, h - 0.4, 0.1), plastic(BUFF), x, h / 2, d / 2 + 0.01);
+    for (let x = -w / 2 + 1; x < w / 2; x += 2) p.add(box(0.12, h - 0.4, 0.1), masonry(BUFF, 0.6), x, h / 2, d / 2 + 0.01);
     // The parapet, with a gap (embrasure) in front of each gun.
     const gunX = [-8, 0, 8];
     for (let x = -w / 2 + 1; x < w / 2; x += 1.8) {

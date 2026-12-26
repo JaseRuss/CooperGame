@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { PartBuilder } from '../utils/modelKit';
 import { plastic } from '../utils/plastic';
 import type { GearId, GearSpot } from './Facility';
+import { timber } from '../look/aged';
+import { beamMaterial, lightColumn } from '../look/lights';
 
 /** What each piece of gear is, for the checklist. */
 export const GEAR_INFO: Record<GearId, { name: string; what: string }> = {
@@ -31,7 +33,7 @@ function buildModel(id: GearId): THREE.Group {
   const orange = plastic(0xe8601c);
   const cream = plastic(0xe8e0c8);
   const steel = plastic(0x8a9096);
-  const wood = plastic(0x8a6a3e);
+  const wood = timber(0x8a6a3e);
   const dark = plastic(0x24262a);
   const red = plastic(0xb8302a);
   if (id === 'raincoats') {
@@ -83,11 +85,11 @@ function buildModel(id: GearId): THREE.Group {
 export class Gear {
   readonly group = new THREE.Group();
   private readonly items: Item[] = [];
-  private readonly beamMaterial = new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+  private readonly beamMaterial = beamMaterial(0xffc040, 0.2, 0.1);
   private readonly ringMaterial = new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
 
   constructor(spots: GearSpot[]) {
-    const beam = new THREE.CylinderGeometry(0.45, 0.45, BEAM_HEIGHT, 16, 1, true).translate(0, BEAM_HEIGHT / 2, 0);
+    const beam = lightColumn(0.45, BEAM_HEIGHT, 0xffffff, 1).geometry;
     const ring = new THREE.RingGeometry(0.9, 1.1, 28).rotateX(-Math.PI / 2);
     for (const spot of spots) {
       const group = new THREE.Group();

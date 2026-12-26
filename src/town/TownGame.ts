@@ -27,6 +27,7 @@ import { TownRoads } from './Roads';
 import { Buildings, type Roadblock, type Pen } from './Buildings';
 import { TownMap } from './TownMap';
 import { buildDepot, buildNest, UPGRADE_NAME, type Depot, type Upgrade } from './Depot';
+import { timber } from '../look/aged';
 
 const TITLE = 'DOWN THE HILL';
 /** The squad starts captured: two of them in each of the enemy's pens, away from the route. */
@@ -319,7 +320,7 @@ export class TownGame {
     this.sun = new THREE.DirectionalLight(0xfff2d8, 4.4);
     this.sun.castShadow = true;
     this.scene.add(this.sun, this.sun.target);
-    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x3a78c4, clouds: 0.5, hills: { tall: 0.1, jagged: 0.8, color: 0x66693f, toward: [-0.45, -0.35] }, shadows: { near: 28, far: 200 }, reflections: 1 });
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x3a78c4, clouds: 0.5, hills: { tall: 0.1, jagged: 0.8, color: 0x66693f, toward: [-0.45, -0.35], haze: 0.25 }, shadows: { near: 28, far: 200 }, reflections: 1 });
 
     window.addEventListener('resize', () => this.onResize());
     void this.init();
@@ -644,7 +645,7 @@ export class TownGame {
     if (st.flagAt) {
       const q = st.flagAt;
       const g = this.ground(q.x, q.z);
-      const pole = new THREE.Mesh(STREET_POLE_GEO, plastic(0x6b4a2e));
+      const pole = new THREE.Mesh(STREET_POLE_GEO, timber(0x6b4a2e));
       pole.position.set(q.x, g + 3.25, q.z);
       const flag = new THREE.Mesh(STREET_FLAG_GEO, streetFlagMaterial());
       flag.position.set(q.x, g + 0.8, q.z);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PartBuilder } from '../utils/modelKit';
 import { plastic, shade } from '../utils/plastic';
+import { timber } from '../look/aged';
 import { SITES } from './Landmarks';
 import { MOAT_LEVEL } from './Terrain';
 import { CAUSEWAY_HALF, MOAT_INNER, MOAT_OUTER, MOAT_OUTER_CORE, inMoat } from './MoatShape';
@@ -221,7 +222,7 @@ export class Moat {
   /** Wooden posts and rails along both sides of each causeway, over the water. */
   private buildRails(): void {
     const b = new PartBuilder();
-    const wood = plastic(RAIL_WOOD);
+    const wood = timber(RAIL_WOOD);
     const post = new THREE.BoxGeometry(0.25, 1.3, 0.25);
     const top = MOAT_LEVEL + 1; // the Fortress's ground
     for (const sz of [-1, 1]) {

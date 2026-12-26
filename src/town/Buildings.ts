@@ -15,6 +15,7 @@ import { HEDGE, HEDGE_PIECE, HEDGEROW, WOODLAND, type Species } from '../look/fl
 import { frost } from '../look/ground';
 import { placement } from '../utils/instancing';
 import { paint, snowy, twinkle } from '../look/shader';
+import { ironwork, masonry, sacking, timber } from '../look/aged';
 
 /** White and pale grey render on most of the new houses (as in a drone shot of the estate), some buff, a few rows of red brick. */
 const WALLS = [0xf4f3ef, 0xefeee9, 0xe9e8e3, 0xf6f4ee, 0xe3e2dd, 0xdcdbd6, 0xece6d8, 0xd9c7a8, 0xf1f0ec, 0xa9654e, 0xb5765c];
@@ -786,8 +787,8 @@ export class Buildings {
     };
 
     const H = 3.5, GATE = 0.85, BAR_H = 2.5;
-    const steel = plastic(0x50555a), post = plastic(0x3a3d40), concrete = plastic(0xa8a59c), wire = plastic(0x5b5f63);
-    const wood = plastic(0x6b4a2e), woodLight = plastic(0x7d5a38), woodDark = plastic(0x4f3622), tin = plastic(0x8d9396), tinDark = plastic(0x6f7578);
+    const steel = plastic(0x50555a), post = plastic(0x3a3d40), concrete = masonry(0xa8a59c), wire = plastic(0x5b5f63);
+    const wood = timber(0x6b4a2e), woodLight = timber(0x7d5a38), woodDark = timber(0x4f3622), tin = ironwork(0x8d9396), tinDark = ironwork(0x6f7578);
     const glow = new THREE.MeshStandardMaterial({ color: 0xffb060, emissive: 0xff7a20, emissiveIntensity: 1.6 });
     const bar = new THREE.CylinderGeometry(0.035, 0.035, BAR_H, 5);
     const spike = new THREE.ConeGeometry(0.055, 0.16, 5);
@@ -862,12 +863,12 @@ export class Buildings {
     side(-GATE, H, -H, H, 1);
 
     // The ground: trodden dirt, darker where they pace inside.
-    const dirtMat = new THREE.MeshStandardMaterial({ color: 0x7d6a4e, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    const dirtMat = new THREE.MeshStandardMaterial({ color: 0x7d6a4e, roughness: 1, polygonOffset: true, polygonOffsetFactor: -0.3, polygonOffsetUnits: -4 });
     const dirt = new THREE.Mesh(new THREE.CircleGeometry(H * 1.75, 24).rotateX(-Math.PI / 2), dirtMat);
     dirt.position.set(at.x, this.ground(at) + 0.06, at.z);
     dirt.receiveShadow = true;
     this.group.add(dirt);
-    const inner = new THREE.Mesh(new THREE.CircleGeometry(H * 0.95, 20).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x5f5038, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }));
+    const inner = new THREE.Mesh(new THREE.CircleGeometry(H * 0.95, 20).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x5f5038, roughness: 1, polygonOffset: true, polygonOffsetFactor: -0.45, polygonOffsetUnits: -6 }));
     inner.position.set(at.x, this.ground(at) + 0.07, at.z);
     inner.receiveShadow = true;
     this.group.add(inner);
@@ -978,7 +979,7 @@ export class Buildings {
 
     // ---- the guards' corner: sandbags, a brazier, a table and stools, a lamp, a sign, the flag ----
     const bag = sandbagGeometry();
-    const bagMat = plastic(0xb5a47a), bagDark = plastic(0xa39368);
+    const bagMat = sacking(0xb5a47a), bagDark = sacking(0xa39368);
     for (let j = 0; j < 6; j++) {
       const s = 2.0 + j * 0.85, t = H + 2.4 + (j - 2.5) * (j - 2.5) * 0.07;
       for (let row = 0; row < 3; row++) put(bag, row % 2 ? bagDark : bagMat, s, t, 0.2 + row * 0.38, (j - 2.5) * -0.08 + (row % 2) * 0.05);
@@ -999,7 +1000,7 @@ export class Buildings {
     put(new THREE.BoxGeometry(0.08, 1.7, 0.08), wood, -GATE - 1.3, H + 0.5, 0.85);
     put(new THREE.BoxGeometry(0.08, 1.7, 0.08), wood, -GATE - 2.5, H + 0.5, 0.85);
     const fq = P(H + 0.8, -H);
-    p.add(new THREE.CylinderGeometry(0.06, 0.06, 4.5, 8), plastic(0x6b4a2e), fq.x, G(H + 0.8, -H) + 2.25, fq.z);
+    p.add(new THREE.CylinderGeometry(0.06, 0.06, 4.5, 8), timber(0x6b4a2e), fq.x, G(H + 0.8, -H) + 2.25, fq.z);
     p.buildInto(this.group);
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.6), new THREE.MeshStandardMaterial({ map: penSign(), roughness: 0.8 }));
     sign.position.copy(W(-GATE - 1.9, H + 0.55, 1.35));
@@ -1412,7 +1413,7 @@ export class Buildings {
     coil(11.58, 0.42, 0.42, 1.7);
     coil(12, 1.12, 0.38, 3.1);
     const picket = new THREE.BoxGeometry(0.05, 1.5, 0.05);
-    const picketMat = plastic(0x4a4436);
+    const picketMat = timber(0x4a4436);
     const pickets: Pt[] = [];
     for (let s = w0; s <= w1 + 0.01; s += len / Math.max(1, Math.round(len / 2.2))) {
       const g = G(s, 12);
@@ -1429,7 +1430,7 @@ export class Buildings {
     box((w0 + w1) / 2, 12, G((w0 + w1) / 2, 12) + 0.7, len / 2, 0.75, 0.9, yawFacing, WATER_GROUPS);
 
     // 2. Concrete barriers, seven metres out, staggered; the gap is at the -s side.
-    const concrete = plastic(0xb9b7b0);
+    const concrete = masonry(0xb9b7b0);
     const yellow = plastic(0xe0b020);
     const black = plastic(0x232323);
     const base = new THREE.BoxGeometry(1.9, 0.45, 0.72);
@@ -1452,8 +1453,8 @@ export class Buildings {
 
     // 3. The sandbag line, bowing toward the attack, with a gap just left of the middle (s about -1.1 to 0).
     const bag = sandbagGeometry();
-    const bagMat = plastic(0xb5a47a);
-    const bagDark = plastic(0xa39368);
+    const bagMat = sacking(0xb5a47a);
+    const bagDark = sacking(0xa39368);
     for (let i = -6; i <= 6; i++) {
       if (i === -1 || i === 0) continue;
       const a = i * 0.16, r = 7;
@@ -1548,7 +1549,7 @@ export class Buildings {
 
     // The flag on a pole behind the bags.
     const px = P(-1.5, -2.5), fgy = G(-1.5, -2.5);
-    p.add(new THREE.CylinderGeometry(0.06, 0.06, 4.5, 8), plastic(0x6b4a2e), px.x, fgy + 2.25, px.z);
+    p.add(new THREE.CylinderGeometry(0.06, 0.06, 4.5, 8), timber(0x6b4a2e), px.x, fgy + 2.25, px.z);
     p.buildInto(this.group);
     // Its own copy of the army's plastic: it turns green when the roadblock is taken, and the shared
     // one is the soldiers' own colour (recolouring that turned every soldier of that army green).

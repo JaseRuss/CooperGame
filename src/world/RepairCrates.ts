@@ -5,6 +5,7 @@ import { surfaceHeightAt, waterDepthAt } from './Terrain';
 import { CHRISTMAS } from '../core/season';
 import { hang, put, ribbon } from '../look/festive';
 import { paint, type PaintColor } from '../look/shader';
+import { beamMaterial, lightColumn } from '../look/lights';
 
 /** Hull points a crate puts back. */
 export const REPAIR_AMOUNT = 25;
@@ -48,13 +49,11 @@ export interface CrateCollector {
 type CrateLook = Map<THREE.Material, THREE.BufferGeometry>;
 let shared: { crate: Record<CrateKind, CrateLook>; ring: THREE.BufferGeometry; beam: THREE.BufferGeometry } | null = null;
 const ringMaterial = new THREE.MeshBasicMaterial({ color: 0xffcc33, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
-const beamMaterial = new THREE.MeshBasicMaterial({ color: 0xfff0a0, transparent: true, opacity: 0.15, blending: THREE.AdditiveBlending, depthWrite: false });
+const crateBeam = beamMaterial(0xffe08a, 0.22, 0.1);
 // The power crate's ring and beam are orange, so it can be told from a repair crate a long way off.
 const powerRingMaterial = ringMaterial.clone();
 powerRingMaterial.color.set(0xff7a1a);
-const powerBeamMaterial = beamMaterial.clone();
-powerBeamMaterial.color.set(0xff9a3d);
-powerBeamMaterial.opacity = 0.22;
+const powerBeam = beamMaterial(0xff8a2d, 0.32, 0.1);
 
 function crateGeometries(): NonNullable<typeof shared> {
   if (shared) return shared;
@@ -62,7 +61,7 @@ function crateGeometries(): NonNullable<typeof shared> {
     crate: { repair: repairCrate(), power: powerCrate() },
     ring: new THREE.RingGeometry(1.7, 2.1, 40).rotateX(-Math.PI / 2),
     // A soft column of light so a crate can be spotted from a way off.
-    beam: new THREE.CylinderGeometry(0.45, 0.45, 16, 12, 1, true).translate(0, 8, 0),
+    beam: lightColumn(0.45, 16, 0xffffff, 1).geometry,
   };
   return shared;
 }
@@ -173,7 +172,7 @@ export class RepairCrates {
     body.rotation.y = Math.random() * Math.PI * 2;
     const power = kind === 'power';
     const ring = new THREE.Mesh(geo.ring, power ? powerRingMaterial : ringMaterial);
-    const beam = new THREE.Mesh(geo.beam, power ? powerBeamMaterial : beamMaterial);
+    const beam = new THREE.Mesh(geo.beam, power ? powerBeam : crateBeam);
     ring.visible = beam.visible = false; // until it lands
     root.add(body, ring, beam);
     root.position.copy(from);

@@ -11,7 +11,7 @@ export class Roads {
   readonly paths: THREE.Vector2[][] = [];
   /** Bare ground the forest keeps off. */
   readonly clearings: Clearing[] = [];
-  private readonly material = roadMaterial(WIDTH, { dirt: 0x6a5236, weeds: 0x4f6630, ragged: 1.1 }, { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  private readonly material = roadMaterial(WIDTH, { dirt: 0x6a5236, weeds: 0x4f6630, ragged: 1.1 }, { polygonOffset: true, polygonOffsetFactor: -0.45, polygonOffsetUnits: -3 });
 
   constructor(private readonly scene: THREE.Scene, roads: [number, number][][]) {
     for (const way of roads) this.add(way);

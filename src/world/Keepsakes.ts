@@ -4,6 +4,7 @@ import { plastic } from '../utils/plastic';
 import { CHRISTMAS } from '../core/season';
 import { festiveMesh, presents, put, santaHat, type Parts } from '../look/festive';
 import { frost } from '../look/ground';
+import { shining } from '../look/lights';
 
 const PLINTH_TOP = 1.2;
 
@@ -241,7 +242,7 @@ function cupcake(g: THREE.Group): void {
     s.rotation.set(a, a * 0.5, 0);
   }
   add(g, new THREE.CylinderGeometry(0.15, 0.15, 1.4, 8), plastic(0x5ab8e6), 0.9, y + 5.1, 0.3);
-  add(g, new THREE.ConeGeometry(0.2, 0.5, 8), new THREE.MeshBasicMaterial({ color: 0xffb040 }), 0.9, y + 6.05, 0.3);
+  add(g, new THREE.ConeGeometry(0.2, 0.5, 8), shining(0xffb040), 0.9, y + 6.05, 0.3);
 }
 
 function football(g: THREE.Group): void {

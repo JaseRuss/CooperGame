@@ -29,6 +29,7 @@ import {
 } from './StirlingCastle';
 import { buildKeep, buildGreatHall, buildPowderStore, buildBombard, buildWizardTower, buildHayCart, STONE, STONE_DARK, WOOD } from './Medieval';
 import { groundMaterial, pavedMaterial } from '../look/ground';
+import { ironwork, masonry, sacking, timber } from '../look/aged';
 
 const WALL = 100; // wall line, local
 const WALL_HEIGHT = 7;
@@ -149,7 +150,7 @@ function buildBigGun(color: number): THREE.Group {
   const p = new PartBuilder();
   const body = plastic(color);
   const dark = plastic(shade(color, 0.55));
-  const bag = plastic(shade(color, 0.8));
+  const bag = sacking(shade(color, 0.8));
   p.add(new THREE.CylinderGeometry(3.4, 3.8, 0.8, 24), dark, 0, 0.4, 0);
   p.add(new THREE.BoxGeometry(3.4, 2.2, 3.8), body, 0, 1.9, 0.4);
   p.add(new THREE.BoxGeometry(3.8, 0.4, 4.2), dark, 0, 3.1, 0.4);
@@ -204,7 +205,7 @@ function buildCommsTower(): THREE.Group {
   }
   p.add(new THREE.CylinderGeometry(0.06, 0.08, 6, 6), steel, 0, 25, 0);
   p.add(new THREE.SphereGeometry(0.3, 8, 6), plastic(0xd0463a), 0, 28.1, 0);
-  p.add(new THREE.BoxGeometry(5, 3, 4), plastic(0x8a8f86), 4.5, 1.5, 0); // equipment hut
+  p.add(new THREE.BoxGeometry(5, 3, 4), masonry(0x8a8f86), 4.5, 1.5, 0); // equipment hut
   p.buildInto(g);
   return g;
 }
@@ -427,7 +428,7 @@ export class Fortress {
     g.position.set(this.site.cx, ground, this.site.cz);
     g.rotation.y = yaw;
     this.scene.add(g);
-    const under = (offset: number) => ({ polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset });
+    const under = (offset: number) => ({ polygonOffset: true, polygonOffsetFactor: offset * 0.15, polygonOffsetUnits: offset });
     const flat = (w: number, d: number, color: number, x: number, z: number, offset: number) => {
       const m = new THREE.Mesh(
         new THREE.PlaneGeometry(w, d),
@@ -451,8 +452,8 @@ export class Fortress {
     g.position.set(this.site.cx, ground, this.site.cz);
     g.rotation.y = yaw;
     this.scene.add(g);
-    const concrete = plastic(CONCRETE);
-    const cap = plastic(shade(CONCRETE, 0.85));
+    const concrete = masonry(CONCRETE, KNIGHTS ? 0.7 : 0);
+    const cap = masonry(shade(CONCRETE, 0.85), KNIGHTS ? 0.7 : 0);
     const tan = plastic(ARMY_TAN);
     const blue = plastic(ARMY_BLUE);
     const dark = plastic(0x2e3036);
@@ -555,7 +556,7 @@ export class Fortress {
       // Two door leaves meeting in the middle; they slide into the gatehouse towers when unlocked.
       for (const s of [-1, 1]) {
         const leaf = new PartBuilder();
-        leaf.add(new THREE.BoxGeometry(GATE_HALF, 8.5, 1), plastic(KNIGHTS ? WOOD : 0x5b5f58), 0, 4.25, 0);
+        leaf.add(new THREE.BoxGeometry(GATE_HALF, 8.5, 1), (KNIGHTS ? timber(WOOD) : ironwork(0x5b5f58, 0.7)), 0, 4.25, 0);
         for (let i = 0; i < 4; i++) leaf.add(new THREE.BoxGeometry(GATE_HALF - 0.4, 0.3, 1.2), dark, 0, 1 + i * 2.2, 0);
         for (let i = 0; i < 5; i++) leaf.add(new THREE.BoxGeometry(0.2, 8.2, 1.15), dark, -GATE_HALF / 2 + 1 + i * 2.5, 4.25, 0);
         leaf.add(new THREE.BoxGeometry(GATE_HALF - 1, 1.4, 1.1), s < 0 ? tan : blue, 0, 6.6, 0);

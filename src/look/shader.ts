@@ -97,12 +97,12 @@ function install(): void {
   varying vec4 vPaint; // rgb, and how much it glows (-1: not painted)
   const vec3 TOY_PALETTE[${NAMES.length}] = vec3[${NAMES.length}](${NAMES.map((n) => glsl(PALETTE[n])).join(', ')});
 #endif
-#if defined(TOY_ROAD) || defined(TOY_SHORE)
+#if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER)
   varying vec2 vRoad; // metres from the middle (or the water's edge), and along it
 #endif
 `;
   chunk.uv_vertex += `
-#if defined(TOY_ROAD) || defined(TOY_SHORE)
+#if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER)
   vRoad = uv;
 #endif
 #ifdef TOY_PAINT
@@ -119,7 +119,7 @@ function install(): void {
 #ifdef TOY_PAINT
   varying vec4 vPaint;
 #endif
-#if defined(TOY_ROAD) || defined(TOY_SHORE)
+#if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER)
   varying vec2 vRoad;
 #endif
 #ifdef TOY_GROUND_EARTH
@@ -127,10 +127,19 @@ function install(): void {
   uniform ToySoil toySoil;
   uniform vec3 toyMeadow;
 #endif
-#if defined(TOY_SNOW) || defined(TOY_GROUND_EARTH) || defined(TOY_GROUND_SNOW) || defined(TOY_STONE)
+#if defined(TOY_SNOW) || defined(TOY_GROUND_EARTH) || defined(TOY_GROUND_SNOW) || defined(TOY_STONE) || defined(TOY_AGED)
   #define TOY_WORLD
   float toySnowCover = 0.0;
 ${TOY_NOISE}
+/** A surface's normal, with bumps this tall (metres) on it. */
+vec3 toyBumped(vec3 up, vec3 at, float tall) {
+  vec3 dx = dFdx(at);
+  vec3 dy = dFdy(at);
+  vec3 r1 = cross(dy, up);
+  vec3 r2 = cross(up, dx);
+  float det = dot(dx, r1);
+  return normalize(abs(det) * up - sign(det) * (dFdx(tall) * r1 + dFdy(tall) * r2));
+}
 #endif
 `;
   chunk.color_fragment += `
@@ -150,6 +159,161 @@ ${TOY_NOISE}
   float toyFar = length(vViewPosition);
   float toyNear = 1.0 - smoothstep(18.0, 70.0, toyFar); // fine detail fades out before it can shimmer
   vec2 toySlope = vec2(0.0);
+  #ifdef TOY_AGED
+  {
+    // Where on the surface this is, in metres: along it and up it, whichever way it faces.
+    vec3 side = abs(toyUp);
+    vec2 on = side.y > 0.72 ? toyAt.xz : side.x > side.z ? toyAt.zy : toyAt.xy;
+    #if defined(TOY_TILES) || defined(TOY_THATCH)
+      // On a roof, up it is up the slope.
+      if (side.y < 0.97) on = vec2(side.x > side.z ? toyAt.z : toyAt.x, toyAt.y / max(length(toyUp.xz), 0.2));
+    #endif
+    float close = 1.0 - smoothstep(6.0, 34.0, toyFar);
+    float px = toyFar * 0.0013;
+    float tall = 0.0;
+    vec3 c = diffuseColor.rgb;
+    float cloudy = toyNoise(on * 0.5 + 3.0).x * 0.6 + toyNoise(on * 1.9 + 8.0).x * 0.4;
+    #ifdef TOY_TIMBER
+      float at = vRoad.x / 0.18;
+      float board = floor(at);
+      float within = at - board;
+      float id = toyHash(vec2(board, 7.0));
+      float run = vRoad.y + id * 9.0;
+      float bend = toyNoise(vec2(board * 3.0, run * 0.9)).x - 0.5;
+      vec2 cell = vec2(board, floor(run / 0.8));
+      float knot = length(vec2((within - 0.3 - 0.4 * toyHash(cell + 3.0)) * 0.18, (run / 0.8 - cell.y - 0.5) * 0.34));
+      float knotty = step(0.6, toyHash(cell));
+      float rings = toyNoise(vec2(within * 9.0 + bend * 3.0 + id * 20.0 + knotty * 2.2 * exp(-knot * 30.0), run * 0.6)).x;
+      float fibre = toyNoise(vec2(vRoad.x * 140.0, run * 4.0)).x;
+      float gap = (1.0 - smoothstep(0.02, 0.05 + px * 5.0, min(within, 1.0 - within))) / (1.0 + px * 40.0);
+      c *= 0.72 + 0.36 * id + (rings - 0.5) * 0.55 + (fibre - 0.5) * 0.5 * close;
+      c *= 1.0 - knotty * smoothstep(0.034, 0.012, knot) * 0.55 * close;
+      // The weather turns it silver.
+      c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.08, 1.0, 0.9), 0.2 + 0.4 * cloudy);
+      c *= (1.0 - 0.62 * gap) * (0.82 + 0.32 * cloudy);
+      tall = rings * 0.0025 + fibre * 0.0012 * close - gap * 0.006;
+      roughnessFactor = 0.86;
+    #endif
+    #ifdef TOY_MASONRY
+      float speck = toyNoise(on * 11.0).x * 0.55 + toyNoise(on * 37.0).x * 0.45;
+      if (TOY_MASONRY > 0.0) {
+        // Dressed stone in courses, no two blocks quite the same.
+        float row = floor(on.y / TOY_MASONRY);
+        float wide = TOY_MASONRY * (1.75 + 0.6 * toyHash(vec2(row, 5.0)));
+        float along = on.x / wide + 0.5 * mod(row, 2.0) + 0.3 * toyHash(vec2(row, 9.0));
+        vec2 block = vec2(floor(along), row);
+        vec2 inside = vec2(fract(along) * wide, on.y - row * TOY_MASONRY);
+        vec2 rim2 = min(inside, vec2(wide, TOY_MASONRY) - inside);
+        float rim = min(rim2.x, rim2.y) + (toyNoise(on * 5.0).x - 0.5) * 0.03 + (speck - 0.5) * 0.012 * close;
+        float joint = (1.0 - smoothstep(0.01, 0.026 + px, rim)) / (1.0 + px * 25.0);
+        float id = toyHash(block);
+        c *= (0.78 + 0.4 * id) * mix(vec3(1.05, 1.0, 0.92), vec3(0.95, 1.0, 1.05), toyHash(block + 11.0));
+        c = mix(c, diffuseColor.rgb * vec3(0.46, 0.44, 0.4), joint * 0.8);
+        tall += smoothstep(0.0, 0.05, rim) * 0.016 + (id - 0.5) * 0.004;
+      } else {
+        // Concrete or render: little holes, and a hairline crack here and there.
+        float hole = smoothstep(0.8, 0.86, toyNoise(on * 8.0 + 50.0).x) * close;
+        vec2 patch3 = floor(on / 3.1);
+        float lean = (toyHash(patch3 + 21.0) - 0.5) * 2.4;
+        vec2 inPatch = on - (patch3 + 0.5) * 3.1;
+        float line = inPatch.x * cos(lean) + inPatch.y * sin(lean) + (toyHash(patch3 + 33.0) - 0.5) * 1.6 + (toyNoise(on * 1.6).x - 0.5) * 0.7 + (toyNoise(on * 7.0).x - 0.5) * 0.12;
+        // It starts from an edge, and gives out partway.
+        float reach = smoothstep(0.5, 0.0, inPatch.y * cos(lean) - inPatch.x * sin(lean) + (toyHash(patch3 + 71.0) - 0.7) * 2.0) * smoothstep(1.55, 1.3, max(abs(inPatch.x), abs(inPatch.y)));
+        float crack = (1.0 - smoothstep(0.002, 0.007 + 0.0011 * toyFar, abs(line))) * step(0.66, toyHash(patch3 + 57.0)) * reach;
+        c *= (1.0 - hole * 0.35) * (1.0 - crack * 0.45);
+        tall -= hole * 0.004 + crack * 0.004;
+      }
+      c *= mix(1.0, 0.8 + speck * 0.4, close) * (0.74 + 0.5 * cloudy);
+      // Rain has run down it, and carried the dirt with it.
+      float upright = 1.0 - smoothstep(0.4, 0.75, side.y);
+      float runs = smoothstep(0.42, 0.78, toyNoise(vec2(on.x * 1.7, on.y * 0.16)).x * 0.6 + toyNoise(vec2(on.x * 6.5, on.y * 0.35) + 4.0).x * 0.4);
+      c *= 1.0 - runs * 0.24 * upright;
+      #ifdef TOY_MASONRY_FOOT
+        // Splashed with mud at the bottom, and green where it stays damp.
+        float splashed = smoothstep(0.9, 0.0, toyAt.y - TOY_MASONRY_FOOT + (cloudy - 0.5) * 0.9) * upright * step(TOY_MASONRY_FOOT - 0.2, toyAt.y);
+        c = mix(c, c * vec3(0.55, 0.56, 0.42), splashed * 0.8);
+      #endif
+      tall += (speck * 0.006 + toyNoise(on * 3.1).x * 0.006) * mix(0.3, 1.0, close);
+      roughnessFactor = 0.93;
+    #endif
+    #ifdef TOY_THATCH
+      // Bundles of straw in layers, each lying over the one below.
+      float across = on.x + (toyNoise(on * 1.3).x - 0.5) * 0.12;
+      float layer = on.y / 0.36 + (toyNoise(vec2(on.x * 2.6, floor(on.y / 0.36) * 7.0)).x - 0.5) * 0.9;
+      float lap = fract(layer);
+      float straw = toyNoise(vec2(across * 52.0, on.y * 3.4 + floor(layer) * 9.0)).x;
+      float bundle = toyNoise(vec2(across * 9.0, floor(layer) * 5.0)).x;
+      c *= (0.5 + 0.5 * mix(0.5, straw, close) + 0.32 * bundle) * mix(0.6, 1.12, smoothstep(0.0, 0.5, lap)) * (0.75 + 0.45 * cloudy);
+      c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.05, 1.0, 0.86), 0.35 * cloudy);
+      tall = straw * 0.012 * close + bundle * 0.02 + lap * -0.03;
+      roughnessFactor = 1.0;
+    #endif
+    #ifdef TOY_TILES
+      // Slates or tiles in rows, each row lying over the one below.
+      float row = floor(on.y / TOY_TILES);
+      float lap = on.y / TOY_TILES - row;
+      float along = on.x / (TOY_TILES * 0.8) + 0.5 * mod(row, 2.0) + 0.06 * toyHash(vec2(row, 3.0));
+      vec2 tile = vec2(floor(along), row);
+      float id = toyHash(tile);
+      float side2 = min(fract(along), 1.0 - fract(along));
+      float blurred = 1.0 / (1.0 + px * 12.0 / TOY_TILES);
+      float shade = max(1.0 - smoothstep(0.02, 0.1 + px * 3.0, lap - 0.05 * id), 0.75 * (1.0 - smoothstep(0.015, 0.05 + px * 3.0, side2)));
+      c *= (0.72 + 0.5 * id * blurred + 0.25 * (1.0 - blurred)) * (1.0 - 0.62 * shade * blurred) * (0.76 + 0.46 * cloudy);
+      c *= mix(1.0, 0.84 + 0.32 * toyNoise(on * 21.0).x, close);
+      // Lichen and moss.
+      float grown = smoothstep(0.6, 0.76, toyNoise(on * 3.3 + 31.0).x * 0.62 + cloudy * 0.38);
+      c = mix(c, vec3(0.2, 0.21, 0.1), grown * 0.55);
+      tall = (lap * -0.02 + id * 0.006 - shade * 0.006) * blurred + grown * 0.004;
+      roughnessFactor = 0.78;
+    #endif
+    #ifdef TOY_SAND
+      // A beach, wet and smooth by the sea (which is at z = TOY_SAND.x, with the land TOY_SAND.y ways from it), dry and trodden above.
+      float inland = (toyAt.z - TOY_SAND.x) * TOY_SAND.y + (toyNoise(toyAt.xz * 0.16).x - 0.5) * 5.0;
+      float dry = smoothstep(1.0, 8.0, inland);
+      float ripple = sin(toyAt.z * 9.0 + (toyNoise(toyAt.xz * 0.6).x - 0.5) * 11.0) * 0.5 + 0.5;
+      float trodden = toyNoise(toyAt.xz * 1.7).x * 0.55 + toyNoise(toyAt.xz * 4.3).x * 0.3 + toyNoise(toyAt.xz * 11.0).x * 0.15;
+      float grain = toyNoise(toyAt.xz * 90.0).x * close;
+      // A line of weed and broken shells where the last tide turned.
+      float tide = (1.0 - smoothstep(0.1, 0.9, abs(inland - 8.6 - toyNoise(toyAt.xz * 0.5).y * 1.6))) * smoothstep(0.55, 0.8, toyNoise(toyAt.xz * 7.3).x * 0.55 + toyNoise(toyAt.xz * 23.0).x * 0.45);
+      c *= 0.8 + 0.28 * trodden + 0.12 * (grain - 0.5) + 0.12 * (cloudy - 0.5);
+      c = mix(c * vec3(0.43, 0.4, 0.38), c, dry);
+      c = mix(c, vec3(0.09, 0.075, 0.045), tide * 0.7);
+      tall = (trodden * 0.05 + grain * 0.0012) * mix(0.12, 1.0, dry) + ripple * 0.006 * smoothstep(0.3, 0.7, toyNoise(toyAt.xz * 0.11 + 5.0).x);
+      roughnessFactor = mix(0.34, 1.0, dry);
+    #endif
+    #ifdef TOY_HEDGE
+      // The mass of a hedge, seen from too far off to make out its leaves.
+      float clump = toyNoise(on * 3.4).x * 0.45 + toyNoise(on * 8.7 + 4.0).x * 0.33 + toyNoise(on * 23.0).x * 0.22;
+      float gap2 = smoothstep(0.5, 0.28, clump);
+      c *= (0.45 + 1.15 * clump) * (1.0 - 0.6 * gap2) * mix(0.75, 1.2, cloudy) * mix(0.6, 1.25, clamp(toyUp.y, 0.0, 1.0));
+      tall = clump * 0.16;
+      roughnessFactor = 0.9;
+    #endif
+    #ifdef TOY_CLOTH
+      // Woven, creased and none too clean.
+      vec2 thread = on * TOY_CLOTH;
+      float weave = 1.0 - smoothstep(0.25, 0.6, px * TOY_CLOTH);
+      float woven = (sin(thread.x * 6.2832) * sin(thread.y * 6.2832) * 0.5 + 0.5) * weave + 0.5 * (1.0 - weave);
+      float crease = toyNoise(on * vec2(2.7, 1.3) + 9.0).x * 0.6 + toyNoise(on * 6.0).x * 0.4;
+      c *= (0.72 + 0.3 * woven + 0.18 * crease) * (0.72 + 0.5 * cloudy);
+      tall = crease * 0.02 + woven * 0.0012;
+      roughnessFactor = 1.0;
+    #endif
+    #ifdef TOY_METAL
+      // Paint and mill-scale, with rust coming through it and running down.
+      float flakes = toyNoise(on * 2.3 + 17.0).x * 0.5 + toyNoise(on * 9.0).x * 0.32 + toyNoise(on * 31.0).x * 0.18;
+      float runs = toyNoise(vec2(on.x * 8.0, on.y * 0.5)).x;
+      float rust = smoothstep(0.56, 0.68, flakes + (runs - 0.5) * 0.16 + (cloudy - 0.5) * 0.2) * TOY_METAL;
+      c *= 0.82 + 0.34 * cloudy;
+      c = mix(c, mix(vec3(0.16, 0.06, 0.022), vec3(0.3, 0.13, 0.045), flakes), rust);
+      tall = rust * 0.0015 * flakes;
+      roughnessFactor = mix(0.42 + 0.2 * cloudy, 0.95, rust);
+      metalnessFactor = mix(metalnessFactor, 0.0, rust);
+    #endif
+    diffuseColor.rgb = c;
+    toyUp = toyBumped(toyUp, toyAt, tall);
+  }
+  #endif
   #ifdef TOY_STONE
   {
     // Looked at from whichever way it faces, so that nothing's stretched down its sides.
@@ -170,12 +334,7 @@ ${TOY_NOISE}
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.43, 0.33) * (0.7 + specks * 0.6), lichen * 0.5);
     float moss = smoothstep(0.3, 0.55, toyUp.y * 0.62 + (lumps - 0.5) * 0.7 + (pits - 0.5) * 0.4 + TOY_STONE - 0.62) * step(0.01, TOY_STONE);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.135, 0.032) * (0.55 + pits * 0.5 + specks * 0.5), moss * 0.9);
-    vec3 dx = dFdx(toyAt);
-    vec3 dy = dFdy(toyAt);
-    vec3 r1 = cross(dy, toyUp);
-    vec3 r2 = cross(toyUp, dx);
-    float det = dot(dx, r1);
-    toyUp = normalize(abs(det) * toyUp - sign(det) * (dFdx(tall) * r1 + dFdy(tall) * r2) * 1.6);
+    toyUp = toyBumped(toyUp, toyAt, tall * 1.6);
   }
   #endif
   #ifdef TOY_SNOW
@@ -269,8 +428,11 @@ ${TOY_NOISE}
           vec3 slab = plain;
         #endif
         slab *= (0.86 + 0.24 * toyHash(floor(g))) * (0.78 + 0.44 * cloudy) * mix(1.0, 0.8 + speck * 0.4, toyNear);
-        float hair = abs(toyNoise(at * 0.7 + toyNoise(at * 1.1).yz * 0.4 + 90.0).x - 0.5);
-        slab *= mix(0.62, 1.0, smoothstep(0.0, 0.005 + 0.0008 * toyFar, hair + step(toyNoise(at * 0.09 + 6.0).x, 0.52)));
+        vec2 from = floor(at / TOY_PAVED);
+        float lean = (toyHash(from + 21.0) - 0.5) * 1.6;
+        vec2 in01 = at / TOY_PAVED - from - 0.5;
+        float hair = abs(in01.x * cos(lean * 2.0) + in01.y * sin(lean * 2.0) + (toyHash(from + 33.0) - 0.5) * 0.5 + (toyNoise(at * 3.1).x - 0.5) * 0.12 + (toyNoise(at * 13.0).x - 0.5) * 0.03) * TOY_PAVED;
+        slab *= mix(0.7, 1.0, smoothstep(0.002, 0.008 + 0.001 * toyFar, hair + step(toyHash(from + 57.0), 0.86)));
         slab *= 1.0 - oily * 0.38;
         slab = mix(slab, plain * vec3(0.34, 0.33, 0.28), joint * 0.85);
         #ifdef TOY_PAVED_UNDER
@@ -474,5 +636,37 @@ export function shoreDetail<T extends THREE.Material>(mat: T, reach: number): T 
 /** Weathered stone, with cracks, layers and lichen, and `moss` on top (0 to 1). */
 export function stoneDetail<T extends THREE.Material>(mat: T, moss = 0): T {
   define(mat, { TOY_STONE: moss.toFixed(3) });
+  return mat;
+}
+
+/** What a building or a piece of kit is made of, for `agedDetail`. */
+export type Stuff =
+  /** Wood, with its grain along each part (see PartBuilder), in boards 18 cm wide. */
+  | { timber: true }
+  /** Stone in courses this many metres high, or 0 for concrete and render. `foot` is the height of the ground it stands on, if that's level. */
+  | { masonry: number; foot?: number }
+  | { thatch: true }
+  /** Roof tiles or slates, in rows this many metres apart. */
+  | { tiles: number }
+  | { hedge: true }
+  /** A beach: the z of the water's edge, and which way (1 or -1 along z) the land is. */
+  | { sand: [number, number] }
+  /** Cloth with this many threads to the metre. */
+  | { cloth: number }
+  /** Iron and steel, and how rusty it is, 0 to 1. */
+  | { metal: number };
+
+/** Gives a plain-coloured material the look of something real that's been left out in the weather. */
+export function agedDetail<T extends THREE.Material>(mat: T, stuff: Stuff): T {
+  const more: Record<string, string> =
+    'timber' in stuff ? { TOY_TIMBER: '' }
+    : 'masonry' in stuff ? { TOY_MASONRY: stuff.masonry.toFixed(3), ...(stuff.foot === undefined ? {} : { TOY_MASONRY_FOOT: stuff.foot.toFixed(3) }) }
+    : 'thatch' in stuff ? { TOY_THATCH: '' }
+    : 'sand' in stuff ? { TOY_SAND: `vec2(${stuff.sand[0].toFixed(2)}, ${stuff.sand[1].toFixed(1)})` }
+    : 'hedge' in stuff ? { TOY_HEDGE: '' }
+    : 'tiles' in stuff ? { TOY_TILES: stuff.tiles.toFixed(3) }
+    : 'cloth' in stuff ? { TOY_CLOTH: stuff.cloth.toFixed(1) }
+    : { TOY_METAL: stuff.metal.toFixed(3) };
+  define(mat, { TOY_AGED: '', ...more });
   return mat;
 }

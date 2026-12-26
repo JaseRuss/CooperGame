@@ -17,7 +17,9 @@ import { toppleInstances } from '../world/WorldGenerator';
 import { TreeManager } from '../world/TreeManager';
 import { TREE_SIZE, type Tree } from '../world/Tree';
 import { HitRegistry } from '../combat/HitRegistry';
-import { frost, groundMaterial } from '../look/ground';
+import { frost, groundMaterial, roadMaterial } from '../look/ground';
+import { beachSand, hedgeMass, ironwork, sacking, thatch, timber } from '../look/aged';
+import { shining } from '../look/lights';
 
 /**
  * The far shore: the beach the raft lands on, and a few hundred metres of fields, hedges, woods
@@ -71,7 +73,6 @@ export const SHORE_GUARDS: GuardPost[] = [
 
 const ROAD_WIDTH = 8;
 const TARMAC = 0x3e3f42;
-const VERGE = 0x6b5a3e;
 /** Cooper's Base is mission 1's: its sandbag wall stands this far out, with the gate facing the road (south, +Z). */
 const BASE_WALL = CAMP_RADIUS + 5;
 /** The sizes mission 1's trees are planted at. */
@@ -102,7 +103,7 @@ export class Outside {
     const { road, home, ground } = SHORE;
     this.buildGround();
     const b = new PartBuilder();
-    this.buildRoad(b, road);
+    this.buildRoad(road);
     this.buildScenery(b, road, home);
     this.buildFarm(b);
     this.buildRoadblock(b);
@@ -141,8 +142,8 @@ export class Outside {
   }
 
   /** A solid box (drawn with `b`, and something to bump into and to hide behind). */
-  private solid(b: PartBuilder, color: number, x: number, z: number, sx: number, sy: number, sz: number, yaw = 0, collide = true): void {
-    b.add(this.box, plastic(color), x, sy / 2, z, 0, yaw, 0, sx, sy, sz);
+  private solid(b: PartBuilder, stuff: THREE.Material, x: number, z: number, sx: number, sy: number, sz: number, yaw = 0, collide = true): void {
+    b.add(this.box, stuff, x, sy / 2, z, 0, yaw, 0, sx, sy, sz);
     if (!collide) return;
     this.world.createCollider(
       RAPIER.ColliderDesc.cuboid(sx / 2, sy / 2, sz / 2).setTranslation(x, sy / 2, z).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }),
@@ -154,7 +155,7 @@ export class Outside {
   private hedge(b: PartBuilder, x: number, z: number, long: number, yaw: number, rng: () => number): void {
     const [tall, thick] = [1.9, 1.1];
     // The dark inside of it (the leaves are all over that), and what stops you.
-    b.add(this.box, plastic(0x1d2c14), x, tall * 0.46, z, 0, yaw, 0, long * 0.995, tall * 0.92, thick * 0.75);
+    b.add(this.box, hedgeMass(), x, tall * 0.46, z, 0, yaw, 0, long * 0.995, tall * 0.92, thick * 0.75);
     this.world.createCollider(
       RAPIER.ColliderDesc.cuboid(long / 2, tall / 2, thick / 2).setTranslation(x, tall / 2, z).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }),
       this.body,
@@ -177,7 +178,7 @@ export class Outside {
     const beachEnd = SHORE.waterZ - 44;
     const grass = new THREE.Mesh(new THREE.PlaneGeometry(gw, beachEnd - g.minZ).rotateX(-Math.PI / 2), groundMaterial('grass', { color: 0x55703a }));
     grass.position.set(0, -0.03, (beachEnd + g.minZ) / 2);
-    const sandMaterial = groundMaterial('grit', { color: 0xc2b080 });
+    const sandMaterial = beachSand(0xb5a27a, SHORE.waterZ, -1);
     const sand = new THREE.Mesh(new THREE.PlaneGeometry(gw, g.maxZ - beachEnd).rotateX(-Math.PI / 2), sandMaterial);
     sand.position.set(0, -0.03, (beachEnd + g.maxZ) / 2);
     const shelf = new THREE.Mesh(new THREE.PlaneGeometry(gw, 16).rotateX(-Math.PI / 2 + 0.07), sandMaterial);
@@ -209,32 +210,48 @@ export class Outside {
     return best;
   }
 
-  /** Tarmac strips between the road's points (up to the base's gate), with a dirt verge and white dashes down the middle. */
-  private buildRoad(b: PartBuilder, path: { x: number; z: number }[]): void {
-    const tarmac = plastic(TARMAC);
-    const verge = plastic(VERGE);
-    const paint = new THREE.MeshBasicMaterial({ color: 0xe8e4d0 });
-    for (let i = 0; i + 1 < path.length; i++) {
-      const a = path[i];
-      const c = path[i + 1];
-      const len = Math.hypot(c.x - a.x, c.z - a.z);
-      const yaw = Math.atan2(c.x - a.x, c.z - a.z);
-      const mx = (a.x + c.x) / 2;
-      const mz = (a.z + c.z) / 2;
-      // A bit longer than the segment so the joins at the bends are covered.
-      b.add(this.box, verge, mx, 0.01, mz, 0, yaw, 0, ROAD_WIDTH + 3, 0.02, len + 3);
-      b.add(this.box, tarmac, mx, 0.03, mz, 0, yaw, 0, ROAD_WIDTH, 0.02, len + 2);
-      for (let t = 2; t < len - 1; t += 6) {
-        const f = t / len;
-        b.add(this.box, paint, a.x + (c.x - a.x) * f, 0.05, a.z + (c.z - a.z) * f, 0, yaw, 0, 0.25, 0.01, 2.5);
+  /** Tarmac between the road's points (up to the base's gate), going round the bends in one piece, with weedy edges and a line down the middle. */
+  private buildRoad(path: { x: number; z: number }[]): void {
+    const half = ROAD_WIDTH / 2 + 0.8;
+    const at: number[] = [];
+    const uv: number[] = [];
+    const index: number[] = [];
+    let along = 0;
+    // Each bend is rounded off, or the strip would pinch there.
+    const curve = new THREE.CatmullRomCurve3(path.map((p) => new THREE.Vector3(p.x, 0, p.z)), false, 'centripetal', 0.5);
+    const points = curve.getSpacedPoints(Math.round(curve.getLength() / 3));
+    points.forEach((p, i) => {
+      const a = points[Math.max(0, i - 1)];
+      const c = points[Math.min(points.length - 1, i + 1)];
+      const len = Math.hypot(c.x - a.x, c.z - a.z) || 1;
+      if (i) along += p.distanceTo(points[i - 1]);
+      for (const s of [-1, 1]) {
+        at.push(p.x - (s * (c.z - a.z) * half) / len, 0.02, p.z + (s * (c.x - a.x) * half) / len);
+        uv.push(s * half, along);
       }
-    }
+      if (i) index.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2);
+    });
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geometry.setIndex(index);
+    geometry.computeVertexNormals();
+    const road = new THREE.Mesh(geometry, roadMaterial(half * 2, { tarmac: TARMAC, ragged: 0.6 }, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -0.3, polygonOffsetUnits: -2 }));
+    road.receiveShadow = true;
+    this.group.add(road);
+  }
+
+  /** Whether there's grass at a spot on this side of the water (not on the beach or the road, or in the base). */
+  static turf(x: number, z: number): boolean {
+    const { road, home, ground } = SHORE;
+    if (z > SHORE.waterZ - 44 || z < ground.minZ || x < ground.minX || x > ground.maxX) return false;
+    return Outside.distToRoad(road, x, z) > ROAD_WIDTH / 2 + 0.7 && Math.hypot(x - home.x, z - home.z) > BASE_WALL - 1;
   }
 
   /** Hedges across the fields (with gaps for the road and a few others), hay bales, and fences along the road. */
   private buildScenery(b: PartBuilder, road: { x: number; z: number }[], home: { x: number; z: number }): void {
     const rng = mulberry32(5050);
-    const hay = plastic(0xd8b45a);
+    const hay = thatch(0xd8b45a);
     // Hedgerows: long lines across the way, each with gaps (the first lets the road through).
     const hedgeLine = (z: number, gaps: [number, number][]) => {
       let x = SHORE.ground.minX + 2;
@@ -260,7 +277,7 @@ export class Outside {
       this.world.createCollider(RAPIER.ColliderDesc.cuboid(0.9, 0.9, 0.9).setTranslation(x, 0.9, z), this.body);
     }
     // Post and rail fences along both sides of the road.
-    const wood = plastic(0x8a6a3e);
+    const wood = timber(0x8a6a3e);
     for (let i = 0; i + 1 < road.length; i++) {
       const a = road[i];
       const c = road[i + 1];
@@ -281,34 +298,34 @@ export class Outside {
     }
     // A signpost by the road's start, pointing the way home.
     b.add(this.box, wood, ROAD_WIDTH / 2 + 2, 1.3, -1262, 0, 0, 0, 0.16, 2.6, 0.16);
-    b.add(this.box, plastic(0xe8dcb4), ROAD_WIDTH / 2 + 2.9, 2.3, -1262, 0, 0.3, 0, 2, 0.45, 0.08);
+    b.add(this.box, timber(0xe8dcb4), ROAD_WIDTH / 2 + 2.9, 2.3, -1262, 0, 0.3, 0, 2, 0.45, 0.08);
   }
 
   /** A barn and a shed with a stack of hay, off the road to the west: somewhere for a guard to stand and plenty to hide behind. */
   private buildFarm(b: PartBuilder): void {
-    const wall = 0x9a3a2a;
+    const wall = timber(0x9a3a2a);
     const barn = { x: -84, z: -1428 };
     this.solid(b, wall, barn.x, barn.z, 16, 6.5, 10, 0);
     // A pitched roof of two sloping slabs, and white trim and a hayloft door on the front.
     for (const side of [-1, 1]) {
-      b.add(this.box, plastic(0x4a4e52), barn.x + side * 4.2, 7.6, barn.z, 0, 0, -side * 0.42, 9.2, 0.35, 10.8);
+      b.add(this.box, ironwork(0x4a4e52, 0.9), barn.x + side * 4.2, 7.6, barn.z, 0, 0, -side * 0.42, 9.2, 0.35, 10.8);
     }
-    b.add(this.box, plastic(0xefe8d8), barn.x, 3, barn.z + 5.02, 0, 0, 0, 4.4, 5, 0.06);
-    b.add(this.box, plastic(0x3a2418), barn.x, 3, barn.z + 5.06, 0, 0, 0, 0.2, 5, 0.04);
-    b.add(this.box, plastic(0xefe8d8), barn.x, 5.6, barn.z + 5.02, 0, 0, 0, 1.4, 1.2, 0.06);
-    this.solid(b, 0x8a6a3e, -62, -1436, 7, 3.6, 5, 0);
+    b.add(this.box, timber(0xefe8d8), barn.x, 3, barn.z + 5.02, 0, 0, 0, 4.4, 5, 0.06);
+    b.add(this.box, timber(0x3a2418), barn.x, 3, barn.z + 5.06, 0, 0, 0, 0.2, 5, 0.04);
+    b.add(this.box, timber(0xefe8d8), barn.x, 5.6, barn.z + 5.02, 0, 0, 0, 1.4, 1.2, 0.06);
+    this.solid(b, timber(0x8a6a3e), -62, -1436, 7, 3.6, 5, 0);
     // Square hay bales stacked by the barn.
     for (let i = 0; i < 6; i++) {
-      this.solid(b, 0xd8b45a, -74 + (i % 3) * 1.7, -1415 - Math.floor(i / 3) * 1.4, 1.5, 1.2 + (i % 2) * 1.1, 1.2, 0.1 * i);
+      this.solid(b, thatch(0xd8b45a), -74 + (i % 3) * 1.7, -1415 - Math.floor(i / 3) * 1.4, 1.5, 1.2 + (i % 2) * 1.1, 1.2, 0.1 * i);
     }
     // A broken-down tractor-ish wagon in the yard between.
-    this.solid(b, 0x6a7a3a, -70, -1396, 3.2, 1.3, 1.8, 0.4);
+    this.solid(b, plastic(0x6a7a3a), -70, -1396, 3.2, 1.3, 1.8, 0.4);
   }
 
   /** The roadblock: sandbags either side of the road, a striped barrier pole and a tan jeep, under a floodlight. */
   private buildRoadblock(b: PartBuilder): void {
     const z = -1518;
-    const bag = plastic(0xb8a070);
+    const bag = sacking(0xb8a070);
     const geo = sandbagGeometry();
     for (const side of [-1, 1]) {
       for (let row = 0; row < 3; row++) {
@@ -317,7 +334,7 @@ export class Outside {
       this.world.createCollider(RAPIER.ColliderDesc.cuboid(2.0, 0.75, 0.5).setTranslation(side * (ROAD_WIDTH / 2 + 4.2), 0.75, z + side * 0.2), this.body);
     }
     // The barrier: a red-and-white pole across the road, on a post.
-    this.solid(b, 0x3a3e42, -ROAD_WIDTH / 2 - 0.6, z, 0.5, 1.1, 0.5, 0);
+    this.solid(b, ironwork(0x3a3e42), -ROAD_WIDTH / 2 - 0.6, z, 0.5, 1.1, 0.5, 0);
     for (let i = 0; i < 8; i++) b.add(this.box, plastic(i % 2 ? 0xf2f2f2 : 0xd0302a), -ROAD_WIDTH / 2 + 0.5 + i * (ROAD_WIDTH / 8), 1.05, z, 0, 0, 0, ROAD_WIDTH / 8, 0.14, 0.14);
     this.world.createCollider(RAPIER.ColliderDesc.cuboid(ROAD_WIDTH / 2, 0.1, 0.1).setTranslation(0.5, 1.05, z), this.body);
     // A jeep parked beside it, and the floodlight on a pole.
@@ -326,14 +343,14 @@ export class Outside {
     jeep.group.rotation.y = 0.5;
     this.group.add(jeep.group);
     this.world.createCollider(RAPIER.ColliderDesc.cuboid(1.2, 0.9, 2.2).setTranslation(ROAD_WIDTH / 2 + 9, 0.9, z + 3).setRotation({ x: 0, y: Math.sin(0.25), z: 0, w: Math.cos(0.25) }), this.body);
-    this.solid(b, 0x3e4246, -ROAD_WIDTH / 2 - 3.2, z - 1.5, 0.2, 5.5, 0.2, 0);
-    b.add(new THREE.SphereGeometry(0.3, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff1b8 }), -ROAD_WIDTH / 2 - 3.2, 5.6, z - 1.5);
+    this.solid(b, ironwork(0x3e4246), -ROAD_WIDTH / 2 - 3.2, z - 1.5, 0.2, 5.5, 0.2, 0);
+    b.add(new THREE.SphereGeometry(0.3, 10, 8), shining(0xfff1b8), -ROAD_WIDTH / 2 - 3.2, 5.6, z - 1.5);
   }
 
   /** The beach: driftwood logs to hide behind, a few rocks and a beached rowing boat. */
   private buildBeach(b: PartBuilder): void {
     const rng = mulberry32(333);
-    const wood = plastic(0x8a7860);
+    const wood = timber(0x8a7860);
     for (let i = 0; i < 9; i++) {
       const x = -120 + rng() * 240;
       const z = SHORE.waterZ - 14 - rng() * 28;

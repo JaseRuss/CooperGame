@@ -22,6 +22,8 @@ import { CHRISTMAS } from '../core/season';
 import { christmasTree, festiveMesh, lightString, put, snowman, v3, wreath, type Parts } from '../look/festive';
 import { frost, groundMaterial, pavedMaterial } from '../look/ground';
 import { addShelter } from '../look/Snowfall';
+import { ironwork, masonry, thatch, timber } from '../look/aged';
+import { flame } from '../look/fire';
 
 /** The courtyard: inside the walls it runs from -YARD_X to YARD_X across and -YARD_Z to YARD_Z deep. */
 export const YARD_X = 35.5;
@@ -46,7 +48,7 @@ const GLOOM = 0x25211c;
 const IRON = 0x4a4d52;
 const GROUND = 0x6e6a58;
 const PAVING = 0x8a8473;
-const GRASS = 0x56783a;
+export const DUNGEON_GRASS = 0x56783a;
 
 export interface DungeonCell {
   index: number;
@@ -162,10 +164,8 @@ export class Dungeon {
   private readonly royal: boolean;
   readonly group = new THREE.Group();
   readonly layout: DungeonLayout;
-  private readonly flames: THREE.Mesh[] = [];
   /** Fires and the like that want a real light, besides the wall torches. */
   private readonly extraTorches: THREE.Vector3[] = [];
-  private time = 0;
   /** The cell block. */
   private block?: THREE.Object3D;
 
@@ -213,6 +213,11 @@ export class Dungeon {
     );
   }
 
+  /** Whether there's grass at a spot: anywhere outside the walls but on the lane. */
+  static turf(x: number, z: number): boolean {
+    return (Math.abs(x) > WALL_X || Math.abs(z) > WALL_Z - 0.4) && !(Math.abs(x) < 4.6 && z > 0);
+  }
+
   private round(x: number, z: number, r: number, h: number): void {
     const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     this.world.createCollider(RAPIER.ColliderDesc.cylinder(h / 2, r).setTranslation(x, h / 2, z), body);
@@ -223,7 +228,7 @@ export class Dungeon {
   private buildGround(): void {
     const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     this.world.createCollider(RAPIER.ColliderDesc.cuboid(300, 0.5, 300).setTranslation(0, -0.5, 0), body);
-    const grass = new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), groundMaterial('grass', { color: GRASS }));
+    const grass = new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), groundMaterial('grass', { color: DUNGEON_GRASS }));
     grass.position.y = -0.02;
     grass.receiveShadow = true;
     // (It stops short of the wall's middle line: that's exactly where the camera starts, and an edge right
@@ -307,10 +312,10 @@ export class Dungeon {
     const width = count * CELL_PITCH + 2;
     const frontZ = DOOR_Z - CELL_DEPTH; // the block's face behind the cells
     const p = new PartBuilder();
-    const stone = plastic(this.royal ? BUFF : STONE);
-    const stoneDark = plastic(STONE_DARK);
+    const stone = masonry(this.royal ? BUFF : STONE, 0.62, 0);
+    const stoneDark = masonry(STONE_DARK, 0.62, 0);
     const gloom = plastic(GLOOM);
-    const iron = plastic(IRON);
+    const iron = ironwork(IRON);
     const depth = frontZ - BLOCK_BACK;
     p.add(new THREE.BoxGeometry(width, BLOCK_HEIGHT, depth), stone, 0, BLOCK_HEIGHT / 2, BLOCK_BACK + depth / 2);
     p.add(new THREE.BoxGeometry(width + 1, 0.9, depth + 1), stoneDark, 0, 0.45, BLOCK_BACK + depth / 2);
@@ -322,7 +327,7 @@ export class Dungeon {
       const x = (i - (count - 1) / 2) * CELL_PITCH;
       p.add(new THREE.BoxGeometry(CELL_WIDTH - 0.6, 4, 0.1), gloom, x, 2, frontZ + 0.06);
       p.add(new THREE.BoxGeometry(CELL_WIDTH, 0.7, CELL_DEPTH), stoneDark, x, 4.05, frontZ + CELL_DEPTH / 2); // roof of the alcove
-      p.add(new THREE.BoxGeometry(CELL_WIDTH - 1, 0.25, CELL_DEPTH - 0.6), plastic(0xc8a050), x, 0.14, frontZ + CELL_DEPTH / 2); // straw
+      p.add(new THREE.BoxGeometry(CELL_WIDTH - 1, 0.25, CELL_DEPTH - 0.6), thatch(0xc8a050), x, 0.14, frontZ + CELL_DEPTH / 2); // straw
       // A chain hanging on the back wall.
       p.add(new THREE.BoxGeometry(0.1, 1.6, 0.08), iron, x + 1.6, 3.1, frontZ + 0.15);
       p.add(new THREE.TorusGeometry(0.2, 0.04, 6, 10), iron, x + 1.6, 2.2, frontZ + 0.15);
@@ -360,13 +365,13 @@ export class Dungeon {
   private addRoyalRoof(width: number, depth: number): void {
     const rp = new PartBuilder();
     const slate = plastic(0x59636f);
-    const buff = plastic(BUFF);
+    const buff = masonry(BUFF, 0.62, 0);
     gableRoofAlongX(rp, width, depth, 5, BLOCK_HEIGHT + 0.5, slate, 0.7, 0.4);
     for (const sx of [-1, 1]) rp.add(prism(depth, 5, 0.6).rotateY(Math.PI / 2), buff, sx * (width / 2 - 0.3), BLOCK_HEIGHT + 0.5, 0);
     for (let i = 0; i < 4; i++) {
       const x = (i - 1.5) * (width / 4);
       rp.add(new THREE.BoxGeometry(1.7, 3.2, 1.7), buff, x, BLOCK_HEIGHT + 4.6, 0);
-      rp.add(new THREE.BoxGeometry(2.2, 0.3, 2.2), plastic(STONE_DARK), x, BLOCK_HEIGHT + 6.3, 0);
+      rp.add(new THREE.BoxGeometry(2.2, 0.3, 2.2), masonry(STONE_DARK, 0.62, 0), x, BLOCK_HEIGHT + 6.3, 0);
       for (const dx of [-0.4, 0.4]) rp.add(new THREE.CylinderGeometry(0.28, 0.34, 0.9, 8), plastic(0xa5502e), x + dx, BLOCK_HEIGHT + 6.9, 0);
     }
     const g = new THREE.Group();
@@ -375,7 +380,7 @@ export class Dungeon {
     this.group.add(g);
     const standard = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 3).translate(2.3, 0, 0), royalStandard());
     standard.position.set(0, BLOCK_HEIGHT + 12, BLOCK_BACK + depth / 2);
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 8, 6), plastic(WOOD_DARK));
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 8, 6), timber(WOOD_DARK));
     pole.position.set(0, BLOCK_HEIGHT + 9, BLOCK_BACK + depth / 2);
     this.group.add(standard, pole);
   }
@@ -419,10 +424,10 @@ export class Dungeon {
     this.solid({ x: 0, y: 12, z: -6, hx: 5.6, hy: 12, hz: 5.6 });
     put(buildKnotGarden(), 0, 16);
     const p = new PartBuilder();
-    const wood = plastic(WOOD);
-    const woodDark = plastic(WOOD_DARK);
-    const iron = plastic(IRON);
-    const hay = plastic(0xe3c45a);
+    const wood = timber(WOOD);
+    const woodDark = timber(WOOD_DARK);
+    const iron = ironwork(IRON);
+    const hay = thatch(0xe3c45a);
     const crate = (x: number, z: number, s: number, yaw: number) => {
       p.add(new THREE.BoxGeometry(2 * s, 1.6 * s, 2 * s), wood, x, 0.8 * s, z, 0, yaw);
       p.add(new THREE.BoxGeometry(2.1 * s, 0.18 * s, 2.1 * s), woodDark, x, 0.3 * s, z, 0, yaw);
@@ -451,10 +456,10 @@ export class Dungeon {
       return;
     }
     const p = new PartBuilder();
-    const wood = plastic(WOOD);
-    const woodDark = plastic(WOOD_DARK);
-    const iron = plastic(IRON);
-    const hay = plastic(0xe3c45a);
+    const wood = timber(WOOD);
+    const woodDark = timber(WOOD_DARK);
+    const iron = ironwork(IRON);
+    const hay = thatch(0xe3c45a);
     const crate = (x: number, z: number, s: number, yaw: number) => {
       p.add(new THREE.BoxGeometry(2 * s, 1.6 * s, 2 * s), wood, x, 0.8 * s, z, 0, yaw);
       p.add(new THREE.BoxGeometry(2.1 * s, 0.18 * s, 2.1 * s), woodDark, x, 0.3 * s, z, 0, yaw);
@@ -493,7 +498,7 @@ export class Dungeon {
 
   /** A flag on a pole standing on the ground, `y` up to its top. */
   private banner(x: number, z: number, material: THREE.Material, height = 7): void {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, height, 6), plastic(WOOD_DARK));
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, height, 6), timber(WOOD_DARK));
     pole.position.set(x, height / 2, z);
     const flag = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.2).translate(1.7, 0, 0), material);
     flag.position.set(x + 0.1, height - 1.3, z);
@@ -507,17 +512,17 @@ export class Dungeon {
    */
   private buildWelshHold(): void {
     const p = new PartBuilder();
-    const rubble = plastic(0x9a9482);
-    const thatch = plastic(0xcfa85a);
+    const rubble = masonry(0x9a9482, 0.34, 0);
+    const straw = thatch(0xcfa85a);
     const dark = plastic(GLOOM);
     const house = (x: number, z: number, yaw: number) => {
       const g = new PartBuilder();
       g.add(new THREE.CylinderGeometry(4.3, 4.6, 3, 16), rubble, 0, 1.5, 0);
-      g.add(new THREE.CylinderGeometry(5.6, 5.6, 0.3, 16), plastic(0x7a5a3a), 0, 3.1, 0);
-      g.add(new THREE.ConeGeometry(5.8, 4.8, 16), thatch, 0, 5.4, 0);
+      g.add(new THREE.CylinderGeometry(5.6, 5.6, 0.3, 16), timber(0x7a5a3a), 0, 3.1, 0);
+      g.add(new THREE.ConeGeometry(5.8, 4.8, 16), straw, 0, 5.4, 0);
       g.add(new THREE.CylinderGeometry(0.5, 0.7, 0.8, 8), dark, 0, 8, 0);
-      for (let i = 0; i < 9; i++) g.add(new THREE.BoxGeometry(0.1, 3.2, 0.1), plastic(0xb89a50), Math.cos(i) * 2.2, 4.8, Math.sin(i) * 2.2 + 1);
-      g.add(new THREE.BoxGeometry(1.5, 2.2, 0.3), plastic(WOOD_DARK), 0, 1.1, 4.5);
+      for (let i = 0; i < 9; i++) g.add(new THREE.BoxGeometry(0.1, 3.2, 0.1), thatch(0xb89a50), Math.cos(i) * 2.2, 4.8, Math.sin(i) * 2.2 + 1);
+      g.add(new THREE.BoxGeometry(1.5, 2.2, 0.3), timber(WOOD_DARK), 0, 1.1, 4.5);
       g.add(new THREE.BoxGeometry(0.9, 0.9, 0.2), dark, 2.4, 1.7, 3.6, 0, 0.6);
       const grp = new THREE.Group();
       g.buildInto(grp);
@@ -534,14 +539,13 @@ export class Dungeon {
       const a = (i / 12) * Math.PI * 2;
       p.add(new THREE.SphereGeometry(0.42, 6, 5), rubble, -6.5 + Math.cos(a) * 1.7, 0.3, 14 + Math.sin(a) * 1.7);
     }
-    for (let i = 0; i < 5; i++) p.add(new THREE.CylinderGeometry(0.16, 0.16, 2, 6).rotateZ(Math.PI / 2), plastic(WOOD_DARK), -6.5, 0.3 + (i % 2) * 0.25, 14, 0, (i / 5) * Math.PI, 0);
+    for (let i = 0; i < 5; i++) p.add(new THREE.CylinderGeometry(0.16, 0.16, 2, 6).rotateZ(Math.PI / 2), timber(WOOD_DARK), -6.5, 0.3 + (i % 2) * 0.25, 14, 0, (i / 5) * Math.PI, 0);
     p.buildInto(this.group);
     this.round(-6.5, 14, 1.9, 0.7);
     this.extraTorches.push(new THREE.Vector3(-6.5, 1.2, 14));
-    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.9, 2, 8), new THREE.MeshBasicMaterial({ color: 0xffa040 }));
-    flame.position.set(-6.5, 1.5, 14);
-    this.group.add(flame);
-    this.flames.push(flame);
+    const fire = flame(2.4, 2.9);
+    fire.position.set(-6.5, 0.35, 14);
+    this.group.add(fire);
     const dragon = welshDragon();
     for (const x of [-7, 7]) this.banner(x, 36, dragon);
   }
@@ -549,7 +553,7 @@ export class Dungeon {
   /** German: tall half-timbered town houses and an inn, a fountain on the green, and black eagle banners by the gate. */
   private buildGermanVillage(): void {
     const p = new PartBuilder();
-    const stone = plastic(shade(STONE, 0.9));
+    const stone = masonry(shade(STONE, 0.9), 0.4, 0);
     p.add(new THREE.CylinderGeometry(2.4, 2.6, 0.9, 16), stone, -6.5, 0.45, 14);
     p.add(new THREE.CylinderGeometry(2.0, 2.0, 0.12, 16), plastic(0x2e5f86), -6.5, 0.8, 14);
     p.add(new THREE.CylinderGeometry(0.35, 0.5, 2.2, 10), stone, -6.5, 1.8, 14);
@@ -585,19 +589,16 @@ export class Dungeon {
     }
     for (const c of cells) if (c.index % 2 === 0) add(c.x + CELL_PITCH / 2, DOOR_Z + 0.8);
     const p = new PartBuilder();
-    const woodDark = plastic(WOOD_DARK);
+    const woodDark = timber(WOOD_DARK);
     for (const t of spots) {
       p.add(new THREE.CylinderGeometry(0.1, 0.12, 2.6, 6), woodDark, t.x, 1.3, t.z);
       p.add(new THREE.CylinderGeometry(0.3, 0.16, 0.4, 8), plastic(IRON), t.x, 2.7, t.z);
     }
     p.buildInto(this.group, false, false);
-    const flameGeo = new THREE.ConeGeometry(0.28, 0.8, 8);
-    const flameMat = new THREE.MeshBasicMaterial({ color: 0xffb04a });
     for (const t of spots) {
-      const f = new THREE.Mesh(flameGeo, flameMat);
-      f.position.set(t.x, 3.2, t.z);
+      const f = flame(0.95, 1.35);
+      f.position.set(t.x, 2.82, t.z);
       this.group.add(f);
-      this.flames.push(f);
     }
     spots.push(...this.extraTorches);
     return spots;
@@ -634,16 +635,11 @@ export class Dungeon {
   }
 
   update(dt: number): void {
-    this.time += dt;
     for (const c of this.layout.cells) {
       if (c.opening && c.open < 1) {
         c.open = Math.min(1, c.open + dt / OPEN_TIME);
         c.bars.position.y = c.open * (BARS_HEIGHT + 0.4);
       }
     }
-    this.flames.forEach((f, i) => {
-      const k = 1 + Math.sin(this.time * 11 + i * 1.7) * 0.18 + Math.sin(this.time * 23 + i) * 0.08;
-      f.scale.set(k, 0.9 + (k - 1) * 2, k);
-    });
   }
 }

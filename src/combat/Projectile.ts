@@ -5,6 +5,8 @@ import { isUnderwater } from '../world/Terrain';
 import type { Building } from '../world/Building';
 import type { Tree } from '../world/Tree';
 import type { Tank, ArmorZone, Faction } from '../entities/Tank';
+import { beamMaterial, shining } from '../look/lights';
+import { flame } from '../look/fire';
 
 export interface ImpactResult {
   /** Set when this hit brought a building down. */
@@ -26,7 +28,7 @@ const MAX_LIFETIME = 8;
 const MAX_RANGE = 900;
 
 const SHELL_GEOMETRY = new THREE.SphereGeometry(0.16, 8, 6);
-const SHELL_MATERIAL = new THREE.MeshBasicMaterial({ color: 0xffd27a });
+const SHELL_MATERIAL = shining(0xffb04a, 7);
 
 /**
  * How a shot looks in flight: a glowing tracer (the default), or on the knights mission a dragon's
@@ -34,12 +36,11 @@ const SHELL_MATERIAL = new THREE.MeshBasicMaterial({ color: 0xffd27a });
  */
 export type ShotStyle = 'shell' | 'fireball' | 'cannonball' | 'arrow';
 
-const FIREBALL_GEOMETRY = new THREE.IcosahedronGeometry(0.6, 1);
-const FIREBALL_MATERIAL = new THREE.MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.75, depthWrite: false });
-const FIRE_CORE_MATERIAL = new THREE.MeshBasicMaterial({ color: 0xfff08a });
+const FIREBALL_GEOMETRY = new THREE.IcosahedronGeometry(0.6, 2);
+const FIRE_CORE_MATERIAL = shining(0xffb455, 5);
 /** A flame licking back from the fireball (it points along -Z, away from the way it flies). */
-const FIRE_TAIL_GEOMETRY = new THREE.ConeGeometry(0.5, 2.2, 10, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -1.2);
-const FIRE_TAIL_MATERIAL = new THREE.MeshBasicMaterial({ color: 0xff4a12, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+const FIRE_TAIL_GEOMETRY = new THREE.ConeGeometry(0.5, 3.2, 20, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -1.7);
+const FIRE_TAIL_MATERIAL = beamMaterial(new THREE.Color(0xff5a14).multiplyScalar(4), 0.6, 0.6);
 const CANNONBALL_GEOMETRY = new THREE.SphereGeometry(0.3, 12, 8);
 const CANNONBALL_MATERIAL = new THREE.MeshStandardMaterial({ color: 0x2e3036, roughness: 0.5, metalness: 0.3 });
 /** An arrow along +Z (the way lookAt points a mesh): shaft, head and white fletching. */
@@ -59,7 +60,7 @@ const ARROW_GEOMETRY = (() => {
   merged.computeVertexNormals();
   return merged;
 })();
-const ARROW_MATERIAL = new THREE.MeshBasicMaterial({ color: 0xe8dcc0 });
+const ARROW_MATERIAL = new THREE.MeshStandardMaterial({ color: 0xb59a6e, roughness: 0.8 });
 
 export interface Trajectory {
   /** Points along the flight path, from the muzzle to the impact. */
@@ -135,7 +136,7 @@ export class Projectile {
   ) {
     this.velocity = direction.clone().normalize().multiplyScalar(speed);
     if (style === 'fireball') {
-      this.mesh = new THREE.Mesh(FIREBALL_GEOMETRY, FIREBALL_MATERIAL);
+      this.mesh = flame(2.4, 2.8, true);
       this.mesh.scale.setScalar(visualScale);
       this.core = new THREE.Mesh(FIREBALL_GEOMETRY, FIRE_CORE_MATERIAL);
       this.core.scale.setScalar(0.6);

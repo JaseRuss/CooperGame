@@ -523,7 +523,7 @@ export function buildHighwayMeshes(roads: Polyline[]): THREE.Object3D {
 
 /** What roads are made of on this mission: tarmac, or on the jungle's and the knights', earth. */
 export function roadSurface(width: number, line = 0.13): THREE.MeshStandardMaterial {
-  const under = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
+  const under = { polygonOffset: true, polygonOffsetFactor: -0.6, polygonOffsetUnits: -2 };
   if (JUNGLE) return roadMaterial(width, { dirt: ROAD_COLOR, weeds: 0x566b33, ragged: 1 }, under);
   if (KNIGHTS) return roadMaterial(width, { dirt: ROAD_COLOR, weeds: 0x6b8a42, ragged: 1 }, under);
   return roadMaterial(width, { tarmac: ROAD_COLOR, line, ragged: 0.6 }, under);

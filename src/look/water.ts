@@ -251,7 +251,7 @@ export function waterMaterial(look: WaterLook = {}): THREE.ShaderMaterial {
     },
     transparent: true,
     fog: true,
-    ...(look.offset ? { polygonOffset: true, polygonOffsetFactor: look.offset, polygonOffsetUnits: look.offset } : {}),
+    ...(look.offset ? { polygonOffset: true, polygonOffsetFactor: look.offset * 0.15, polygonOffsetUnits: look.offset } : {}),
   });
   return mat;
 }

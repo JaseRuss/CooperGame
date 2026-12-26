@@ -3,12 +3,47 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const tmp = new THREE.Object3D();
 
+/** The width of a board in the timber's texture (see `agedDetail`). */
+const BOARD = 0.18;
+
+/**
+ * Texture coordinates for a piece of wood, in metres: across the grain, and along it, which is
+ * down the longest way of the piece. One narrower than a couple of boards is all one board.
+ */
+function layGrain(g: THREE.BufferGeometry, matrix: THREE.Matrix4, seed: number): void {
+  const scale = new THREE.Vector3().setFromMatrixScale(matrix).toArray();
+  g.computeBoundingBox();
+  const box = g.boundingBox as THREE.Box3;
+  const low = box.min.toArray();
+  const size = box.getSize(new THREE.Vector3()).toArray().map((v, i) => v * scale[i]);
+  const long = size.indexOf(Math.max(...size));
+  const at = g.attributes.position;
+  const normal = g.attributes.normal;
+  const uv = new Float32Array(at.count * 2);
+  const read = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, i: number, k: number) => (k === 0 ? a.getX(i) : k === 1 ? a.getY(i) : a.getZ(i));
+  const board = ((seed * 7) % 23) + 1;
+  for (let i = 0; i < at.count; i += 3) {
+    // Which way each triangle faces, and so which way is across it.
+    const facing = [0, 1, 2].map((k) => Math.abs(read(normal, i, k) + read(normal, i + 1, k) + read(normal, i + 2, k)));
+    const others = [0, 1, 2].filter((k) => k !== long);
+    const across = facing[others[0]] < facing[others[1]] ? others[0] : others[1];
+    const wide = size[across];
+    for (let j = i; j < i + 3; j++) {
+      const a = (read(at, j, across) - low[across]) * scale[across];
+      uv[j * 2] = wide < BOARD * 1.9 ? BOARD * (board + 0.08 + (0.84 * a) / Math.max(wide, BOARD)) : BOARD * board + (a * (Math.round(wide / BOARD) * BOARD)) / wide;
+      uv[j * 2 + 1] = (read(at, j, long) - low[long]) * scale[long] + seed * 1.37;
+    }
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+
 /**
  * Collects many small parts and merges them into one mesh per material, so a detailed toy
  * (hundreds of rivets, track links and sandbags) still draws in a handful of calls.
  */
 export class PartBuilder {
   private readonly parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  private count = 0;
 
   /** Adds `geo` (not modified) at a position, with optional Euler rotation and scale. */
   add(
@@ -33,7 +68,9 @@ export class PartBuilder {
 
   addMatrix(geo: THREE.BufferGeometry, mat: THREE.Material, matrix: THREE.Matrix4): this {
     // Normalise so everything merges: non-indexed, position/normal/uv only.
-    const g = (geo.index ? geo.toNonIndexed() : geo.clone()).applyMatrix4(matrix);
+    const g = geo.index ? geo.toNonIndexed() : geo.clone();
+    if (mat.userData.grain) layGrain(g, matrix, this.count++);
+    g.applyMatrix4(matrix);
     for (const name of Object.keys(g.attributes)) {
       if (name !== 'position' && name !== 'normal' && name !== 'uv') g.deleteAttribute(name);
     }

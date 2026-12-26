@@ -203,7 +203,7 @@ export class JeepStation {
     // Painted pad markings.
     const markings = new THREE.Mesh(
       new THREE.PlaneGeometry(TRIGGER.x * 2 - 0.4, HALF_L * 2 - 0.4),
-      new THREE.MeshStandardMaterial({ map: (padTexture ??= makePadTexture()), roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
+      new THREE.MeshStandardMaterial({ map: (padTexture ??= makePadTexture()), roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -0.45, polygonOffsetUnits: -3 }),
     );
     markings.rotation.x = -Math.PI / 2;
     markings.position.y = PAD_TOP + 0.01;

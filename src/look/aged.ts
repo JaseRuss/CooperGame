@@ -1,0 +1,58 @@
+import * as THREE from 'three';
+import { CHRISTMAS } from '../core/season';
+import { SLUSH } from './ground';
+import { agedDetail, type Stuff } from './shader';
+
+/**
+ * What the scenery's made of. The soldiers and their machines are plastic (see `plastic`), but
+ * the world they're in is real: these are wood, stone, thatch, cloth and iron that have been out
+ * in the weather. Each is shared per colour, like `plastic`, so don't dispose of them.
+ */
+const cache = new Map<string, THREE.MeshStandardMaterial>();
+
+function made(color: number, stuff: Stuff, params: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
+  const key = `${color}${JSON.stringify(stuff)}`;
+  let mat = cache.get(key);
+  if (!mat) {
+    mat = agedDetail(new THREE.MeshStandardMaterial({ color, roughness: 0.9, ...params }), stuff);
+    // Tells PartBuilder to lay the grain along each part.
+    if ('timber' in stuff) mat.userData.grain = true;
+    cache.set(key, mat);
+  }
+  return mat;
+}
+
+/** Sawn wood. Built with PartBuilder, the grain runs along each part, and wide parts are made of boards. */
+export const timber = (color: number): THREE.MeshStandardMaterial => made(color, { timber: true });
+
+/** Dressed stone in courses `course` metres high, or concrete if that's 0. `foot`: the height of the ground it stands on, if that's level. */
+export const masonry = (color: number, course = 0, foot?: number): THREE.MeshStandardMaterial => made(color, { masonry: course, foot });
+
+/** Straw: thatched roofs and hay bales. */
+export const thatch = (color: number): THREE.MeshStandardMaterial => made(color, { thatch: true });
+
+/** Roof tiles or slates in rows `row` metres apart. */
+export const tiles = (color: number, row = 0.32): THREE.MeshStandardMaterial => made(color, { tiles: row });
+
+/** A beach: `edge` is the z of the water's edge, and `land` which way (1 or -1 along z) it goes up. */
+export const beachSand = (color: number, edge: number, land: 1 | -1): THREE.MeshStandardMaterial => made(CHRISTMAS ? SLUSH : color, { sand: [edge, land] });
+
+/** The inside of a hedge, under its leaves (see HEDGE_PIECE), and all there is of it from a long way off. */
+export const hedgeMass = (): THREE.MeshStandardMaterial => made(CHRISTMAS ? 0x8d9a94 : 0x49602c, { hedge: true });
+
+/** Sacking, for sandbags. */
+export const sacking = (color: number): THREE.MeshStandardMaterial => made(color, { cloth: 90 });
+
+/** Canvas, for tents and covers. */
+export const canvasCloth = (color: number): THREE.MeshStandardMaterial => made(color, { cloth: 260 }, { side: THREE.DoubleSide });
+
+/** Iron and steel; `rust` from 0 to 1. */
+export const ironwork = (color: number, rust = 0.6): THREE.MeshStandardMaterial => made(color, { metal: rust }, { metalness: 0.45, roughness: 0.5 });
+
+const panes = new Map<number, THREE.MeshStandardMaterial>();
+/** A window seen from outside: dark, and as shiny as a mirror at a low angle. */
+export function windowGlass(color = 0x1a242c): THREE.MeshStandardMaterial {
+  let mat = panes.get(color);
+  if (!mat) panes.set(color, (mat = new THREE.MeshStandardMaterial({ color, roughness: 0.06, metalness: 0, envMapIntensity: 1.6 })));
+  return mat;
+}

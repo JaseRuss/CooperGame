@@ -7,6 +7,8 @@ import { plastic, shade } from '../utils/plastic';
 import { CHRISTMAS } from '../core/season';
 import { christmasTree, festiveMesh, put, snowman } from '../look/festive';
 import { frost } from '../look/ground';
+import { canvasCloth, ironwork, masonry, sacking, thatch, timber } from '../look/aged';
+import { flame } from '../look/fire';
 
 const WOOD = 0x8b5e38;
 const WOOD_DARK = 0x5a3b24;
@@ -83,15 +85,15 @@ export class Lookout {
     this.foot = new THREE.Vector3(x, 0, z + 4.4);
     this.arrive = new THREE.Vector3(x, LOOKOUT_TOP, z + 0.2);
     this.hatch = new THREE.Vector3(x, LOOKOUT_TOP, z + 2.9);
-    const wood = plastic(WOOD);
-    const dark = plastic(WOOD_DARK);
-    const plank = plastic(shade(WOOD, 1.15));
-    const stone = plastic(0x8d8f88);
-    const roofMat = plastic(0x8a6a3a);
-    const roofDark = plastic(shade(0x8a6a3a, 0.72));
-    const cloth = plastic(0xc4a468);
-    const bagMat = plastic(0xb5a47a);
-    const iron = plastic(0x4a4d52);
+    const wood = timber(WOOD);
+    const dark = timber(WOOD_DARK);
+    const plank = timber(shade(WOOD, 1.15));
+    const stone = masonry(0x8d8f88, 0.3, 0);
+    const roofMat = thatch(0x8a6a3a);
+    const roofDark = thatch(shade(0x8a6a3a, 0.72));
+    const cloth = canvasCloth(0xc4a468);
+    const bagMat = sacking(0xb5a47a);
+    const iron = ironwork(0x4a4d52);
     const lamp = plastic(0xffe9a8);
     const p = new PartBuilder();
     const T = LOOKOUT_TOP;
@@ -261,7 +263,7 @@ export function buildOutpost(assets: AssetLibrary, scene: THREE.Scene, solids: S
   const dumpHut = placeHut(assets, 'bigHut', 'storage-hut', scene, solids, x, z, 0.3, 7.5);
   // Crates and barrels stacked about the dump.
   const p = new PartBuilder();
-  const wood = plastic(WOOD);
+  const wood = timber(WOOD);
   const crateColliders: RAPIER.Collider[] = [];
   const cratePoints: THREE.Vector3[] = [];
   for (const [dx, dz, s, yaw] of [[4.8, 3.6, 1.2, 0.3], [5.4, 5.2, 0.9, -0.2], [-5.2, 4.2, 1.1, 0.5], [-5.6, -3.8, 1.0, 0.1], [3.8, -5.4, 1.1, -0.4]] as [number, number, number, number][]) {
@@ -325,8 +327,8 @@ export function buildAirbase(scene: THREE.Scene, solids: Solids, x: number, z: n
   // The hangar at the far end: a half-barrel of corrugated iron.
   const hangar = new THREE.Group();
   const hp = new PartBuilder();
-  hp.add(new THREE.CylinderGeometry(7, 7, 18, 14, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), plastic(0x7a8070), 0, 0, 0);
-  hp.add(new THREE.BoxGeometry(14, 0.3, 18), plastic(0x3a3d3a), 0, 0.05, 0);
+  hp.add(new THREE.CylinderGeometry(7, 7, 18, 14, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), ironwork(0x7a8070, 0.7), 0, 0, 0);
+  hp.add(new THREE.BoxGeometry(14, 0.3, 18), masonry(0x6a6b66, 0), 0, 0.05, 0);
   hp.buildInto(hangar);
   frost(hangar);
   hangar.position.set(x + 58, 0, z);
@@ -378,12 +380,12 @@ export function buildCamp(scene: THREE.Scene, solids: Solids, x: number, z: numb
   const c = Math.cos(yaw);
   const s = Math.sin(yaw);
   const at = (lx: number, lz: number) => new THREE.Vector3(x + lx * c + lz * s, 0, z - lx * s + lz * c);
-  const bag = plastic(0xb8a574);
-  const bagDark = plastic(0x9a8a5c);
-  const canvas = plastic(color);
-  const wood = plastic(WOOD);
-  const iron = plastic(0x4a4d52);
-  const stone = plastic(0x8a8d90);
+  const bag = sacking(0xb8a574);
+  const bagDark = sacking(0x9a8a5c);
+  const canvas = canvasCloth(color);
+  const wood = timber(WOOD);
+  const iron = ironwork(0x4a4d52);
+  const stone = masonry(0x8a8d90, 0.3, 0);
   const p = new PartBuilder();
 
   // Fire pit.
@@ -392,11 +394,11 @@ export function buildCamp(scene: THREE.Scene, solids: Solids, x: number, z: numb
     const a = (i / 8) * Math.PI * 2;
     p.add(new THREE.DodecahedronGeometry(0.3, 0), stone, fire.x + Math.cos(a) * 0.8, 0.2, fire.z + Math.sin(a) * 0.8);
   }
-  p.add(new THREE.CylinderGeometry(0.1, 0.1, 1.3, 5).rotateZ(Math.PI / 2), plastic(WOOD_DARK), fire.x, 0.25, fire.z, 0, 0.6);
-  p.add(new THREE.CylinderGeometry(0.1, 0.1, 1.3, 5).rotateZ(Math.PI / 2), plastic(WOOD_DARK), fire.x, 0.25, fire.z, 0, -0.6);
-  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.3, 6), new THREE.MeshBasicMaterial({ color: 0xff8a2a, fog: false }));
-  flame.position.set(fire.x, 0.9, fire.z);
-  scene.add(flame);
+  p.add(new THREE.CylinderGeometry(0.1, 0.1, 1.3, 5).rotateZ(Math.PI / 2), timber(WOOD_DARK), fire.x, 0.25, fire.z, 0, 0.6);
+  p.add(new THREE.CylinderGeometry(0.1, 0.1, 1.3, 5).rotateZ(Math.PI / 2), timber(WOOD_DARK), fire.x, 0.25, fire.z, 0, -0.6);
+  const flames = flame(1.25, 1.7);
+  flames.position.set(fire.x, 0.22, fire.z);
+  scene.add(flames);
 
   // Two tents.
   for (const [lx, lz, ry] of [[-6.2, 3.8, 0.3], [6.0, 4.6, -0.4]] as [number, number, number][]) {
@@ -438,7 +440,7 @@ export function buildCamp(scene: THREE.Scene, solids: Solids, x: number, z: numb
     p.add(tubeZ(0.14, 0.2, 2.6, 8), iron, gun.x, 1.05, gun.z, 0, yaw);
     for (const w of [-1, 1]) {
       const wp = at(side * 5.4 + w * 0.8, -3.2);
-      p.add(new THREE.CylinderGeometry(0.55, 0.55, 0.16, 12).rotateZ(Math.PI / 2), plastic(WOOD_DARK), wp.x, 0.55, wp.z, 0, yaw);
+      p.add(new THREE.CylinderGeometry(0.55, 0.55, 0.16, 12).rotateZ(Math.PI / 2), timber(WOOD_DARK), wp.x, 0.55, wp.z, 0, yaw);
     }
     const sh = at(side * 5.4, -4.8);
     p.add(new THREE.BoxGeometry(1.8, 1.2, 0.1), iron, sh.x, 1.0, sh.z, 0, yaw);

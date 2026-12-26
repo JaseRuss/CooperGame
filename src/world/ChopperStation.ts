@@ -195,7 +195,7 @@ export class ChopperStation {
     // Painted H and ring on the pad.
     const markings = new THREE.Mesh(
       new THREE.CircleGeometry(PAD_RADIUS - 0.6, 48),
-      new THREE.MeshStandardMaterial({ map: (padTexture ??= makePadTexture()), roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
+      new THREE.MeshStandardMaterial({ map: (padTexture ??= makePadTexture()), roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -0.45, polygonOffsetUnits: -3 }),
     );
     markings.rotation.x = -Math.PI / 2;
     markings.position.y = PAD_TOP + 0.01;

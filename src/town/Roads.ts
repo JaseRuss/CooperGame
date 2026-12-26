@@ -125,7 +125,7 @@ class Strips {
 }
 
 function surface(map: THREE.Texture, offset: number): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({ map, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset * 2 });
+  return new THREE.MeshStandardMaterial({ map, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: offset * 0.15, polygonOffsetUnits: offset * 2 });
 }
 
 /**
@@ -148,7 +148,7 @@ export class TownRoads {
       let there = kinds.get(key);
       if (!there) {
         const lift = kind === 'road' || kind === 'main' ? -3 : -1;
-        const params = { polygonOffset: true, polygonOffsetFactor: lift, polygonOffsetUnits: lift * 2 };
+        const params = { polygonOffset: true, polygonOffsetFactor: lift * 0.15, polygonOffsetUnits: lift * 2 };
         const look = kind === 'track' ? { dirt: 0x8a7a5c, ragged: 0.5 } : kind === 'path' ? { tarmac: 0x5e5d59, line: 0, edges: false, ragged: 0.22 } : { tarmac: 0x46484b, line: kind === 'main' ? 0.05 : 0, edges: false, ragged: 0 };
         kinds.set(key, (there = { strips: new Strips(town), material: roadMaterial(w, look, params) }));
       }

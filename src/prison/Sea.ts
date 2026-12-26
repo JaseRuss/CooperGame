@@ -19,7 +19,53 @@ export interface Buoy {
   progress: number;
 }
 
-function mistTexture(): THREE.CanvasTexture {
+/**
+ * A drift of fog seen from the side: many soft puffs, thick low down and torn along the top. It's
+ * gone by its very bottom, so it doesn't end in a line where it meets the water.
+ */
+function fogBankTexture(seed: number): THREE.CanvasTexture {
+  const [w, h] = [512, 128];
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d') as CanvasRenderingContext2D;
+  const rng = mulberry32(seed);
+  for (let i = 0; i < 190; i++) {
+    const up = rng() ** 1.7;
+    const spread = 1 - up * 0.45;
+    const x = w / 2 + (rng() + rng() + rng() - 1.5) * 0.52 * w * spread;
+    const y = h * (0.8 - up * 0.52);
+    const r = (10 + rng() * 26) * (1 - up * 0.55);
+    const puff = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+    const a = 0.055 + 0.075 * (1 - up);
+    puff.addColorStop(0, `rgba(255,255,255,${a})`);
+    puff.addColorStop(0.5, `rgba(255,255,255,${a * 0.45})`);
+    puff.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.setTransform(2.4, 0, 0, 1, x, y);
+    ctx.fillStyle = puff;
+    ctx.fillRect(-r, -r, r * 2, r * 2);
+  }
+  // Feathered at both ends, and at the foot.
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = 'destination-in';
+  const ends = ctx.createLinearGradient(0, 0, w, 0);
+  ends.addColorStop(0, 'rgba(0,0,0,0)');
+  ends.addColorStop(0.25, '#000');
+  ends.addColorStop(0.75, '#000');
+  ends.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = ends;
+  ctx.fillRect(0, 0, w, h);
+  const foot = ctx.createLinearGradient(0, h * 0.72, 0, h);
+  foot.addColorStop(0, '#000');
+  foot.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = foot;
+  ctx.fillRect(0, 0, w, h);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function glowTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const ctx = c.getContext('2d') as CanvasRenderingContext2D;
@@ -45,7 +91,7 @@ export class Sea {
   readonly buoys: Buoy[];
   private readonly water: THREE.Mesh;
   private readonly mistSprites: THREE.Sprite[] = [];
-  private readonly mistMaterial: THREE.SpriteMaterial;
+  private readonly mistMaterials: THREE.SpriteMaterial[];
   private readonly lamps: THREE.Sprite[] = [];
 
   /**
@@ -69,23 +115,24 @@ export class Sea {
     // A few lit buoys down the middle, each a checkpoint (and a spare life jacket).
     this.buoys = [0.2, 0.4, 0.6, 0.8].map((progress, i) => ({ x: (i % 2 ? 1 : -1) * 6, z: from - length * progress, progress }));
 
-    this.mistMaterial = new THREE.SpriteMaterial({ map: mistTexture(), color: 0xaab8cc, transparent: true, opacity: 0.55, depthWrite: false });
+    this.mistMaterials = [3, 14, 159].map((seed) => new THREE.SpriteMaterial({ map: fogBankTexture(seed), color: 0xaab8cc, transparent: true, opacity: 0.5, depthWrite: false }));
     for (const bank of this.mist) {
       const count = Math.round(bank.radius / 2.6);
       for (let i = 0; i < count; i++) {
         const a = rng() * Math.PI * 2;
         const r = Math.sqrt(rng()) * bank.radius * 0.85;
-        const sprite = new THREE.Sprite(this.mistMaterial);
-        const size = 34 + rng() * 40;
-        sprite.scale.set(size, size * 0.55, 1);
-        sprite.position.set(bank.x + Math.cos(a) * r, 2 + rng() * 7, bank.z + Math.sin(a) * r);
+        const sprite = new THREE.Sprite(this.mistMaterials[i % 3]);
+        const size = 44 + rng() * 40;
+        const tall = 6.5 + rng() * 6;
+        sprite.scale.set(size * (rng() < 0.5 ? -1 : 1), tall, 1);
+        sprite.position.set(bank.x + Math.cos(a) * r, SEA_LEVEL + tall * 0.46, bank.z + Math.sin(a) * r);
         this.group.add(sprite);
         this.mistSprites.push(sprite);
       }
     }
     const buoyBody = new THREE.CylinderGeometry(0.35, 0.5, 1.1, 10);
     const stripe = new THREE.CylinderGeometry(0.38, 0.4, 0.3, 10);
-    const lampTexture = mistTexture();
+    const lampTexture = glowTexture();
     for (const b of this.buoys) {
       const g = new THREE.Group();
       g.position.set(b.x, SEA_LEVEL + 0.35, b.z);
@@ -122,7 +169,7 @@ export class Sea {
   update(center: THREE.Vector3, time: number, mist: THREE.Color): void {
     this.water.position.x = center.x;
     this.water.position.z = center.z;
-    this.mistMaterial.color.copy(mist).multiplyScalar(1.15);
+    for (const m of this.mistMaterials) m.color.copy(mist);
     const blink = Math.sin(time * 4) > 0.2 ? 1 : 0.25;
     for (const lamp of this.lamps) lamp.material.opacity = blink;
   }

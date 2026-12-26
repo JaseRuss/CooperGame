@@ -11,6 +11,7 @@ import { HEDGEROW } from '../look/flora/species';
 import { rockGeometry, stoneMaterial } from '../look/rock';
 import { placement } from '../utils/instancing';
 import { waterMaterial, waterMesh } from '../look/water';
+import { timber } from '../look/aged';
 
 /** The river runs west to east across the jungle, wandering a little. It's level at x = 0 and x = ±173, where the bridges go. */
 export const riverZ = (x: number): number => 96 + 14 * Math.cos(x / 55);
@@ -180,7 +181,7 @@ export class Terrain {
     banks.setAttribute('uv', new THREE.Float32BufferAttribute(uv0, 2));
     banks.setIndex(idx0);
     banks.computeVertexNormals();
-    const bank = new THREE.Mesh(banks, shoreMaterial(BANK_REACH, { color: BANK, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    const bank = new THREE.Mesh(banks, shoreMaterial(BANK_REACH, { color: BANK, polygonOffset: true, polygonOffsetFactor: -0.3, polygonOffsetUnits: -2 }));
     bank.receiveShadow = true;
     this.scene.add(bank);
     // What's under the water: a dark bed, so that the turf of the jungle's floor doesn't show through.
@@ -237,9 +238,9 @@ export class Terrain {
 
   private buildBridge(b: Bridge): void {
     const L = riverWidth(b.x) + 7;
-    const plank = plastic(0x9a6b3e);
-    const plankDark = plastic(0x7b5230);
-    const post = plastic(0x5a3b24);
+    const plank = timber(0x9a6b3e);
+    const plankDark = timber(0x7b5230);
+    const post = timber(0x5a3b24);
     const p = new PartBuilder();
     // Planks across the deck (length runs along local x, from bank to bank).
     for (let i = 0, x = -L / 2 + 0.25; x < L / 2; i++, x += 0.52) p.add(new THREE.BoxGeometry(0.46, 0.08, BRIDGE_HALF_WIDTH * 2), i % 2 ? plankDark : plank, x, 0.07, 0);
@@ -265,7 +266,7 @@ export class Terrain {
       this.box(b.x + off.x, 1, b.z + off.y, L / 2, 1, 0.12, yaw, true);
     }
     // A dirt track either side of the bridge.
-    const path = new THREE.Mesh(new THREE.PlaneGeometry(5, 68).rotateX(-Math.PI / 2), groundMaterial('grit', { color: 0x7a6a48, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    const path = new THREE.Mesh(new THREE.PlaneGeometry(5, 68).rotateX(-Math.PI / 2), groundMaterial('grit', { color: 0x7a6a48, polygonOffset: true, polygonOffsetFactor: -0.15, polygonOffsetUnits: -1 }));
     path.position.set(b.x, 0.02, b.z);
     path.receiveShadow = true;
     this.scene.add(path);
@@ -279,7 +280,7 @@ export class Terrain {
     const on = ring.attributes.position;
     const across = ring.attributes.uv;
     for (let i = 0; i < on.count; i++) across.setXY(i, Math.hypot(on.getX(i), on.getZ(i)) - p.r, 0);
-    const shore = new THREE.Mesh(ring, shoreMaterial(BANK_REACH, { color: BANK, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    const shore = new THREE.Mesh(ring, shoreMaterial(BANK_REACH, { color: BANK, polygonOffset: true, polygonOffsetFactor: -0.3, polygonOffsetUnits: -2 }));
     shore.position.set(p.x, 0.03, p.z);
     const surface = new THREE.RingGeometry(0, p.r + 0.3, 64, 6).rotateX(-Math.PI / 2);
     const at = surface.attributes.position;

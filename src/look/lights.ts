@@ -28,6 +28,11 @@ diffuseColor.a *= smoothstep(0.0, 6.0, length(vBeamView));
   return mat;
 }
 
+/** Something that shines, like a bulb: `strength` times as bright as white paper, so that it glows in the picture. */
+export function shining(color: THREE.ColorRepresentation, strength = 3): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(strength) });
+}
+
 /** A column of light standing on the ground to mark something, brightest at the foot. Its foot is at y 0. */
 export function lightColumn(radius: number, height: number, color: THREE.ColorRepresentation, opacity: number): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
   const geometry = new THREE.CylinderGeometry(radius, radius, height, 20, 1, true).translate(0, height / 2, 0);

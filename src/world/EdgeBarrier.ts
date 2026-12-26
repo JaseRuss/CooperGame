@@ -3,6 +3,7 @@ import { EDGE_WALL } from '../core/config';
 import { PartBuilder } from '../utils/modelKit';
 import { plastic } from '../utils/plastic';
 import { surfaceHeightAt, waterDepthAt } from './Terrain';
+import { shining } from '../look/lights';
 
 /** Each block of the barrier: yellow and black in turn, like a toy road-works barricade. */
 const BLOCK_LENGTH = 6;
@@ -14,7 +15,7 @@ const BLOCK_SINK = 1.5;
 const POST_EVERY = 10;
 const POST_HEIGHT = 14;
 
-const lampMaterial = new THREE.MeshBasicMaterial({ color: 0xff3b2f });
+const lampMaterial = shining(0xff3b2f);
 
 /**
  * The barrier round the edge of the map. Only a marker: vehicles are held inside by EDGE_LIMIT

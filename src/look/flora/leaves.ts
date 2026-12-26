@@ -198,22 +198,23 @@ function needles(p: Painter, tone: Tone, side: number, length: number): void {
     const ex = x + Math.cos(way) * len;
     const ey = y + Math.sin(way) * len;
     if (level < 2) {
-      const n = level === 0 ? side : len > 90 ? 5 : 2;
+      const n = level === 0 ? side : len > 90 ? 7 : 3;
       for (let i = 0; i < n; i++) {
         const t = 0.08 + (0.86 * i) / n;
         const s = i % 2 ? 1 : -1;
-        const l = level === 0 ? len * 0.62 * (1 - t * 0.78) : len * 0.42 * (1 - t * 0.6);
+        // (Some twigs longer than their neighbours, so that the edge of it isn't a smooth line.)
+        const l = (level === 0 ? len * 0.68 * (1 - t * 0.78) : len * 0.42 * (1 - t * 0.6)) * (0.5 + rng() * 0.62);
         branch(x + (ex - x) * t, y + (ey - y) * t, way + s * (0.72 + rng() * 0.22), l, level + 1);
       }
     }
     p.stalk([[x, y], [ex, ey]], 5 - level * 1.5, 2, { h: 28, s: 0.3, l: 0.17 });
-    const count = Math.round(len / 3.1);
+    const count = Math.round(len / 2.7);
     for (let i = 0; i < count; i++) {
       const t = i / count;
       const s = i % 2 ? 1 : -1;
       const a = way + s * (0.5 + rng() * 0.45);
       const shade = 0.62 + rng() * 0.5 + (level === 2 ? 0.12 : 0) + t * 0.12;
-      p.leaf(x + (ex - x) * t, y + (ey - y) * t, length * (0.75 + rng() * 0.5), 3.1, a, BLADE, { h: tone.h + (rng() - 0.5) * 14, s: tone.s, l: tone.l * shade }, { lean: 0.9, curl: 0.1 });
+      p.leaf(x + (ex - x) * t, y + (ey - y) * t, length * (0.75 + rng() * 0.5), 3.8, a, BLADE, { h: tone.h + (rng() - 0.5) * 14, s: tone.s, l: tone.l * shade }, { lean: 0.9, curl: 0.1 });
     }
   };
   branch(CELL / 2, CELL - 8, -Math.PI / 2, CELL * 0.86, 0);
@@ -267,7 +268,7 @@ const PAINT: Record<Spray, { tone: Tone; draw: (p: Painter, tone: Tone) => void 
   oak: { tone: { h: 80, s: 0.44, l: 0.32 }, draw: (p, t) => twig(p, t, { length: 36, width: 21, outline: LOBED, leaves: 5, twigs: 5, vary: 16, vein: 0.8 }) },
   birch: { tone: { h: 75, s: 0.45, l: 0.35 }, draw: (p, t) => twig(p, t, { length: 27, width: 18, outline: OVAL, leaves: 5, twigs: 6, vary: 18, vein: 0.6, yellow: 0.06 }) },
   jungle: { tone: { h: 96, s: 0.44, l: 0.29 }, draw: (p, t) => twig(p, t, { length: 58, width: 24, outline: OVAL, leaves: 4, twigs: 5, vary: 20, vein: 1.1 }) },
-  spruce: { tone: { h: 104, s: 0.27, l: 0.25 }, draw: (p, t) => needles(p, t, 14, 15) },
+  spruce: { tone: { h: 108, s: 0.32, l: 0.2 }, draw: (p, t) => needles(p, t, 17, 19) },
   pine: {
     tone: { h: 100, s: 0.28, l: 0.3 },
     draw: (p, t) => {
@@ -300,7 +301,7 @@ const PAINT: Record<Spray, { tone: Tone; draw: (p: Painter, tone: Tone) => void 
   },
   bamboo: { tone: { h: 82, s: 0.46, l: 0.35 }, draw: (p, t) => twig(p, t, { length: 96, width: 15, outline: LANCE, leaves: 5, twigs: 7, vary: 20, vein: 0.8, yellow: 0.06 }) },
   grass: { tone: { h: 82, s: 0.44, l: 0.32 }, draw: (p, t) => blades(p, t, { count: 135, height: [190, 470], width: [9, 17], bend: 0.55, vary: 20, dry: 0.1 }) },
-  reed: { tone: { h: 72, s: 0.36, l: 0.34 }, draw: (p, t) => blades(p, t, { count: 46, height: [330, 495], width: [11, 20], bend: 0.22, vary: 16, dry: 0.22 }) },
+  reed: { tone: { h: 80, s: 0.36, l: 0.31 }, draw: (p, t) => blades(p, t, { count: 46, height: [330, 495], width: [11, 20], bend: 0.22, vary: 16, dry: 0.13 }) },
   meadow: { tone: { h: 74, s: 0.4, l: 0.36 }, draw: (p, t) => blades(p, t, { count: 105, height: [180, 480], width: [6, 11], bend: 0.7, vary: 24, dry: 0.3, heads: 0.22 }) },
 };
 

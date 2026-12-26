@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PartBuilder, tubeX, tubeZ } from '../utils/modelKit';
 import { plastic, shade } from '../utils/plastic';
 import { frost } from '../look/ground';
+import { ironwork, masonry, thatch, tiles, timber } from '../look/aged';
 
 /**
  * The knights mission's buildings, all made in code: castle walls and towers, keeps, great halls,
@@ -20,10 +21,10 @@ const IRON = 0x4a4d52;
 const GLOOM = 0x2a2620;
 const HAY = 0xe3c45a;
 
-const stone = () => plastic(STONE);
-const stoneDark = () => plastic(STONE_DARK);
-const wood = () => plastic(WOOD);
-const woodDark = () => plastic(WOOD_DARK);
+const stone = () => masonry(STONE, 0.55);
+const stoneDark = () => masonry(STONE_DARK, 0.55);
+const wood = () => timber(WOOD);
+const woodDark = () => timber(WOOD_DARK);
 const gloom = () => plastic(GLOOM);
 
 const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
@@ -151,7 +152,7 @@ export function buildRoundTower(color: number, radius = 6, height = 13): THREE.G
       archedOpening(p, 0.5, 1.6, Math.sin(a) * (radius + 0.05), height * 0.6, Math.cos(a) * (radius + 0.05), a);
     }
     const roofH = radius * 1.9;
-    p.add(new THREE.ConeGeometry(radius + 0.7, roofH, 22), plastic(color), 0, height + 1.2 + roofH / 2, 0);
+    p.add(new THREE.ConeGeometry(radius + 0.7, roofH, 22), tiles(color, 0.5), 0, height + 1.2 + roofH / 2, 0);
     p.add(new THREE.CylinderGeometry(radius + 0.8, radius + 0.8, 0.3, 22), plastic(shade(color, 0.7)), 0, height + 1.3, 0);
     pennant(p, color, 0, height + 1.2 + roofH - 0.3, 0, 3);
   });
@@ -189,10 +190,10 @@ export function buildGateArch(span: number): THREE.Group {
     for (const s of [-1, 1]) p.add(box(span / 2 + 1, 0.9, 7.2), stoneDark(), s * span * 0.22, 7.9, 0, 0, 0, s * -0.22);
     // Portcullis raised into the arch: iron bars with spikes along the bottom.
     for (let x = -span / 2 + 1; x <= span / 2 - 1; x += 1.4) {
-      p.add(box(0.18, 3.2, 0.18), plastic(IRON), x, 9.4, 3.2);
-      p.add(new THREE.ConeGeometry(0.16, 0.5, 6).rotateZ(Math.PI), plastic(IRON), x, 7.6, 3.2);
+      p.add(box(0.18, 3.2, 0.18), ironwork(IRON), x, 9.4, 3.2);
+      p.add(new THREE.ConeGeometry(0.16, 0.5, 6).rotateZ(Math.PI), ironwork(IRON), x, 7.6, 3.2);
     }
-    for (const y of [8.4, 9.6, 10.8]) p.add(box(span - 1.4, 0.16, 0.2), plastic(IRON), 0, y, 3.2);
+    for (const y of [8.4, 9.6, 10.8]) p.add(box(span - 1.4, 0.16, 0.2), ironwork(IRON), 0, y, 3.2);
   });
 }
 
@@ -227,13 +228,13 @@ export function buildKeep(color: number): THREE.Group {
         const z = (sz * w) / 2;
         p.add(new THREE.CylinderGeometry(2.4, 2.6, h + 3, 14), stone(), x, (h + 3) / 2, z);
         merlonRing(p, stone(), 2.3, h + 3, 8, 0.9);
-        p.add(new THREE.ConeGeometry(2.9, 5.5, 14), plastic(color), x, h + 3.9 + 2.75, z);
+        p.add(new THREE.ConeGeometry(2.9, 5.5, 14), tiles(color, 0.5), x, h + 3.9 + 2.75, z);
         p.add(new THREE.SphereGeometry(0.25, 8, 6), plastic(0xd9a520), x, h + 3.9 + 5.6, z);
       }
     }
     // A little roof house on top with the flag.
     p.add(box(5, 3, 5), stone(), 0, h + 1.8, 0);
-    p.add(new THREE.ConeGeometry(4.2, 4, 4).rotateY(Math.PI / 4), plastic(color), 0, h + 5.3, 0);
+    p.add(new THREE.ConeGeometry(4.2, 4, 4).rotateY(Math.PI / 4), tiles(color, 0.5), 0, h + 5.3, 0);
     pennant(p, color, 0, h + 7.2, 0, 4);
     // Door with steps, and a long banner over it.
     p.add(box(3.4, 4.6, 0.3), woodDark(), 0, 3.7, w / 2 + 0.1);
@@ -251,7 +252,7 @@ export function buildGreatHall(color: number, length = 24): THREE.Group {
     const h = 7;
     p.add(box(w, h, length), stone(), 0, h / 2, 0);
     p.add(box(w + 0.8, 0.9, length + 0.8), stoneDark(), 0, 0.45, 0);
-    gableRoof(p, w, length, 6.5, h, stone(), plastic(color), 0.9, 0.45);
+    gableRoof(p, w, length, 6.5, h, stone(), tiles(color, 0.5), 0.9, 0.45);
     for (const s of [-1, 1]) {
       for (let z = -length / 2 + 2; z <= length / 2 - 2; z += 4) {
         p.add(box(1, h - 0.5, 1.2), stoneDark(), s * (w / 2 + 0.45), (h - 0.5) / 2, z);
@@ -261,7 +262,7 @@ export function buildGreatHall(color: number, length = 24): THREE.Group {
     }
     // Front: double doors, a round window above, and a golden emblem.
     p.add(box(3.4, 4.4, 0.3), woodDark(), 0, 2.2, length / 2 + 0.1);
-    p.add(box(0.12, 4.4, 0.34), plastic(IRON), 0, 2.2, length / 2 + 0.12);
+    p.add(box(0.12, 4.4, 0.34), ironwork(IRON), 0, 2.2, length / 2 + 0.12);
     p.add(new THREE.TorusGeometry(1.3, 0.25, 8, 20), stoneDark(), 0, h + 1.8, length / 2 + 0.1);
     p.add(new THREE.CircleGeometry(1.3, 20), gloom(), 0, h + 1.8, length / 2 + 0.05);
     p.add(box(0.2, 2.4, 0.1), plastic(0xd9a520), 0, h + 1.8, length / 2 + 0.2);
@@ -276,15 +277,15 @@ export function buildForge(): THREE.Group {
   return model('forge', (p) => {
     p.add(box(8, 3.6, 7), stone(), 0, 1.8, 0);
     p.add(box(8.6, 0.3, 7.6), wood(), 0, 3.75, 0);
-    gableRoof(p, 8.6, 7.6, 2.4, 3.9, wood(), plastic(0xa8503a), 0.4, 0.3);
+    gableRoof(p, 8.6, 7.6, 2.4, 3.9, wood(), tiles(0xa8503a), 0.4, 0.3);
     p.add(box(1.8, 11, 1.8), stoneDark(), 0, 5.5, 0);
     p.add(box(2.2, 0.5, 2.2), stone(), 0, 11, 0);
     // Glowing open front with a hood, the anvil and a water barrel.
     p.add(box(3.6, 2.4, 0.2), plastic(0xff7a2a), -1, 1.4, 3.51);
     p.add(box(4.4, 0.4, 1.4), woodDark(), -1, 2.8, 4.1);
-    p.add(box(0.8, 0.8, 0.6), plastic(IRON), 2.2, 0.4, 5);
-    p.add(box(1.4, 0.35, 0.5), plastic(IRON), 2.2, 0.95, 5);
-    p.add(new THREE.ConeGeometry(0.25, 0.5, 8).rotateZ(Math.PI / 2), plastic(IRON), 3.1, 0.95, 5);
+    p.add(box(0.8, 0.8, 0.6), ironwork(IRON), 2.2, 0.4, 5);
+    p.add(box(1.4, 0.35, 0.5), ironwork(IRON), 2.2, 0.95, 5);
+    p.add(new THREE.ConeGeometry(0.25, 0.5, 8).rotateZ(Math.PI / 2), ironwork(IRON), 3.1, 0.95, 5);
     p.add(new THREE.CylinderGeometry(0.55, 0.5, 1, 12), wood(), -3.4, 0.5, 4.6);
     p.add(new THREE.CylinderGeometry(0.47, 0.47, 0.04, 12), plastic(0x3d8fd4), -3.4, 0.98, 4.6);
   });
@@ -333,7 +334,7 @@ export function buildWatchtower(color: number): THREE.Group {
       p.add(box(w, 0.14, d), woodDark(), x, top + 1.1, z);
       p.add(box(w, 0.8, d), plastic(color), x, top + 0.55, z);
     }
-    p.add(new THREE.ConeGeometry(3.4, 3.2, 4).rotateY(Math.PI / 4), plastic(color), 0, top + 4.6, 0);
+    p.add(new THREE.ConeGeometry(3.4, 3.2, 4).rotateY(Math.PI / 4), tiles(color, 0.4), 0, top + 4.6, 0);
     p.add(new THREE.SphereGeometry(0.3, 8, 6), plastic(0xd9a520), 0, top + 6.3, 0);
     // A bell hanging under the roof, and a ladder up one side.
     p.add(new THREE.CylinderGeometry(0.25, 0.55, 0.8, 12), plastic(0xd9a520), 0, top + 2.3, 0);
@@ -356,11 +357,11 @@ export function buildTrebuchet(color: number): { group: THREE.Group; arm: THREE.
       p.beam(v(s * 1.6, 1, -2), v(s * 1.6, 4, 0), 0.22, woodDark());
       for (const z of [-3.6, 3.6]) {
         p.add(tubeX(0.75, 0.3, 14), woodDark(), s * 2, 0.75, z);
-        p.add(tubeX(0.2, 0.35, 8), plastic(IRON), s * 2.05, 0.75, z);
+        p.add(tubeX(0.2, 0.35, 8), ironwork(IRON), s * 2.05, 0.75, z);
       }
     }
     for (const z of [-3.8, 0, 3.8]) p.add(box(3.8, 0.4, 0.4), wood(), 0, 1.2, z);
-    p.add(tubeX(0.25, 3.6, 10), plastic(IRON), 0, 7, 0); // axle
+    p.add(tubeX(0.25, 3.6, 10), ironwork(IRON), 0, 7, 0); // axle
     p.add(box(2.2, 0.2, 3), woodDark(), 0, 1.5, 3); // sling trough
   });
   const arm = new THREE.Group();
@@ -388,8 +389,8 @@ export function buildHayCart(): THREE.Group {
       for (let i = 0; i < 6; i++) p.add(box(0.1, 1.6, 0.1), wood(), s * 1.45, 0.9, 0.3, (i / 6) * Math.PI);
       p.beam(new THREE.Vector3(s * 0.6, 1.1, -2), new THREE.Vector3(s * 0.5, 0.5, -4.4), 0.14, woodDark());
     }
-    p.add(new THREE.SphereGeometry(1.5, 14, 10), plastic(HAY), 0, 1.9, 0, 0, 0, 0, 0.9, 0.7, 1.4);
-    p.add(new THREE.SphereGeometry(1, 12, 8), plastic(shade(HAY, 0.9)), 0.3, 2.6, 0.6, 0, 0, 0, 1, 0.6, 1);
+    p.add(new THREE.SphereGeometry(1.5, 14, 10), thatch(HAY), 0, 1.9, 0, 0, 0, 0, 0.9, 0.7, 1.4);
+    p.add(new THREE.SphereGeometry(1, 12, 8), thatch(shade(HAY, 0.9)), 0.3, 2.6, 0.6, 0, 0, 0, 1, 0.6, 1);
   });
 }
 
@@ -399,11 +400,11 @@ export function buildBombard(color: number): THREE.Group {
     p.add(box(4.4, 1.2, 9), wood(), 0, 0.6, 0);
     p.add(box(4.8, 0.3, 9.4), woodDark(), 0, 1.25, 0);
     const up = 0.18;
-    p.add(tubeZ(1.3, 1.5, 7, 20), plastic(IRON), 0, 2.6, -0.8, up);
-    for (const z of [-3.6, -1.8, 0, 1.8]) p.add(tubeZ(1.6, 1.6, 0.4, 20), plastic(shade(IRON, 0.7)), 0, 2.6 - z * Math.sin(up) * 0.95, -0.8 + z, up);
-    p.add(tubeZ(1.75, 1.6, 0.6, 20), plastic(shade(IRON, 0.7)), 0, 3.3, -4.4, up); // flared muzzle
+    p.add(tubeZ(1.3, 1.5, 7, 20), ironwork(IRON), 0, 2.6, -0.8, up);
+    for (const z of [-3.6, -1.8, 0, 1.8]) p.add(tubeZ(1.6, 1.6, 0.4, 20), ironwork(shade(IRON, 0.7)), 0, 2.6 - z * Math.sin(up) * 0.95, -0.8 + z, up);
+    p.add(tubeZ(1.75, 1.6, 0.6, 20), ironwork(shade(IRON, 0.7)), 0, 3.3, -4.4, up); // flared muzzle
     p.add(new THREE.CircleGeometry(1.1, 18), gloom(), 0, 3.37, -4.72, -Math.PI + up);
-    p.add(new THREE.SphereGeometry(1.4, 16, 10), plastic(IRON), 0, 2.1, 2.8, 0, 0, 0, 1, 1, 0.8);
+    p.add(new THREE.SphereGeometry(1.4, 16, 10), ironwork(IRON), 0, 2.1, 2.8, 0, 0, 0, 1, 1, 0.8);
     for (const s of [-1, 1]) p.add(box(0.4, 2.4, 1), plastic(color), s * 2, 2.2, -1.5);
     // A pyramid of stone cannonballs beside it.
     for (const [x, y, z] of [[3.4, 0.6, 3.2], [4.4, 0.6, 3.2], [3.9, 0.6, 4.1], [3.9, 1.4, 3.5]]) p.add(new THREE.SphereGeometry(0.55, 10, 8), stoneDark(), x, y, z);
@@ -427,7 +428,7 @@ export function buildWizardTower(): THREE.Group {
       const a = (i / 6) * Math.PI * 2;
       archedOpening(p, 0.8, 1.6, Math.sin(a) * (r + 0.1 - (8 / h) * 0.8 * 0), 8 + (i % 3) * 5, Math.cos(a) * (r + 0.1), a);
     }
-    p.add(new THREE.ConeGeometry(r + 1.4, 12, 20), plastic(0x5a3c9a), 0, h + 6, 0);
+    p.add(new THREE.ConeGeometry(r + 1.4, 12, 20), tiles(0x5a3c9a, 0.6), 0, h + 6, 0);
     for (let i = 0; i < 9; i++) {
       const a = i * 2.4;
       const y = 2 + (i % 5) * 1.8;
@@ -480,9 +481,9 @@ function cottageWindow(p: PartBuilder, x: number, y: number, z: number, ry: numb
 export function buildCottage(variant: number, roof: Roof, shutter: number): THREE.Group {
   const kind = variant % 4;
   return model(`cottage-${kind}-${roof}-${shutter}`, (p) => {
-    const roofMat = plastic(ROOF_COLOR[roof]);
+    const roofMat = (roof === 'thatch' ? thatch : tiles)(ROOF_COLOR[roof]);
     const thick = roof === 'thatch' ? 0.6 : 0.3;
-    const walls = kind === 1 ? stone() : plastic(PLASTER);
+    const walls = kind === 1 ? stone() : masonry(PLASTER);
     const faces = (w: number, d: number, y0: number, y1: number, framed: boolean) => {
       if (!framed) return;
       timberFrame(p, w, y0, y1, d / 2 + 0.03, 0);
@@ -491,9 +492,9 @@ export function buildCottage(variant: number, roof: Roof, shutter: number): THRE
       timberFrame(p, d, y0, y1, w / 2 + 0.03, -Math.PI / 2);
     };
     const door = (x: number, z: number) => {
-      p.add(box(1.4, 2.4, 0.2), plastic(WOOD), x, 1.2, z);
+      p.add(box(1.4, 2.4, 0.2), timber(WOOD), x, 1.2, z);
       p.add(box(1.7, 0.2, 0.28), woodDark(), x, 2.5, z);
-      p.add(new THREE.SphereGeometry(0.08, 6, 4), plastic(IRON), x + 0.45, 1.2, z + 0.12);
+      p.add(new THREE.SphereGeometry(0.08, 6, 4), ironwork(IRON), x + 0.45, 1.2, z + 0.12);
       p.add(box(1.8, 0.2, 0.9), stoneDark(), x, 0.1, z + 0.45);
     };
     if (kind === 0 || kind === 1) {
@@ -517,12 +518,12 @@ export function buildCottage(variant: number, roof: Roof, shutter: number): THRE
       const w = 8;
       const d = 8;
       p.add(box(w, 3.4, d), stone(), 0, 1.7, 0);
-      p.add(box(w + 1.2, 3.4, d + 1.2), plastic(PLASTER), 0, 5.1, 0);
+      p.add(box(w + 1.2, 3.4, d + 1.2), masonry(PLASTER), 0, 5.1, 0);
       p.add(box(w + 1.4, 0.35, d + 1.4), woodDark(), 0, 3.4, 0);
       for (let x = -w / 2; x <= w / 2; x += 2) p.add(box(0.25, 0.4, 0.8), woodDark(), x, 3.1, d / 2 + 0.3);
       faces(w + 1.2, d + 1.2, 3.4, 6.8, true);
-      p.add(prism(w + 1.2, 4.5, d + 1.2), plastic(PLASTER), 0, 6.8, 0);
-      gableRoof(p, w + 1.2, d + 1.2, 4.5, 6.8, plastic(PLASTER), roofMat, 0.6, thick);
+      p.add(prism(w + 1.2, 4.5, d + 1.2), masonry(PLASTER), 0, 6.8, 0);
+      gableRoof(p, w + 1.2, d + 1.2, 4.5, 6.8, masonry(PLASTER), roofMat, 0.6, thick);
       door(-1.8, d / 2 + 0.1);
       cottageWindow(p, 1.8, 1.9, d / 2 + 0.08, 0, shutter);
       for (const x of [-2, 2]) cottageWindow(p, x, 5.2, d / 2 + 0.68, 0, shutter);
@@ -533,10 +534,10 @@ export function buildCottage(variant: number, roof: Roof, shutter: number): THRE
       const w = 14;
       const d = 8;
       const h = 4.4;
-      p.add(box(w, h, d), plastic(PLASTER), 0, h / 2, 0);
+      p.add(box(w, h, d), masonry(PLASTER), 0, h / 2, 0);
       p.add(box(w + 0.4, 0.8, d + 0.4), stoneDark(), 0, 0.4, 0);
       faces(w, d, 0.8, h, true);
-      p.add(prism(d, 4, w).rotateY(Math.PI / 2), plastic(PLASTER), 0, h, 0);
+      p.add(prism(d, 4, w).rotateY(Math.PI / 2), masonry(PLASTER), 0, h, 0);
       gableRoofAlongX(p, w, d, 4, h, roofMat, 0.7, thick);
       p.add(box(1.2, 5, 1.2), stoneDark(), -w / 2 + 1.2, h + 2.4, 0);
       door(0, d / 2 + 0.1);
@@ -546,7 +547,7 @@ export function buildCottage(variant: number, roof: Roof, shutter: number): THRE
       p.add(box(0.1, 0.9, 1.3), plastic(shutter), 1.4, 2.95, d / 2 + 1.2);
       p.add(new THREE.CylinderGeometry(0.25, 0.25, 0.12, 12).rotateZ(Math.PI / 2), plastic(0xd9a520), 1.47, 2.95, d / 2 + 1.2);
       for (const [x, z] of [[-1.6, d / 2 + 0.8], [-2.4, d / 2 + 0.9]]) {
-        p.add(new THREE.CylinderGeometry(0.42, 0.42, 0.9, 10), plastic(WOOD), x, 0.45, z);
+        p.add(new THREE.CylinderGeometry(0.42, 0.42, 0.9, 10), timber(WOOD), x, 0.45, z);
         p.add(new THREE.CylinderGeometry(0.44, 0.44, 0.08, 10), gloom(), x, 0.7, z);
       }
     }
@@ -581,9 +582,9 @@ function windowBars(p: PartBuilder, x: number, y: number, z: number, ry: number,
   const along = new THREE.Vector3(Math.cos(ry), 0, -Math.sin(ry));
   for (let i = -2; i <= 2; i++) {
     const o = (i / 2) * (w / 2 - 0.05);
-    p.add(box(0.07, h + 0.1, 0.14), plastic(IRON), x + along.x * o, y, z + along.z * o, 0, ry);
+    p.add(box(0.07, h + 0.1, 0.14), ironwork(IRON), x + along.x * o, y, z + along.z * o, 0, ry);
   }
-  p.add(box(w + 0.2, 0.09, 0.18), plastic(IRON), x, y + 0.2, z, 0, ry);
+  p.add(box(w + 0.2, 0.09, 0.18), ironwork(IRON), x, y + 0.2, z, 0, ry);
 }
 
 /**
@@ -629,8 +630,8 @@ export function buildPrisonTower(color: number): THREE.Group {
     p.add(box(4, 0.4, 1), stoneDark(), 0, 0.6, w / 2 + 0.5);
     p.add(box(3.4, 4.6, 0.3), woodDark(), 0, 2.8, w / 2 + 0.1);
     p.add(new THREE.CylinderGeometry(1.7, 1.7, 0.3, 14, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2), woodDark(), 0, 5.1, w / 2 + 0.1);
-    for (const y of [1.3, 2.9, 4.4]) p.add(box(3.5, 0.22, 0.34), plastic(IRON), 0, y, w / 2 + 0.12);
-    p.add(box(0.12, 4.9, 0.36), plastic(IRON), 0, 2.9, w / 2 + 0.13);
+    for (const y of [1.3, 2.9, 4.4]) p.add(box(3.5, 0.22, 0.34), ironwork(IRON), 0, y, w / 2 + 0.12);
+    p.add(box(0.12, 4.9, 0.36), ironwork(IRON), 0, 2.9, w / 2 + 0.13);
     p.add(new THREE.SphereGeometry(0.22, 8, 6), plastic(0xd9a520), 0.7, 2.6, w / 2 + 0.36); // ring-pull knob
     pennant(p, color, 0, h + 0.6, 0, 4);
   });
@@ -666,7 +667,7 @@ export function buildPrisonPen(): THREE.Group {
       for (let i = 1; i <= 5; i++) {
         const t = i / 6;
         const b = hinge.clone().lerp(tip, t);
-        p.add(box(0.1, 2.9, 0.1), plastic(IRON), b.x, 1.5, b.z);
+        p.add(box(0.1, 2.9, 0.1), ironwork(IRON), b.x, 1.5, b.z);
       }
     }
     p.add(box(halfWidth * 2 + 0.9, 0.3, len + 0.9), stoneDark(), 0, -0.1, (z0 + z1) / 2); // paving under the whole yard
@@ -676,7 +677,7 @@ export function buildPrisonPen(): THREE.Group {
 /** Spokes, tyre and hub of a cart wheel, round the X axis. */
 function cartWheel(radius: number): THREE.Group {
   return model(`cartwheel-${radius}`, (p) => {
-    p.add(new THREE.TorusGeometry(radius, 0.09, 6, 22).rotateY(Math.PI / 2), plastic(IRON));
+    p.add(new THREE.TorusGeometry(radius, 0.09, 6, 22).rotateY(Math.PI / 2), ironwork(IRON));
     p.add(tubeX(0.2, 0.34, 8), woodDark());
     for (let i = 0; i < 4; i++) p.add(box(0.1, radius * 2, 0.1), wood(), 0, 0, 0, (i / 4) * Math.PI);
   });
@@ -691,22 +692,22 @@ export function buildPrisonWagon(color: number): { group: THREE.Group; wheels: T
   const group = model(`prisonwagon-${color}`, (p) => {
     p.add(box(3, 0.3, 5.6), wood(), 0, 1.2, 0.2);
     p.add(box(3.2, 0.2, 5.8), woodDark(), 0, 1.05, 0.2);
-    for (const s of [-1, 1]) p.add(tubeX(0.1, 0.4, 8), plastic(IRON), s * 1.6, 0.95, -1.6), p.add(tubeX(0.1, 0.4, 8), plastic(IRON), s * 1.6, 0.95, 2.1);
+    for (const s of [-1, 1]) p.add(tubeX(0.1, 0.4, 8), ironwork(IRON), s * 1.6, 0.95, -1.6), p.add(tubeX(0.1, 0.4, 8), ironwork(IRON), s * 1.6, 0.95, 2.1);
     // The cage: bars all the way round and a lattice roof, with a door in the back.
     const cageZ0 = -0.4;
     const cageZ1 = 2.9;
     for (const s of [-1, 1]) {
-      for (let z = cageZ0; z <= cageZ1 + 0.01; z += 0.55) p.add(box(0.08, 2.1, 0.08), plastic(IRON), s * 1.4, 2.35, z);
+      for (let z = cageZ0; z <= cageZ1 + 0.01; z += 0.55) p.add(box(0.08, 2.1, 0.08), ironwork(IRON), s * 1.4, 2.35, z);
     }
     for (let x = -1.4; x <= 1.41; x += 0.56) {
-      p.add(box(0.08, 2.1, 0.08), plastic(IRON), x, 2.35, cageZ0);
-      p.add(box(0.08, 2.1, 0.08), plastic(IRON), x, 2.35, cageZ1);
+      p.add(box(0.08, 2.1, 0.08), ironwork(IRON), x, 2.35, cageZ0);
+      p.add(box(0.08, 2.1, 0.08), ironwork(IRON), x, 2.35, cageZ1);
     }
     for (const y of [1.4, 2.35, 3.4]) {
-      for (const s of [-1, 1]) p.add(box(0.1, 0.1, cageZ1 - cageZ0 + 0.1), plastic(IRON), s * 1.4, y, (cageZ0 + cageZ1) / 2);
-      for (const z of [cageZ0, cageZ1]) p.add(box(2.9, 0.1, 0.1), plastic(IRON), 0, y, z);
+      for (const s of [-1, 1]) p.add(box(0.1, 0.1, cageZ1 - cageZ0 + 0.1), ironwork(IRON), s * 1.4, y, (cageZ0 + cageZ1) / 2);
+      for (const z of [cageZ0, cageZ1]) p.add(box(2.9, 0.1, 0.1), ironwork(IRON), 0, y, z);
     }
-    for (let z = cageZ0 + 0.3; z < cageZ1; z += 0.7) p.add(box(2.9, 0.07, 0.07), plastic(IRON), 0, 3.42, z);
+    for (let z = cageZ0 + 0.3; z < cageZ1; z += 0.7) p.add(box(2.9, 0.07, 0.07), ironwork(IRON), 0, 3.42, z);
     // Driver's bench up front, a tailboard, and the shaft with its yoke.
     p.add(box(2.6, 0.2, 0.9), woodDark(), 0, 1.9, -1.2);
     p.add(box(2.6, 0.8, 0.12), woodDark(), 0, 2.3, -1.6);

@@ -161,7 +161,7 @@ export class TownTerrain {
     g.setAttribute('bed', new THREE.Float32BufferAttribute(bed, 1));
     g.setIndex(index);
     g.computeVertexNormals();
-    scene.add(waterMesh(g, waterMaterial({ deep: 0x2a3018, clear: 0.6, chop: 0.45, bed: true, offset: -3 })));
+    scene.add(waterMesh(g, waterMaterial({ deep: 0x2a3018, clear: 0.6, chop: 0.25, bed: true, offset: -3 })));
   }
 
   /** Painted games on the school playground: a hopscotch, a court outline and a centre line, along its longest side. */

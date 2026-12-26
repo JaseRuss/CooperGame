@@ -8,6 +8,8 @@ import { candyCane, christmasTree, festiveMesh, lightString, put, snowman, v3, w
 import { frost, groundMaterial, pavedMaterial } from '../look/ground';
 import { rockGeometry, stoneMaterial } from '../look/rock';
 import { addShelter } from '../look/Snowfall';
+import { beachSand, ironwork, masonry, tiles, timber, windowGlass } from '../look/aged';
+import { shining } from '../look/lights';
 
 const CONCRETE = 0x9c988c;
 const CONCRETE_DARK = 0x7d7a70;
@@ -17,6 +19,20 @@ const WOOD = 0x8a6a3e;
 const LAMP = 0xfff1b8;
 const SIGN = 0xd9c35a;
 const BARRACKS_WALL = 0xa89a7a;
+
+/** What each colour of box in the prison is made of. */
+const STEELS = new Set([STEEL, 0x7d8288]);
+const WOODS = new Set([WOOD, 0x6e5230, 0x5a3a20]);
+const PAINTED = new Set([SIGN, 0xe6d27a, 0x5a6a8a]);
+function wallStuff(color: number): THREE.MeshStandardMaterial {
+  if (WOODS.has(color)) return timber(color);
+  if (STEELS.has(color)) return ironwork(color);
+  if (PAINTED.has(color)) return plastic(color);
+  if (color === 0x2a3040) return windowGlass();
+  if (color === 0x8fb4d0) return windowGlass(0x3a4c58);
+  if (color === 0x8a4a3a || color === 0x7a4a3a) return masonry(0x74503f, 0.24, 0);
+  return masonry(color, 0, 0);
+}
 
 /** Wall height outside, and the cell blocks' ceiling. */
 const COMPOUND_WALL = 4;
@@ -81,6 +97,13 @@ const PIPE_SPOT = { x: -24.05, z: 24 };
 const LOT = { minX: 39, maxX: 71.4, minZ: 27.5, maxZ: 41.4, gateX0: 40, gateX1: 46.4 };
 /** The ground: the compound and the beach north of it, down to the water's edge. */
 const GROUND = { minX: -125, maxX: 125, minZ: -76, maxZ: 92 };
+
+/** Whether a spot's on the grass round the compound. */
+export function onPrisonGrass(x: number, z: number): boolean {
+  const { minX, maxX, minZ, maxZ } = COMPOUND;
+  if (x < GROUND.minX || x > GROUND.maxX || z < minZ - WALL - 1.5 || z > GROUND.maxZ) return false;
+  return x < minX - 3 || x > maxX + 3 || z > maxZ + 3;
+}
 
 /** True once a player has crossed beyond a perimeter wall's physical outer face. */
 export function isOutsidePrisonPerimeter(x: number, z: number): boolean {
@@ -377,7 +400,7 @@ export class Facility {
     const sx = x1 - x0;
     const sy = y1 - y0;
     const sz = z1 - z0;
-    this.parts.add(this.box, plastic(color), (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, 0, 0, 0, sx, sy, sz);
+    this.parts.add(this.box, wallStuff(color), (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, 0, 0, 0, sx, sy, sz);
     if (collide) this.blocker(x0, y0, z0, x1, y1, z1);
   }
 
@@ -396,8 +419,8 @@ export class Facility {
     // Cast-concrete panels: a pilaster every few metres on both faces, a seam between each, a footing.
     const alongX = x1 - x0 > z1 - z0;
     const len = alongX ? x1 - x0 : z1 - z0;
-    const dark = plastic(CONCRETE_DARK);
-    const seam = plastic(0x86827a);
+    const dark = wallStuff(CONCRETE_DARK);
+    const seam = wallStuff(0x86827a);
     for (let t = 1.5; t < len - 0.5; t += 3) {
       const pilaster = Math.round((t - 1.5) / 3) % 2 === 0;
       const cx = alongX ? x0 + t : (x0 + x1) / 2;
@@ -416,7 +439,7 @@ export class Facility {
    */
   private barbedWire(x0: number, z0: number, x1: number, z1: number, alongX: boolean, outside: { x: number; z: number }): void {
     const top = COMPOUND_WALL + 0.25;
-    const steel = plastic(0x5a5e62);
+    const steel = ironwork(0x5a5e62);
     const wire = plastic(0x9aa0a6);
     const mx = alongX ? 0 : outside.x * ((x1 - x0) / 2);
     const mz = alongX ? outside.z * ((z1 - z0) / 2) : 0;
@@ -509,7 +532,7 @@ export class Facility {
     const grass = new THREE.Mesh(new THREE.PlaneGeometry(gw, g.maxZ - edge).rotateX(-Math.PI / 2), groundMaterial('grass', { color: 0x4f6a36 }));
     grass.position.set((g.minX + g.maxX) / 2, -0.03, (edge + g.maxZ) / 2);
     grass.receiveShadow = true;
-    const sandMaterial = groundMaterial('grit', { color: 0xc2b080 });
+    const sandMaterial = beachSand(0xb5a27a, g.minZ - 4, 1);
     const sand = new THREE.Mesh(new THREE.PlaneGeometry(gw, edge - g.minZ).rotateX(-Math.PI / 2), sandMaterial);
     sand.position.set((g.minX + g.maxX) / 2, -0.03, (edge + g.minZ) / 2);
     sand.receiveShadow = true;
@@ -532,8 +555,8 @@ export class Facility {
   private buildJetty(): void {
     const { x0, x1, z0, z1, y } = JETTY;
     const len = z0 - z1;
-    const wood = plastic(0x6e5636);
-    const dark = plastic(0x4a3a24);
+    const wood = timber(0x6e5636);
+    const dark = timber(0x4a3a24);
     this.parts.add(this.box, wood, (x0 + x1) / 2, y - 0.1, (z0 + z1) / 2, 0, 0, 0, x1 - x0, 0.2, len);
     for (let z = z0 - 0.5; z > z1; z -= 1) this.parts.add(this.box, dark, (x0 + x1) / 2, y + 0.005, z, 0, 0, 0, x1 - x0, 0.02, 0.06);
     this.world.createCollider(RAPIER.ColliderDesc.cuboid((x1 - x0) / 2, 0.45, len / 2).setTranslation((x0 + x1) / 2, y - 0.45, (z0 + z1) / 2), this.body);
@@ -545,13 +568,13 @@ export class Facility {
       }
     }
     pile.dispose();
-    for (const x of [x0 + 0.15, x1 - 0.15]) this.parts.add(this.box, plastic(0xb8a888), x, y + 0.85, (z0 + z1) / 2, 0, 0, 0, 0.05, 0.05, len);
+    for (const x of [x0 + 0.15, x1 - 0.15]) this.parts.add(this.box, wallStuff(0xb8a888), x, y + 0.85, (z0 + z1) / 2, 0, 0, 0, 0.05, 0.05, len);
     // Rails to keep him on it (invisible), and the end.
     for (const x of [x0, x1]) this.world.createCollider(RAPIER.ColliderDesc.cuboid(0.1, 2, len / 2).setTranslation(x, 2, (z0 + z1) / 2), this.body);
     this.world.createCollider(RAPIER.ColliderDesc.cuboid((x1 - x0) / 2, 2, 0.1).setTranslation((x0 + x1) / 2, 2, z1), this.body);
     // A lamp on a post at the end, so there's something to walk to in the dark.
-    this.parts.add(this.box, plastic(STEEL), 0, y + 1.1, z1 + 0.4, 0, 0, 0, 0.1, 2.2, 0.1);
-    this.parts.add(new THREE.SphereGeometry(0.2, 10, 8), new THREE.MeshBasicMaterial({ color: LAMP }), 0, y + 2.3, z1 + 0.4);
+    this.parts.add(this.box, ironwork(STEEL), 0, y + 1.1, z1 + 0.4, 0, 0, 0, 0.1, 2.2, 0.1);
+    this.parts.add(new THREE.SphereGeometry(0.2, 10, 8), shining(LAMP), 0, y + 2.3, z1 + 0.4);
   }
 
   /** The perimeter (a locked gate in the north side, out of the yard) and the walls between the yard and the wings. */
@@ -596,7 +619,6 @@ export class Facility {
     this.solid(x0, 0, z0, x1, h, z1, color);
     this.cornice(x0, z0, x1, z1, h - 0.3);
     const floors = o.floors ?? 1;
-    const glass = 0x2a3040;
     const frame = 0xd9d4c4;
     const win = (cx: number, y: number, cz: number, along: 'x' | 'z', out: number) => {
       const w = 1.3;
@@ -606,7 +628,7 @@ export class Facility {
       const ox = along === 'z' ? out * t / 2 : 0;
       const oz = along === 'x' ? out * t / 2 : 0;
       this.parts.add(this.box, plastic(frame), cx + ox, y, cz + oz, 0, 0, 0, sx, 1.8, sz);
-      this.parts.add(this.box, plastic(glass), cx + ox * 2, y, cz + oz * 2, 0, 0, 0, gx, 1.5, gz);
+      this.parts.add(this.box, windowGlass(), cx + ox * 2, y, cz + oz * 2, 0, 0, 0, gx, 1.5, gz);
     };
     const doorAt = (face: string) => o.door === face;
     for (let f = 0; f < floors; f++) {
@@ -626,11 +648,11 @@ export class Facility {
       const cz = (z0 + z1) / 2;
       const [dx, dz, yaw] = o.door === 'E' ? [x1 + 0.04, cz, Math.PI / 2] : o.door === 'W' ? [x0 - 0.04, cz, -Math.PI / 2] : o.door === 'N' ? [cx, z0 - 0.04, Math.PI] : [cx, z1 + 0.04, 0];
       const alongX = o.door === 'N' || o.door === 'S';
-      this.parts.add(this.box, plastic(0x3a2a1c), dx, 1.5, dz, 0, 0, 0, alongX ? 2.4 : 0.1, 3, alongX ? 0.1 : 2.4);
-      this.parts.add(this.box, plastic(CONCRETE_DARK), dx, 3.15, dz, 0, 0, 0, alongX ? 3 : 0.2, 0.3, alongX ? 0.2 : 3);
+      this.parts.add(this.box, timber(0x3a2a1c), dx, 1.5, dz, 0, 0, 0, alongX ? 2.4 : 0.1, 3, alongX ? 0.1 : 2.4);
+      this.parts.add(this.box, wallStuff(CONCRETE_DARK), dx, 3.15, dz, 0, 0, 0, alongX ? 3 : 0.2, 0.3, alongX ? 0.2 : 3);
       if (o.sign) this.textBoard(o.sign, dx + (o.door === 'E' ? 0.06 : o.door === 'W' ? -0.06 : 0), 4.1, dz + (o.door === 'S' ? 0.06 : o.door === 'N' ? -0.06 : 0), 4.4, 0.7, '#c4a468', '#3a2e1a', yaw);
     }
-    const roof = plastic(o.roofColor ?? 0x5d6266);
+    const roof = o.roof === 'hip' ? tiles(o.roofColor ?? ROOF, 0.4) : masonry(o.roofColor ?? ROOF);
     const w = x1 - x0;
     const d = z1 - z0;
     if (o.roof === 'flat') {
@@ -649,7 +671,7 @@ export class Facility {
       for (let i = 0; i < teeth; i++) {
         const cx = x0 + t * (i + 0.5);
         this.parts.add(this.box, roof, cx - t * 0.05, h + 1.0, (z0 + z1) / 2, 0, 0, -0.38, t * 0.95, 0.14, d);
-        this.parts.add(this.box, plastic(0x8fb4d0), cx + t * 0.42, h + 0.85, (z0 + z1) / 2, 0, 0, 0, 0.08, 1.4, d - 0.4);
+        this.parts.add(this.box, windowGlass(0x3a4c58), cx + t * 0.42, h + 0.85, (z0 + z1) / 2, 0, 0, 0, 0.08, 1.4, d - 0.4);
       }
     }
     if (o.chimney) this.solid(x0 + 2, h, z0 + 2, x0 + 3.2, h + 4, z0 + 3.2, 0x7a4a3a, false);
@@ -683,27 +705,27 @@ export class Facility {
     this.building(-96, 22, -80, 42, 8, 0xd8d4c8, { roof: 'hip', roofColor: 0x5e6a5e, floors: 2, door: 'E', sign: 'HOSPITAL' });
     this.building(-97, -40, -83, -26, 7, 0x9a8a78, { roof: 'flat', door: 'S', sign: 'POWERHOUSE' });
     const stack = new THREE.CylinderGeometry(1.1, 1.6, 26, 14);
-    this.parts.add(stack, plastic(0x8a4a3a), -90, 13, -33);
+    this.parts.add(stack, wallStuff(0x8a4a3a), -90, 13, -33);
     this.parts.add(new THREE.CylinderGeometry(1.2, 1.2, 1.2, 14), plastic(0xe8e4d0), -90, 22, -33);
     this.parts.add(new THREE.CylinderGeometry(1.15, 1.1, 0.7, 14), plastic(0x1a1a1c), -90, 26.3, -33);
     stack.dispose();
     this.blocker(-91.4, 0, -34.4, -88.6, 26, -31.6);
-    for (const z of [-30, -36]) this.parts.add(new THREE.CylinderGeometry(0.25, 0.25, 8, 8), plastic(0x6a6e72), -90, 7.5, z, 0, 0, 0);
+    for (const z of [-30, -36]) this.parts.add(new THREE.CylinderGeometry(0.25, 0.25, 8, 8), ironwork(0x6a6e72), -90, 7.5, z, 0, 0, 0);
     // The factory, with a loading dock, and the warden's house, in the east.
     this.building(76, -26, 98, 6, 7, 0xa8a090, { roof: 'sawtooth', roofColor: 0x4f555a, door: 'W', sign: 'MODEL INDUSTRIES' });
     this.solid(76, 0, 6, 98, 1.1, 8.6, CONCRETE_DARK);
-    for (const x of [80, 87, 94]) this.parts.add(this.box, plastic(0x3a4046), x, 2.6, 6.04, 0, 0, 0, 3, 2.6, 0.08);
+    for (const x of [80, 87, 94]) this.parts.add(this.box, ironwork(0x3a4046), x, 2.6, 6.04, 0, 0, 0, 3, 2.6, 0.08);
     this.building(78, 34, 96, 54, 7.2, 0xe4dccb, { roof: 'hip', roofColor: 0x5a6a62, floors: 2, door: 'W', sign: "WARDEN'S HOUSE", chimney: true });
     for (const z of [38, 44, 50]) this.solid(76.6, 0, z - 0.15, 77.2, 3.4, z + 0.15, 0xf0ece0, false);
-    this.parts.add(this.box, plastic(0x5a6a62), 76.9, 3.5, 44, 0, 0, 0, 1.6, 0.2, 16);
+    this.parts.add(this.box, tiles(0x5a6a62, 0.4), 76.9, 3.5, 44, 0, 0, 0, 1.6, 0.2, 16);
 
     // Concrete guard towers at the corners, each with a lamp.
     for (const [x, z] of [[minX + 3, minZ + 3], [minX + 3, maxZ - 3], [maxX - 3, maxZ - 3]]) {
       this.solid(x - 2, 0, z - 2, x + 2, 8, z + 2, CONCRETE);
       this.solid(x - 2.6, 8, z - 2.6, x + 2.6, 8.4, z + 2.6, CONCRETE_DARK, false);
       this.solid(x - 2.1, 8.4, z - 2.1, x + 2.1, 10, z + 2.1, 0x2a3040, false);
-      this.parts.add(new THREE.ConeGeometry(3.5, 1.4, 4), plastic(ROOF), x, 10.9, z, 0, Math.PI / 4, 0);
-      this.parts.add(new THREE.SphereGeometry(0.28, 10, 8), new THREE.MeshBasicMaterial({ color: LAMP }), x, 9.2, z + (z > 0 ? -2.3 : 2.3));
+      this.parts.add(new THREE.ConeGeometry(3.5, 1.4, 4), tiles(ROOF, 0.4), x, 10.9, z, 0, Math.PI / 4, 0);
+      this.parts.add(new THREE.SphereGeometry(0.28, 10, 8), shining(LAMP), x, 9.2, z + (z > 0 ? -2.3 : 2.3));
       for (let y = 1; y < 8; y += 2.2) this.solid(x - 2.02, y, z - 0.4, x - 2.0, y + 0.9, z + 0.4, 0x2a3040, false);
     }
 
@@ -756,7 +778,7 @@ export class Facility {
       const xb = side < 0 ? -3 : 6.6;
       this.solid(xa, 0, z0, xb, h, z1, CONCRETE);
       this.solid(xa - 0.25, h, z0 - 0.25, xb + 0.25, h + 0.3, z1 + 0.25, CONCRETE_DARK, false);
-      this.parts.add(new THREE.ConeGeometry(2.9, 1.4, 4), plastic(ROOF), (xa + xb) / 2, h + 1, (z0 + z1) / 2, 0, Math.PI / 4, 0);
+      this.parts.add(new THREE.ConeGeometry(2.9, 1.4, 4), tiles(ROOF, 0.4), (xa + xb) / 2, h + 1, (z0 + z1) / 2, 0, Math.PI / 4, 0);
       // Lookout windows, front and back, and arrow-slit stripes down the front.
       for (const z of [z0 - 0.02, z1 + 0.02]) {
         this.solid((xa + xb) / 2 - 0.8, 5, Math.min(z, z + 0.03), (xa + xb) / 2 + 0.8, 6.2, Math.max(z, z + 0.03), 0x2a3040, false);
@@ -764,8 +786,8 @@ export class Facility {
         this.solid(xb - 0.85, 0.6, Math.min(z, z + 0.03), xb - 0.6, 3.6, Math.max(z, z + 0.03), CONCRETE_DARK, false);
       }
       // A lamp on each tower, over the way through.
-      this.parts.add(this.box, plastic(STEEL), side * 3.2, 4.6, z0 - 0.3, 0, 0, 0, 0.12, 0.12, 0.6);
-      this.parts.add(new THREE.SphereGeometry(0.2, 10, 8), new THREE.MeshBasicMaterial({ color: LAMP }), side * 3.2, 4.45, z0 - 0.6);
+      this.parts.add(this.box, ironwork(STEEL), side * 3.2, 4.6, z0 - 0.3, 0, 0, 0, 0.12, 0.12, 0.6);
+      this.parts.add(new THREE.SphereGeometry(0.2, 10, 8), shining(LAMP), side * 3.2, 4.45, z0 - 0.6);
     }
     // The arch across the top, with the name board on the outside face.
     this.solid(-3, 4.8, z0 + 0.2, 3, 6.4, z1 - 0.2, CONCRETE);
@@ -861,7 +883,7 @@ export class Facility {
     this.pilasters(H.minX - WALL, H.maxX + WALL, H.maxZ + WALL, h, 1, 5, H.minX + 0.5);
     this.cornice(H.minX - WALL, H.minZ - WALL, H.maxX + WALL, H.maxZ + WALL, h - 0.35);
     // A lamp over the front door.
-    this.parts.add(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshBasicMaterial({ color: LAMP }), 0, 3.4, H.minZ - 2.3);
+    this.parts.add(new THREE.SphereGeometry(0.22, 10, 8), shining(LAMP), 0, 3.4, H.minZ - 2.3);
 
     // The block's ends, full height (they close off the pipe chase).
     this.solid(minX - 0.3, 0, corridor, minX, h, BACK_ROW.front, CONCRETE);
@@ -873,7 +895,7 @@ export class Facility {
       for (const y of [3.6, 5.4]) {
         this.solid(minX, y, Math.min(face, face + out * 0.8), maxX, y + 0.12, Math.max(face, face + out * 0.8), CONCRETE_DARK, false);
         this.solid(minX, y + 0.95, Math.min(face + out * 0.75, face + out * 0.8), maxX, y + 1.02, Math.max(face + out * 0.75, face + out * 0.8), STEEL, false);
-        for (let x = minX + 0.15; x < maxX; x += 0.6) this.parts.add(this.box, plastic(STEEL), x, y + 0.9, face + out * 0.03, 0, 0, 0, 0.06, 1.6, 0.06);
+        for (let x = minX + 0.15; x < maxX; x += 0.6) this.parts.add(this.box, ironwork(STEEL), x, y + 0.9, face + out * 0.03, 0, 0, 0, 0.06, 1.6, 0.06);
       }
     }
 
@@ -911,8 +933,8 @@ export class Facility {
 
     // The pipe chase: pipes along both walls, valves, a dim bulb or two, and the ladder of pipes
     // up to the roof ventilator at the east end.
-    const pipeMat = plastic(0x6a6e72);
-    const rust = plastic(0x8a5a3a);
+    const pipeMat = ironwork(0x6a6e72);
+    const rust = ironwork(0x8a5a3a, 1);
     for (const [z, y, r, mat] of [
       [PIPE_Z0 + 0.15, 0.4, 0.09, pipeMat],
       [PIPE_Z0 + 0.15, 1.1, 0.06, rust],
@@ -930,7 +952,7 @@ export class Facility {
     for (let x = minX + 3; x < maxX - 2; x += 6) {
       this.parts.add(new THREE.TorusGeometry(0.12, 0.03, 6, 12), plastic(0xc0392b), x, 1.1, PIPE_Z0 + 0.32);
     }
-    const lamp = new THREE.MeshBasicMaterial({ color: 0xffd98a });
+    const lamp = shining(0xffd98a);
     for (let x = minX + 6; x < maxX; x += 12) this.parts.add(new THREE.SphereGeometry(0.12, 8, 6), lamp, x, h - 0.4, (PIPE_Z0 + PIPE_Z1) / 2);
     const ladderX = maxX - 0.8;
     for (const dz of [-0.35, 0.35]) {
@@ -941,7 +963,7 @@ export class Facility {
     for (let y = 0.4; y < h; y += 0.45) this.parts.add(this.box, pipeMat, ladderX + 0.5, y, (PIPE_Z0 + PIPE_Z1) / 2, 0, 0, 0, 0.06, 0.06, 0.7);
 
     // Ceiling lamps down the front and back corridors.
-    const bulb = new THREE.MeshBasicMaterial({ color: LAMP });
+    const bulb = shining(LAMP);
     for (let x = minX + 4; x < maxX; x += 8) {
       this.parts.add(this.box, bulb, x, h - 0.08, (H.minZ + corridor) / 2, 0, 0, 0, 1.2, 0.1, 0.3);
       this.parts.add(this.box, bulb, x, h - 0.08, (BACK_ROW.front + H.maxZ) / 2, 0, 0, 0, 1.2, 0.1, 0.3);
@@ -985,7 +1007,7 @@ export class Facility {
     for (const [x, z] of [[10, 16.8], [0, 16.8], [-9, 16.8], [-18.5, 20.5], [-19, 28], [-9, 31], [3, 33], [14, 31.5], [17, 13]]) vent(x, z, 1.3, 2.2);
     // Searchlight masts on the roof's edges (the lamps are in Searchlights).
     const mast = new THREE.CylinderGeometry(0.12, 0.15, 5, 8);
-    for (const [x, z] of [[0, H.minZ - 0.4], [0, H.maxZ + 0.4], [H.minX - 0.4, 18]]) this.parts.add(mast, plastic(STEEL), x, y0 + 2.5, z);
+    for (const [x, z] of [[0, H.minZ - 0.4], [0, H.maxZ + 0.4], [H.minX - 0.4, 18]]) this.parts.add(mast, ironwork(STEEL), x, y0 + 2.5, z);
     mast.dispose();
   }
 
@@ -1011,7 +1033,7 @@ export class Facility {
     this.parts.add(stub, flue, p.x + bend + 0.45, top + bend, p.z);
     stub.dispose();
     this.parts.add(new THREE.CylinderGeometry(0.15, 0.15, 0.02, 12).rotateZ(Math.PI / 2), plastic(0x16181a), p.x + bend + 0.9, top + bend, p.z);
-    for (let y = 1; y < ROOF_TOP; y += 1.6) this.parts.add(this.box, plastic(STEEL), p.x + 0.1, y, p.z, 0, 0, 0, 0.3, 0.1, 0.5);
+    for (let y = 1; y < ROOF_TOP; y += 1.6) this.parts.add(this.box, ironwork(STEEL), p.x + 0.1, y, p.z, 0, 0, 0, 0.3, 0.1, 0.5);
     this.blocker(p.x - 0.2, 0, p.z - 0.2, p.x + 0.2, ROOF_TOP - 0.5, p.z + 0.2);
   }
 
@@ -1023,7 +1045,7 @@ export class Facility {
     const l = LOT;
     const h = 2.6;
     const fence = (x0: number, z0: number, x1: number, z1: number) => {
-      const steel = plastic(0x7a8086);
+      const steel = ironwork(0x7a8086);
       const along = Math.abs(x1 - x0) > Math.abs(z1 - z0);
       const len = along ? x1 - x0 : z1 - z0;
       for (let t = 0; t <= len + 0.01; t += 2) {
@@ -1065,13 +1087,13 @@ export class Facility {
     const frame = plastic(0xb4ae9e);
     this.parts.add(this.box, frame, (x0 + x1) / 2, y0 - 0.08, f(0.06), 0, 0, 0, x1 - x0 + 0.4, 0.16, 0.14);
     this.parts.add(this.box, frame, (x0 + x1) / 2, y1 + 0.06, f(0.04), 0, 0, 0, x1 - x0 + 0.3, 0.12, 0.08);
-    const steel = plastic(STEEL);
+    const steel = ironwork(STEEL);
     for (let x = x0 + 0.2; x < x1 - 0.05; x += 0.3) this.parts.add(this.box, steel, x, (y0 + y1) / 2, f(0.08), 0, 0, 0, 0.05, y1 - y0, 0.05);
   }
 
   /** Pilasters up a wall facing ±Z (`out`), every `every` metres from `from`. */
   private pilasters(x0: number, x1: number, z: number, h: number, out: number, every: number, from: number): void {
-    const mat = plastic(CONCRETE_DARK);
+    const mat = wallStuff(CONCRETE_DARK);
     for (let x = from; x < x1 - 0.2; x += every) {
       if (x < x0 + 0.2) continue;
       this.parts.add(this.box, mat, x, h / 2, z + out * 0.1, 0, 0, 0, 0.45, h, 0.2);
@@ -1080,7 +1102,7 @@ export class Facility {
 
   /** A cornice: a strip standing proud all round a building's walls at height `y`. */
   private cornice(x0: number, z0: number, x1: number, z1: number, y: number): void {
-    const mat = plastic(CONCRETE_DARK);
+    const mat = wallStuff(CONCRETE_DARK);
     const t = 0.25;
     this.parts.add(this.box, mat, (x0 + x1) / 2, y, z0 - t / 2, 0, 0, 0, x1 - x0 + 2 * t, 0.28, t);
     this.parts.add(this.box, mat, (x0 + x1) / 2, y, z1 + t / 2, 0, 0, 0, x1 - x0 + 2 * t, 0.28, t);
@@ -1114,8 +1136,8 @@ export class Facility {
    * hoop, benches by the cellhouse, and a water tower in the west wing.
    */
   private buildYardDressing(): void {
-    const steel = plastic(STEEL);
-    const lampGlow = new THREE.MeshBasicMaterial({ color: LAMP });
+    const steel = ironwork(STEEL);
+    const lampGlow = shining(LAMP);
     // Floodlights on tall poles, two lamps each, turned in towards the yard.
     for (const [x, z] of LAMPS) {
       const pole = new THREE.CylinderGeometry(0.1, 0.14, 8, 8);
@@ -1176,8 +1198,8 @@ export class Facility {
       this.parts.beam(v(wt.x + ax * 1.15, 1, wt.z + az * 1.15), v(wt.x + bx * 1.05, 6, wt.z + bz * 1.05), 0.08, steel);
       this.parts.beam(v(wt.x + bx * 1.15, 1, wt.z + bz * 1.15), v(wt.x + ax * 1.05, 6, wt.z + az * 1.05), 0.08, steel);
     }
-    this.parts.add(new THREE.CylinderGeometry(3, 3, 3.6, 20), plastic(0x9aa2a8), wt.x, 11.8, wt.z);
-    this.parts.add(new THREE.ConeGeometry(3.3, 1.6, 20), plastic(ROOF), wt.x, 14.4, wt.z);
+    this.parts.add(new THREE.CylinderGeometry(3, 3, 3.6, 20), ironwork(0x9aa2a8, 0.8), wt.x, 11.8, wt.z);
+    this.parts.add(new THREE.ConeGeometry(3.3, 1.6, 20), tiles(ROOF, 0.4), wt.x, 14.4, wt.z);
     this.parts.add(new THREE.CylinderGeometry(3.15, 3.15, 0.15, 20), steel, wt.x, 10, wt.z);
     for (let y = 0.5; y < 10; y += 0.5) this.parts.add(this.box, steel, wt.x + 2.6, y, wt.z, 0, 0, 0, 0.05, 0.05, 0.5);
   }
@@ -1218,7 +1240,7 @@ export class Facility {
       this.solid(x + 3.6, 0, maxZ - 0.9, x + 4.2, 0.45, maxZ - 0.3, STEEL);
     }
     // Ceiling lamps down the corridor (they glow; there's no real light, to keep it cheap).
-    const lamp = new THREE.MeshBasicMaterial({ color: LAMP });
+    const lamp = shining(LAMP);
     for (let x = minX + 4; x < maxX; x += 8) this.parts.add(this.box, lamp, x, h - 0.08, (minZ + corridor) / 2, 0, 0, 0, 1.2, 0.1, 0.3);
   }
 
@@ -1242,7 +1264,7 @@ export class Facility {
     this.solid(maxX + WALL, 2.75, doorZ0 - 0.6, maxX + WALL + 0.12, 3.25, doorZ1 + 0.6, SIGN, false);
     this.solid(maxX + WALL, 3.05, doorZ0 - 1.2, maxX + WALL + 1.8, 3.2, doorZ1 + 1.2, 0x6b5a3a, false);
     for (const z of [doorZ0 - 1, doorZ1 + 1]) this.solid(maxX + WALL + 1.5, 0, z - 0.1, maxX + WALL + 1.7, 3.05, z + 0.1, WOOD);
-    const plank = plastic(0x8a7a5a);
+    const plank = timber(0x8a7a5a);
     for (let y = 0.4; y < h - 0.2; y += 0.42) {
       this.parts.add(this.box, plank, (minX + maxX) / 2, y, minZ - WALL - 0.01, 0, 0, 0, maxX - minX + 2 * WALL, 0.04, 0.03);
       this.parts.add(this.box, plank, (minX + maxX) / 2, y, maxZ + WALL + 0.01, 0, 0, 0, maxX - minX + 2 * WALL, 0.04, 0.03);
@@ -1282,7 +1304,7 @@ export class Facility {
 
   /** Steel bars from x0 to x1 along z, floor to `h`, with rails top and bottom (drawn only). */
   private barsX(x0: number, x1: number, z: number, h: number): void {
-    const steel = plastic(STEEL);
+    const steel = ironwork(STEEL);
     const rod = new THREE.CylinderGeometry(0.045, 0.045, h, 6);
     for (let x = x0 + 0.15; x < x1; x += 0.3) this.parts.add(rod, steel, x, h / 2, z);
     rod.dispose();
