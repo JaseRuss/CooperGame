@@ -4,7 +4,10 @@ import { ARMY_GREEN, ARMY_RED, ARMY_TAN, ARMY_BLUE } from '../../utils/plastic';
 import { sharkShapes, dress } from '../../prison/Sharks';
 import { buildLounger } from '../../world/Moat';
 import { buildDragonParts, DRAGON_NECK } from '../../entities/KnightModels';
-import { P, v3, box, ball, cyl, glow, WATER, guy, put, built, signboard, alien, fishbowl, greeter, signTexture, shade } from './kit';
+import { P, felt, GOLD, panel, v3, box, ball, cyl, glow, pondWater, guy, put, built, signboard, alien, fishbowl, greeter, signTexture, shade } from './kit';
+import { dinoBody, dinoHead, dinoPrint, yetiInto } from './models';
+import { cord, flowing, lathe } from './shapes';
+import { toyCar, type CarKind } from './vehicles';
 import type { WonderTools, WonderAnim } from './types';
 import { rockGeometry, stoneMaterial } from '../../look/rock';
 
@@ -345,9 +348,9 @@ export function snailRace(g: THREE.Group, tools: WonderTools): WonderAnim {
   const LEN = 18;
   g.add(
     built((p) => {
-      p.add(box(lanes * 2.2 + 0.4, 0.06, LEN + 2), P(0x7aa860), 0, 0.03, 0);
-      for (let i = 0; i <= lanes; i++) p.add(box(0.12, 0.08, LEN + 2), P(0xffffff), -lanes * 1.1 + i * 2.2, 0.07, 0);
-      for (let i = 0; i < 14; i++) for (let j = 0; j < 2; j++) p.add(box(lanes * 2.2 / 14, 0.09, 0.5), P((i + j) % 2 ? 0x111111 : 0xffffff), -lanes * 1.1 + (i + 0.5) * (lanes * 2.2) / 14, 0.08, -LEN / 2 + j * 0.5);
+      for (let i = 0; i < lanes; i++) p.add(box(2.2 + (i % 5 ? 0 : 0.2), 0.06, LEN + 2), felt(i % 2 ? 0x5f9148 : 0x6fa257), -lanes * 1.1 + 1.1 + i * 2.2, 0.03, 0);
+      for (let i = 0; i <= lanes; i++) p.add(box(0.12, 0.08, LEN + 2), felt(0xffffff), -lanes * 1.1 + i * 2.2, 0.07, 0);
+      for (let i = 0; i < 14; i++) for (let j = 0; j < 2; j++) p.add(box(lanes * 2.2 / 14, 0.09, 0.5), felt((i + j) % 2 ? 0x111111 : 0xffffff), -lanes * 1.1 + (i + 0.5) * (lanes * 2.2) / 14, 0.08, -LEN / 2 + j * 0.5);
       p.add(box(lanes * 2.2, 0.09, 0.3), P(0xffffff), 0, 0.08, LEN / 2 - 1);
       // The finishing banner, on two poles.
       for (const s of [-1, 1]) p.add(cyl(0.12, 0.12, 5, 8), P(0xf2eee2), s * (lanes * 1.1 + 0.5), 2.5, -LEN / 2);
@@ -355,9 +358,9 @@ export function snailRace(g: THREE.Group, tools: WonderTools): WonderAnim {
       for (let r = 0; r < 3; r++) p.add(box(2.2, 0.4 + r * 0.8, LEN * 0.8), P(0x8b5e38), lanes * 1.1 + 2.5 + r * 1.6, 0.2 + r * 0.4, 0);
     }),
   );
-  const banner = new THREE.Mesh(new THREE.PlaneGeometry(lanes * 2.2 + 1, 1.2), new THREE.MeshStandardMaterial({ map: signTexture(['FINISH'], lanes * 2.2 + 1, 1.2, { bg: '#ffffff', fg: '#c81e36' }), side: THREE.DoubleSide }));
-  banner.position.set(0, 4.4, -LEN / 2);
-  g.add(banner);
+  // (Painted on both sides, so that it reads right from either.)
+  const finish = signTexture(['FINISH'], lanes * 2.2 + 1, 1.2, { bg: '#e9e4d6', fg: '#c81e36' });
+  for (const s of [-1, 1]) put(g, panel(finish, lanes * 2.2 + 1, 1.2), 0, 4.4, -LEN / 2 + s * 0.02, s > 0 ? 0 : Math.PI);
   const colors = [0xe0503f, 0x3a8ae0, 0xffd24a, 0x7ac24a, 0xc84ad8, 0xf09a2a];
   const snails = colors.map((c, i) => put(g, snail(i + 1, c), -lanes * 1.1 + 1.1 + i * 2.2, 0.05, 0));
   const pace = colors.map((_, i) => 0.035 + ((i * 7) % 5) * 0.006);
@@ -387,31 +390,21 @@ export function snailRace(g: THREE.Group, tools: WonderTools): WonderAnim {
 
 // ---------- the traffic jam ----------
 
-function toyCar(color: number): THREE.Group {
-  return built((p) => {
-    const body = P(color);
-    const dark = P(0x2a2c31);
-    p.add(box(2, 0.8, 4), body, 0, 0.75, 0);
-    p.add(box(1.7, 0.75, 2), body, 0, 1.5, 0.2);
-    p.add(box(1.72, 0.55, 1.6), P(0x9fd4f0), 0, 1.5, 0.2);
-    for (const z of [-1.3, 1.3]) for (const s of [-1, 1]) p.add(cyl(0.42, 0.42, 0.3, 14).rotateZ(Math.PI / 2), dark, s * 1, 0.42, z);
-    for (const s of [-1, 1]) p.add(ball(0.14, 8, 6), glow(0xfff3c0, 0.8), s * 0.65, 0.85, -2.0);
-  });
-}
-
 /** The Moon's worst traffic jam: a queue of cars waiting for a tortoise in a helmet to cross. */
 export function trafficJam(g: THREE.Group, tools: WonderTools): WonderAnim {
   const LEN = 46;
   g.add(
     built((p) => {
-      p.add(box(7.5, 0.06, LEN), P(0x3a3c42), 0, 0.03, 0);
-      for (let z = -LEN / 2 + 2; z < LEN / 2; z += 4) p.add(box(0.2, 0.08, 2), P(0xf2eee2), 0, 0.07, z);
+      p.add(box(7.5, 0.06, LEN), felt(0x34363b), 0, 0.03, 0);
+      for (const s of [-1, 1]) p.add(box(0.3, 0.2, LEN), felt(0xa8a49c), s * 3.85, 0.05, 0);
+      for (let z = -LEN / 2 + 2; z < LEN / 2; z += 4) p.add(box(0.2, 0.04, 2), felt(0xf2eee2), 0, 0.055, z);
       // The zebra crossing at the front.
-      for (let i = 0; i < 6; i++) p.add(box(1, 0.08, 3), P(0xf2eee2), -3 + i * 1.2, 0.08, -LEN / 2 + 4);
+      for (let i = 0; i < 6; i++) p.add(box(0.7, 0.04, 3), felt(0xf2eee2), -3 + i * 1.2, 0.055, -LEN / 2 + 4);
     }),
   );
   const colors = [0xe0503f, 0x3a8ae0, 0xffd24a, 0x7ac24a, 0xf7a8c8, 0xf09a2a, 0xd9dee6, 0x8a5ad8, 0x2aa8a0, 0xe8c23f];
-  const cars = colors.map((c, i) => put(g, toyCar(c), i % 2 ? 1.9 : -1.9, 0, -LEN / 2 + 8 + Math.floor(i / 2) * 5.6 + (i % 2) * 1.5, 0));
+  const kinds: CarKind[] = ['saloon', 'hatch', 'taxi', 'estate', 'saloon', 'pickup', 'hatch', 'saloon', 'estate', 'hatch'];
+  const cars = colors.map((c, i) => put(g, toyCar(c, kinds[i]), i % 2 ? 1.9 : -1.9, 0, -LEN / 2 + 8 + Math.floor(i / 2) * 5.6 + (i % 2) * 1.5, 0));
   for (let i = 0; i < 5; i++) tools.solid(0, -LEN / 2 + 9 + i * 5.6, 3.2, 2.2);
   const tortoise = built((p) => {
     const shell = P(0x5a8a3a);
@@ -501,40 +494,12 @@ export function spaceWhale(g: THREE.Group): WonderAnim {
 
 /** A T-rex in a fishbowl helmet with a tiny army flag in its tiny arms. */
 export function dinoNaut(g: THREE.Group, tools: WonderTools): WonderAnim {
-  const skin = P(0x6ac06a);
-  const lighter = P(0xc8e88a);
   const body = built((p) => {
-    p.add(loftGeometry([
-      { z: -2.2, w: 1.6, h: 2, y: 5.6 },
-      { z: -1, w: 3.2, h: 3.6, y: 4.9 },
-      { z: 1, w: 3.4, h: 3.4, y: 4.2 },
-      { z: 3, w: 2, h: 2, y: 3.9 },
-      { z: 6, w: 0.9, h: 0.9, y: 3.5 },
-      { z: 8.5, w: 0.25, h: 0.25, y: 3.1 },
-    ], 20, 2.2), skin);
-    p.add(ball(1.3, 14, 10), lighter, 0, 4.6, -1.6, 0, 0, 0, 1, 1.3, 0.6);
-    for (const s of [-1, 1]) {
-      p.add(ball(0.9, 12, 10), skin, s * 1.2, 3.6, 0.5, 0, 0, 0, 0.8, 1.3, 1.1);
-      p.add(cyl(0.45, 0.5, 2.6, 10), skin, s * 1.2, 1.5, 0.6);
-      p.add(box(1, 0.4, 1.7), skin, s * 1.2, 0.2, 0.1);
-      for (const dx of [-0.3, 0, 0.3]) p.add(new THREE.ConeGeometry(0.1, 0.35, 6).rotateX(-Math.PI / 2), P(0xf4efe0), s * 1.2 + dx, 0.2, -0.8);
-      // Tiny arms.
-      p.beam(v3(s * 1.1, 5.2, -1.6), v3(s * 0.6, 4.7, -2.4), 0.22, skin, true);
-    }
-    for (let i = 0; i < 6; i++) p.add(new THREE.ConeGeometry(0.25, 0.6, 4), P(0x3a8a4a), 0, 7.1 - i * 0.3, -1.5 + i * 1.2, -0.4);
-    // The tiny flag, held up.
-    p.add(cyl(0.04, 0.04, 1.6, 6), P(0xf2eee2), 0, 5.1, -2.5);
-    p.add(box(0.7, 0.45, 0.04), P(ARMY_GREEN), 0.35, 5.7, -2.5);
+    dinoBody(p, ARMY_GREEN);
   });
   g.add(body);
   const head = built((p) => {
-    p.add(box(1.8, 1.4, 2.6), skin, 0, 0, -0.9);
-    p.add(box(1.6, 0.5, 2.3), lighter, 0, -0.85, -0.95);
-    for (const s of [-1, 1]) {
-      for (let i = 0; i < 5; i++) p.add(new THREE.ConeGeometry(0.08, 0.25, 5).rotateX(Math.PI), P(0xffffff), s * 0.75, -0.75, -2 + i * 0.4);
-      p.add(ball(0.22, 10, 8), P(0xffffff), s * 0.7, 0.45, -0.6);
-      p.add(ball(0.11, 8, 6), P(BLACK), s * 0.78, 0.47, -0.78);
-    }
+    dinoHead(p);
     fishbowl(p, 0, 0, -0.9, 2.1);
   });
   head.position.set(0, 7.1, -2.2);
@@ -542,9 +507,12 @@ export function dinoNaut(g: THREE.Group, tools: WonderTools): WonderAnim {
   tools.solid(0, 0, 2.6, 9);
   tools.solid(0, 4, 1.2, 4);
   // Footprints, and an army man saluting.
-  g.add(built((p) => {
-    for (let i = 0; i < 6; i++) p.add(cyl(0.7, 0.8, 0.04, 10), P(0x9a8f88), (i % 2 ? 1 : -1) * 1.2, 0.04, 4 + i * 2.6, 0, 0, 0, 1, 1, 1.4);
-  }, false));
+  const pressed = new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 1, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+  const prints = built((p) => {
+    for (let i = 0; i < 6; i++) p.add(dinoPrint(), pressed, (i % 2 ? 1 : -1) * 1.4, 0.05, 4 + i * 2.6, 0, (i % 2 ? -1 : 1) * 0.12, 0, 0.9, 1, 0.9);
+  }, false);
+  prints.children.forEach((c) => (c.renderOrder = 1));
+  g.add(prints);
   put(g, guy(ARMY_GREEN, 'salute'), 3, 0, -6, Math.PI + 0.6);
   put(g, signboard(['DINOSAURS DID NOT', 'DIE OUT. THEY MOVED.'], 4.4, 1.4, { bg: '#e8f8e0', fg: '#2a5a2a' }), -5, 0, -4, 0.6);
   const hello = greeter(40, ['RAWR! (THAT MEANS HELLO)', 'RAAAWR! (NICE BUGGY)'], '#9be27a');
@@ -561,27 +529,14 @@ export function dinoNaut(g: THREE.Group, tools: WonderTools): WonderAnim {
 /** A big shy yeti hiding behind a lamp post far too thin to hide behind. */
 export function moonYeti(g: THREE.Group, tools: WonderTools): WonderAnim {
   g.add(built((p) => {
-    p.add(cyl(0.08, 0.1, 7, 8), P(0x3a3e46), 0, 3.5, 0);
-    p.add(box(0.8, 0.3, 0.4), P(0x3a3e46), 0.3, 7, 0);
-    p.add(ball(0.25, 10, 8), glow(0xfff3c0, 1.4), 0.6, 6.8, 0);
+    const iron = P(0x2f4a3c);
+    p.add(lathe([[0.34, 0], [0.34, 0.12], [0.2, 0.3], [0.17, 0.9], [0.22, 0.98], [0.1, 1.1], [0.075, 6.4], [0.14, 6.5], [0.1, 6.62], [0, 6.66]], 22), iron);
+    p.add(cord([[0, 6.4, 0], [0.12, 7.0, 0], [0.5, 7.25, 0], [0.8, 7.05, 0], [0.82, 6.85, 0]], 0.05, 26, 8), iron);
+    p.add(lathe([[0.36, 0], [0.3, 0.16], [0.1, 0.3], [0.05, 0.42], [0, 0.42]], 26), iron, 0.82, 6.6, 0);
+    p.add(ball(0.24), glow(0xfff3c0, 1.6), 0.82, 6.56, 0, 0, 0, 0, 1, 0.8, 1);
   }));
   tools.solid(0, 0, 0.5, 7);
-  const yeti = built((p) => {
-    const fur = P(0xf2f6fa);
-    for (let i = 0; i < 40; i++) {
-      const a = (i / 40) * Math.PI * 2 * 3;
-      const y = 0.6 + (i / 40) * 3;
-      p.add(ball(0.55, 8, 6), fur, Math.cos(a) * 0.75, y, Math.sin(a) * 0.55 + 0.6);
-    }
-    p.add(ball(1.0, 14, 10), fur, 0, 3.8, 0.5);
-    p.add(ball(0.5, 12, 8), P(0x8ab0c8), 0.25, 3.7, -0.4, 0, 0, 0, 1, 0.8, 0.4);
-    p.add(ball(0.14, 8, 6), P(0xffffff), 0.35, 3.85, -0.55);
-    p.add(ball(0.07, 6, 5), P(BLACK), 0.36, 3.85, -0.65);
-    for (const s of [-1, 1]) {
-      p.add(ball(0.32, 8, 6), fur, s * 0.25, 3.0, -0.2);
-      p.add(ball(0.45, 8, 6), P(0x8ab0c8), s * 0.5, 0.2, 0.4, 0, 0, 0, 1, 0.5, 1.5);
-    }
-  });
+  const yeti = built(yetiInto);
   put(g, yeti, 0.3, 0, 0.3);
   const hello = greeter(26, ["…YOU CAN'T SEE ME", 'NOBODY HERE. JUST A LAMP POST'], '#e8f0ff');
   return (ctx) => {
@@ -595,9 +550,8 @@ export function moonYeti(g: THREE.Group, tools: WonderTools): WonderAnim {
 
 // ---------- water ----------
 
-/** A round pond of water in a ring of rocks, radius r, added to `p`. */
-function pond(p: PartBuilder, r: number, rng: () => number): void {
-  p.add(cyl(r, r, 0.2, 40), WATER, 0, 0.18, 0);
+/** A ring of rocks for a pond of radius `r`, added to `p`. */
+function pondEdge(p: PartBuilder, r: number, rng: () => number): void {
   for (let i = 0; i < Math.round(r * 3); i++) {
     const a = (i / Math.round(r * 3)) * Math.PI * 2;
     const s = 0.5 + rng() * 0.6;
@@ -607,7 +561,7 @@ function pond(p: PartBuilder, r: number, rng: () => number): void {
 
 /** A shark in its bib, still hungry, circling a crater pond. */
 export function sharkPond(g: THREE.Group, tools: WonderTools): WonderAnim {
-  g.add(built((p) => pond(p, 8, tools.rng)));
+  g.add(pondWater(8), built((p) => pondEdge(p, 8, tools.rng)));
   const shark = new THREE.Group();
   const geo = sharkShapes();
   dress(geo.body, shark);
@@ -646,8 +600,9 @@ export function sharkPond(g: THREE.Group, tools: WonderTools): WonderAnim {
 
 /** The duck pond: the moat's loungers on holiday at last, in their rubber rings, with a giant rubber duck. */
 export function duckPond(g: THREE.Group, tools: WonderTools): WonderAnim {
+  g.add(pondWater(13, 0x126a86));
   g.add(built((p) => {
-    pond(p, 13, tools.rng);
+    pondEdge(p, 13, tools.rng);
     // Deck chairs and a beach umbrella on the bank.
     for (const [x, z, c] of [[-15, 4, 0xe0503f], [-15.5, 7, 0x3a8ae0]]) {
       p.add(box(1.2, 0.08, 1.8), P(c), x, 0.5, z, 0.5);
@@ -658,14 +613,21 @@ export function duckPond(g: THREE.Group, tools: WonderTools): WonderAnim {
   }));
   const duck = built((p) => {
     const yellow = P(0xffd23a);
-    p.add(ball(2.6, 18, 12), yellow, 0, 1.6, 0.5, 0, 0, 0, 1, 0.75, 1.3);
-    p.add(ball(1.6, 16, 12), yellow, 0, 4.2, -1.6);
-    p.add(box(1.4, 0.45, 1.4), P(0xf07a1a), 0, 3.9, -3.2);
-    p.add(ball(0.9, 10, 8), yellow, 0, 2.9, 3.6, 0.6, 0, 0, 0.6, 0.6, 1.2);
+    // One smooth moulding from breast to tail, which turns up; a head, and wings tucked in at its sides.
+    p.add(loftGeometry(flowing([{ z: -2.6, w: 1.2, h: 1.2, y: 1.7 }, { z: -2.0, w: 3.6, h: 2.8, y: 1.6 }, { z: -0.4, w: 5.0, h: 3.7, y: 1.55 }, { z: 1.4, w: 4.7, h: 3.4, y: 1.6 }, { z: 2.9, w: 2.9, h: 2.1, y: 2.15 }, { z: 3.9, w: 1.3, h: 0.9, y: 3.0 }, { z: 4.4, w: 0.3, h: 0.25, y: 3.5 }], 6), 44, 2.1), yellow);
+    p.add(ball(1.62), yellow, 0, 4.25, -1.5);
+    p.add(ball(1.3), yellow, 0, 3.1, -1.2, 0, 0, 0, 1.1, 0.9, 1.1);
     for (const s of [-1, 1]) {
-      p.add(ball(0.32, 10, 8), P(0xffffff), s * 0.7, 4.6, -2.8);
-      p.add(ball(0.16, 8, 6), P(BLACK), s * 0.74, 4.65, -3.05);
+      p.add(loftGeometry(flowing([{ z: -1.5, w: 0.2, h: 0.5, y: 0 }, { z: -0.8, w: 0.62, h: 1.7, y: 0 }, { z: 0.6, w: 0.6, h: 1.8, y: 0.1 }, { z: 1.8, w: 0.4, h: 1.0, y: 0.5 }, { z: 2.5, w: 0.12, h: 0.2, y: 0.95 }], 5), 28, 2.2), yellow, s * 2.32, 1.95, 0.3, 0, -s * 0.12, -s * 0.12);
+      p.add(ball(0.36), P(0xffffff), s * 0.72, 4.68, -2.72);
+      p.add(ball(0.2), P(BLACK), s * 0.78, 4.72, -2.96);
+      p.add(ball(0.06), P(0xffffff), s * 0.82, 4.82, -3.12);
     }
+    // The bill: two halves with a smile between them.
+    const orange = P(0xf07a1a);
+    p.add(loftGeometry(flowing([{ z: -1.75, w: 0.4, h: 0.12, y: 0.24 }, { z: -1.6, w: 1.15, h: 0.24, y: 0.17 }, { z: -1.1, w: 1.5, h: 0.4, y: 0.06 }, { z: -0.5, w: 1.45, h: 0.62, y: 0.06 }, { z: 0, w: 1.3, h: 0.8, y: 0.06 }], 6), 36, 2.2), orange, 0, 4.05, -2.45);
+    p.add(loftGeometry(flowing([{ z: -1.35, w: 0.5, h: 0.1, y: -0.06 }, { z: -1.1, w: 1.0, h: 0.2, y: -0.1 }, { z: -0.4, w: 1.15, h: 0.3, y: -0.14 }, { z: 0, w: 1.1, h: 0.3, y: -0.14 }], 6), 30, 2.2), P(0xd9600f), 0, 4.0, -2.45);
+    for (const s of [-1, 1]) p.add(ball(0.07), P(0xb0520c), s * 0.24, 4.42, -3.1, 0, 0, 0, 1, 0.5, 1.4);
   });
   put(g, duck, 2, 0, -3);
   const rings = [
@@ -696,15 +658,19 @@ export function duckPond(g: THREE.Group, tools: WonderTools): WonderAnim {
 
 /** A castle dragon asleep on a heap of gold in a fishbowl helmet: it followed everyone up. */
 export function dragonHoard(g: THREE.Group, tools: WonderTools): WonderAnim {
-  const gold = P(0xf2c43a);
+  const gold = GOLD;
   g.add(built((p) => {
-    p.add(new THREE.ConeGeometry(9, 3, 24), gold, 0, 1.5, 0);
+    // A heap that spreads out at the bottom, with coins sticking out of it at every angle.
+    const heap = new THREE.LatheGeometry([[9.6, 0], [8.4, 0.16], [6.6, 0.62], [4.6, 1.4], [2.6, 2.3], [1, 2.85], [0, 2.95]].map(([x, y]) => new THREE.Vector2(x, y)), 64, 0, Math.PI * 2);
+    p.add(heap, P(0x8a5c10), 0, 0, 0);
     const rng = tools.rng;
-    for (let i = 0; i < 90; i++) {
+    const coin = new THREE.CylinderGeometry(0.38, 0.38, 0.09, 12);
+    const lie = (d: number) => 2.95 * Math.max(0, 1 - d / 9.6) ** 1.35;
+    for (let i = 0; i < 900; i++) {
       const a = rng() * Math.PI * 2;
-      const d = rng() * 9.5;
-      const y = Math.max(0.1, 3 * (1 - d / 9) + 0.1);
-      p.add(cyl(0.35, 0.35, 0.08, 10), gold, Math.cos(a) * d, y, Math.sin(a) * d, rng() * 0.8, 0, rng() * 0.8);
+      const d = 1 + Math.sqrt(rng()) * 9.4;
+      const y = Math.max(0.07, lie(d) + 0.05);
+      p.add(coin, gold, Math.cos(a) * d, y, Math.sin(a) * d, (rng() - 0.3) * 0.9, 0, (rng() - 0.5) * 0.9);
     }
     for (let i = 0; i < 6; i++) {
       const a = rng() * Math.PI * 2;

@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { CARRY_CRATE_AT } from '../../entities/Soldier';
 import { ARMY_GREEN, ARMY_RED, ARMY_TAN, ARMY_BLUE } from '../../utils/plastic';
-import { P, v3, box, ball, cyl, glow, GLASS, guy, put, built, signboard, alien, fishbowl, ufo, twinkle, checkTexture, greeter } from './kit';
+import { P, v3, box, ball, cyl, guy, put, built, felt, panel, signTexture, signboard, alien, fishbowl, ufo, twinkle, checkTexture, greeter } from './kit';
+import { cheeseWedge, cracker, jamJar, sandwich, toasterBody } from './models';
+import { cord, upright } from './shapes';
+import { iceVan } from './vehicles';
 import type { WonderTools, WonderAnim } from './types';
 
-const CHEESE = 0xf2c84b;
-const HOLE = 0xc99a2a;
+const CHEESE = 0xf6c93c;
+const HOLE = 0xe2a826;
 
 /** A mouse about a metre long in a fishbowl helmet, nose toward -Z. */
 function mouse(): THREE.Group {
@@ -33,40 +36,18 @@ function mouse(): THREE.Group {
 
 /** The Moon really is made of cheese: a wedge the size of a house, with mice in space helmets nibbling it. */
 export function cheese(g: THREE.Group, tools: WonderTools): WonderAnim {
-  const shape = new THREE.Shape();
-  shape.moveTo(-6, 4.5);
-  shape.lineTo(6, 4.5);
-  shape.lineTo(0, -9);
-  shape.closePath();
-  // A bite out of the thin end.
-  const wedge = new THREE.ExtrudeGeometry(shape, { depth: 5.5, bevelEnabled: true, bevelSize: 0.25, bevelThickness: 0.25, bevelSegments: 2 });
-  wedge.rotateX(-Math.PI / 2);
   const rng = tools.rng;
   g.add(
     built((p) => {
-      p.add(wedge, P(CHEESE), 0, 0.25, 0);
-      // Holes: dark rounds on the top and down the sides. The wedge's back is at z -4.5, its tip at z 9.
-      const hole = P(HOLE);
-      for (let i = 0; i < 10; i++) {
-        const t = rng() * 0.85;
-        const r = 0.35 + rng() * 0.55;
-        p.add(cyl(r, r, 0.05, 18), hole, (rng() - 0.5) * 2 * 6 * (1 - t) * 0.75, 6.02, -4.5 + 13.5 * t);
+      cheeseWedge(p);
+      // Crumbs, where the mice have been.
+      for (let i = 0; i < 26; i++) {
+        const s = 0.2 + rng() * 0.6;
+        p.add(box(s, s * (0.5 + rng() * 0.4), s * (0.6 + rng() * 0.5)), P(i % 3 ? CHEESE : HOLE), (rng() - 0.5) * 15, s * 0.3, -3 + rng() * 14, (rng() - 0.5) * 0.7, rng() * 3, (rng() - 0.5) * 0.7);
       }
-      for (const s of [-1, 1]) {
-        const nx = s * 0.914;
-        const nz = 0.406;
-        for (let i = 0; i < 6; i++) {
-          const t = 0.08 + rng() * 0.75;
-          const r = 0.35 + rng() * 0.6;
-          p.add(cyl(r, r, 0.05, 18).rotateX(Math.PI / 2), hole, s * 6 * (1 - t) + nx * 0.27, 0.9 + rng() * 4.4, -4.5 + 13.5 * t + nz * 0.27, 0, Math.atan2(nx, nz));
-        }
-      }
-      for (let i = 0; i < 5; i++) p.add(cyl(0.5 + rng() * 0.4, 0.5, 0.05, 18).rotateX(Math.PI / 2), hole, -4 + i * 2 + rng() * 0.6, 1 + rng() * 4, -4.78);
-      // Crumbs.
-      for (let i = 0; i < 14; i++) p.add(box(0.5, 0.4, 0.5), P(CHEESE), (rng() - 0.5) * 16, 0.2, (rng() - 0.5) * 16, rng(), rng() * 3, rng());
-      // A cracker leaning on the back, as big as a door.
-      p.add(box(3, 3, 0.25), P(0xd9a55a), -3, 1.6, -5.3, -0.15, 0.2, 0.1);
-      for (let i = 0; i < 9; i++) p.add(cyl(0.08, 0.08, 0.3, 6).rotateX(Math.PI / 2), P(0xa8742e), -3 + ((i % 3) - 1) * 0.8, 1.6 + (Math.floor(i / 3) - 1) * 0.8, -5.45, -0.15, 0.2, 0.1);
+      // A cracker leaning on the back, as big as a door, and another lying about.
+      cracker(p, -2.6, 1.48, -5.35, 1.3, 0.15, 0);
+      cracker(p, 7.4, 0.02, -2.4, 0.03, 0.5, 0);
     }),
   );
   for (const [x, z, r] of [[0, -2, 4.5], [0, 3, 3], [0, 7, 1.5]]) tools.solid(x, z, r, 6);
@@ -87,35 +68,28 @@ export function cheese(g: THREE.Group, tools: WonderTools): WonderAnim {
 
 /** A toaster as big as a house that pops its toast up so high it takes ages to come down. */
 export function toaster(g: THREE.Group, tools: WonderTools): WonderAnim {
-  const chrome = P(0xd9dee6);
-  const dark = P(0x2f3238);
-  g.add(
-    built((p) => {
-      p.add(box(9, 5.2, 4.6), chrome, 0, 3.0, 0);
-      for (const x of [-4.5, 4.5]) p.add(cyl(2.3, 2.3, 5.2, 20).rotateX(Math.PI / 2), chrome, x, 3.0, 0, 0, 0, 0, 0.18, 1, 1);
-      p.add(box(9.4, 0.4, 5), P(0x2b2d33), 0, 0.3, 0);
-      for (const x of [-2.1, 2.1]) p.add(box(3.6, 0.1, 1.0), dark, x, 5.63, 0);
-      // The lever and the dial on the end.
-      p.add(box(0.5, 2.6, 0.3), dark, 5.05, 3.2, 1.2);
-      p.add(box(1, 0.4, 0.9), P(0xe0503f), 5.4, 3.6, 1.2);
-      p.add(cyl(0.6, 0.6, 0.3, 18).rotateZ(Math.PI / 2), dark, 5.05, 2.2, -1.2);
-      p.add(box(0.1, 0.5, 0.12), P(0xf2eee2), 5.22, 2.35, -1.2);
-      // The flex and its plug, which isn't plugged in to anything.
-      p.beam(v3(-4.8, 1, 0), v3(-8, 0.2, 2), 0.25, dark, true);
-      p.beam(v3(-8, 0.2, 2), v3(-10.5, 0.2, 5), 0.25, dark, true);
-      p.add(box(0.9, 0.6, 1.2), P(0xf2eee2), -10.8, 0.35, 5.6, 0, 0.7, 0);
-    }),
-  );
+  g.add(built(toasterBody));
   tools.solid(-2.5, 0, 3.4, 6);
   tools.solid(2.5, 0, 3.4, 6);
   const toast = [-2.1, 2.1].map((x) =>
     put(
       g,
       built((p) => {
-        p.add(box(3.3, 3.6, 0.6), P(0xd9a55a), 0, 0, 0);
-        p.add(box(3.5, 0.5, 0.7), P(0x8a5426), 0, 1.75, 0);
-        for (const s of [-1, 1]) p.add(box(0.3, 3.6, 0.7), P(0x8a5426), s * 1.65, 0, 0);
-        p.add(box(1.4, 0.15, 1.2), P(0xfff0a0), 0.3, 0.2, 0.32, Math.PI / 2, 0, 0.2); // a pat of butter
+        // A slice: brown crust, toasted middle, and butter melting down it.
+        const loaf = (w: number, h: number) => {
+          const s = new THREE.Shape();
+          s.moveTo(-w, -h);
+          s.lineTo(-w, h * 0.35);
+          s.bezierCurveTo(-w * 1.14, h * 1.02, -w * 0.5, h * 1.06, 0, h);
+          s.bezierCurveTo(w * 0.5, h * 1.06, w * 1.14, h * 1.02, w, h * 0.35);
+          s.lineTo(w, -h);
+          s.closePath();
+          return s;
+        };
+        p.add(upright(loaf(1.7, 1.85), 0.66, 0.16).translate(0, -0.33, 0).rotateX(Math.PI / 2), P(0x8a5426));
+        p.add(upright(loaf(1.48, 1.62), 0.74, 0.05).translate(0, -0.37, 0).rotateX(Math.PI / 2), felt(0xd89a4e));
+        p.add(box(1.0, 0.85, 0.2), P(0xfff0a0), 0.25, 0.35, 0.45, 0, 0, 0.2);
+        p.add(ball(0.55), P(0xffe27a), 0.05, 0, 0.36, 0, 0, 0, 1.1, 1.5, 0.12);
       }),
       x,
       4.4,
@@ -158,50 +132,27 @@ export function toaster(g: THREE.Group, tools: WonderTools): WonderAnim {
 
 /** The great jam sandwich: every shot of the jam cannon had to come from somewhere. */
 export function jamSandwich(g: THREE.Group, tools: WonderTools): WonderAnim {
-  const bread = new THREE.Shape();
-  bread.moveTo(-5, -5);
-  bread.lineTo(5, -5);
-  bread.lineTo(5, 3);
-  bread.bezierCurveTo(5, 6.2, 2.5, 6.5, 0, 6);
-  bread.bezierCurveTo(-2.5, 6.5, -5, 6.2, -5, 3);
-  bread.lineTo(-5, -5);
-  // A big bite out of one side.
-  const bite = new THREE.Path();
-  bite.absarc(5, -1, 1.8, 0, Math.PI * 2, false);
-  bread.holes.push(bite);
-  const slice = (thick: number) => new THREE.ExtrudeGeometry(bread, { depth: thick, bevelEnabled: true, bevelSize: 0.3, bevelThickness: 0.3, bevelSegments: 2 }).rotateX(-Math.PI / 2);
-  const crumb = P(0xf3dfb0);
-  const crust = P(0xb47a3a);
-  const jam = P(0xd8243f);
   g.add(
     built((p) => {
-      p.add(slice(1.1), crumb, 0, 0.3, 0);
-      p.add(slice(0.5).scale(1.04, 1, 1.04), jam, 0, 1.7, 0);
-      p.add(slice(1.1), crumb, 0, 2.5, 0);
-      p.add(slice(0.2).scale(1.01, 1, 1.01), crust, 0, 3.9, 0);
-      // Jam oozing out of the sides and dribbling down.
-      const rng = tools.rng;
-      for (let i = 0; i < 14; i++) {
-        const a = rng() * Math.PI * 2;
-        const x = Math.cos(a) * 5.3;
-        const z = -Math.sin(a) * 5.3 * 1.1;
-        const len = 0.6 + rng() * 1.6;
-        p.add(cyl(0.22, 0.28, len, 8), jam, x, 1.9 - len / 2, z);
-        p.add(ball(0.32, 8, 6), jam, x, 1.9 - len, z);
-      }
-      p.add(cyl(2.4, 2.6, 0.12, 24), jam, 6.5, 0.06, 4); // a puddle
-      // The jar, nearly empty, and the knife.
-      p.add(cyl(1.8, 1.8, 4.4, 24), GLASS, -8, 2.3, -2);
-      p.add(cyl(1.7, 1.7, 0.8, 24), jam, -8, 0.5, -2);
-      p.add(cyl(1.9, 1.9, 0.7, 24), P(0xe0503f), -8, 4.8, -2);
-      p.add(cyl(1.95, 1.95, 0.1, 24), P(0xf2eee2), -8, 5.2, -2, 0, 0, 0.05);
-      p.add(box(0.5, 0.12, 6), P(0xd9dee6), 3, 4.4, -6.5, 0.15, 0.6, 0);
-      p.add(box(0.7, 0.5, 2.6), P(0x7a4a24), 1.8, 4.75, -9.0, 0.15, 0.6, 0);
+      sandwich(p);
+      jamJar(p, -8, 0, -2);
+      // The knife, left balanced on the crust: a blade with a rounded end, and jam on it.
+      const at = new THREE.Matrix4().compose(v3(2.2, 4.32, -6.2), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.05, 0.6, 0)), v3(1, 1, 1));
+      const blade = new THREE.Shape();
+      blade.moveTo(-0.32, 0);
+      blade.lineTo(-0.36, 5.4);
+      blade.quadraticCurveTo(-0.2, 6.3, 0.34, 6.2);
+      blade.lineTo(0.32, 0);
+      blade.closePath();
+      p.addMatrix(upright(blade, 0.12, 0.04).rotateY(Math.PI).translate(0, 0, -0.2), P(0xdfe4ea), at);
+      p.addMatrix(ball(0.4).scale(0.8, 0.3, 2.2).translate(0, 0.14, 4.9), P(0xc8142e), at);
+      p.addMatrix(new THREE.CapsuleGeometry(0.36, 2.6, 8, 20).rotateX(Math.PI / 2).scale(1, 0.62, 1).translate(0, 0.05, -1.8), P(0x7a4a24), at);
+      for (const z of [-1, -2.6]) p.addMatrix(ball(0.1).translate(0, 0.27, z), P(0xdfe4ea), at);
     }),
   );
-  const label = signboard(['JAM'], 2.4, 1.2, { bg: '#f4efe0', fg: '#c81e36' }, 0);
-  label.children.slice(2).forEach((c) => (c.visible = false));
-  put(g, label, -8, 1.6, -0.15);
+  // The label, wrapped round the jar.
+  const label = new THREE.Mesh(new THREE.CylinderGeometry(1.88, 1.88, 1.7, 32, 1, true, -0.75, 1.5), new THREE.MeshStandardMaterial({ map: signTexture(['STRAWBERRY', 'JAM'], 2.8, 1.7, { bg: '#fbf4e2', fg: '#c81e36', border: '#c81e36' }), roughness: 0.7 }));
+  put(g, label, -8, 2.45, -2);
   tools.solid(0, 0, 5.6, 4.2);
   tools.solid(-8, -2, 2, 5);
   // Army men on top, spreading and cheering; one stuck fast in the jam.
@@ -219,32 +170,38 @@ export function jamSandwich(g: THREE.Group, tools: WonderTools): WonderAnim {
 
 /** Mr Moonwhippy's ice cream van, with a queue of aliens and army men. */
 export function iceCreamVan(g: THREE.Group, tools: WonderTools): WonderAnim {
-  const pink = P(0xf7a8c8);
-  const cream = P(0xfdf3e3);
-  const dark = P(0x2a2c31);
-  g.add(
-    built((p) => {
-      p.add(box(4.2, 3.6, 8.5), cream, 0, 2.4, 0);
-      p.add(box(4.25, 1.1, 8.55), pink, 0, 1.2, 0);
-      p.add(box(4.25, 0.4, 8.55), pink, 0, 3.9, 0);
-      p.add(box(4.2, 2.2, 2.2), cream, 0, 1.7, -5.2);
-      p.add(box(3.6, 1.0, 0.1), P(0x9fd4f0), 0, 2.4, -6.32, -0.3);
-      for (const z of [-4.6, 2.8]) for (const s of [-1, 1]) p.add(cyl(0.75, 0.75, 0.5, 18).rotateZ(Math.PI / 2), dark, s * 2.05, 0.75, z);
-      for (const s of [-1, 1]) p.add(ball(0.25, 10, 8), glow(0xfff3c0, 1), s * 1.5, 1.6, -6.3);
-      // The serving hatch on the side, and the cone on the roof.
-      p.add(box(0.1, 1.6, 3.6), dark, 2.12, 2.6, 0.6);
-      p.add(box(0.6, 0.12, 3.6), pink, 2.4, 1.85, 0.6);
-    }),
-  );
+  g.add(iceVan());
   const cone = built((p) => {
-    p.add(new THREE.ConeGeometry(1.1, 3.2, 16).rotateX(Math.PI), P(0xd9a55a), 0, 1.6, 0);
-    for (let i = 0; i < 6; i++) p.add(ball(1.15 - i * 0.16, 14, 10), P(0xfdf8ee), 0, 3.3 + i * 0.42, 0, 0, i * 0.6, 0, 1, 0.55, 1);
-    p.add(cyl(0.16, 0.16, 2, 8), P(0x6a3e1e), 0.4, 5.4, 0.2, 0, 0, -0.35);
+    p.add(new THREE.ConeGeometry(1.1, 3.2, 40).rotateX(Math.PI), P(0xdca052), 0, 1.6, 0);
+    // The waffle: two sets of ridges winding round it.
+    for (const way of [-1, 1]) for (let k = 0; k < 9; k++) {
+      p.add(cord(Array.from({ length: 9 }, (_, i) => {
+        const a = (k / 9) * Math.PI * 2 + way * i * 0.16;
+        const r = (1.12 * i) / 8;
+        return [Math.cos(a) * r, 0.02 + (3.16 * i) / 8, Math.sin(a) * r];
+      }), 0.035, 16, 5), P(0xb87a34));
+    }
+    p.add(new THREE.TorusGeometry(1.1, 0.1, 10, 40).rotateX(Math.PI / 2), P(0xdca052), 0, 3.18, 0);
+    // The ice cream, piped round and round to a point that's flopped over.
+    p.add(cord(Array.from({ length: 56 }, (_, i) => {
+      const t = i / 55;
+      const a = t * Math.PI * 9;
+      const r = 0.78 * (1 - t) ** 0.85;
+      return [Math.cos(a) * r + (t > 0.93 ? (t - 0.93) * 4 : 0), 3.35 + t * 2.35, Math.sin(a) * r];
+    }), 0.36, 220, 14), P(0xfdf8ee));
+    p.add(new THREE.ConeGeometry(0.95, 2.1, 30), P(0xfdf8ee), 0, 4.3, 0);
+    p.add(cyl(0.17, 0.17, 2.4, 18), P(0x6a3e1e), 0.62, 5.0, 0.2, 0, 0, -0.5);
+    for (let i = 0; i < 26; i++) p.add(new THREE.CapsuleGeometry(0.04, 0.16, 3, 6), P([0xe8407a, 0x3a9ae8, 0xffd23a, 0x5ac04a][i % 4]), Math.cos(i * 2.4) * (1.1 - i * 0.026), 3.5 + i * 0.06, Math.sin(i * 2.4) * (1.1 - i * 0.026), i, i, 0);
   });
   put(g, cone, 0, 4.1, 1.5);
-  const side = signboard(['MR MOONWHIPPY', '99 FLAVOURS (ALL MOON DUST)'], 6.4, 1.3, { bg: '#ffffff', fg: '#d8306a', border: '#f7a8c8' }, 0);
-  side.children.slice(2).forEach((c) => (c.visible = false));
-  put(g, side, 2.2, 2.45, -2.2, Math.PI / 2);
+  // Its name along both sides, and what it sells.
+  const name = signTexture(['MR MOONWHIPPY'], 3.1, 0.62, { bg: '#fdf3e3', fg: '#e8407a', border: '#fdf3e3' });
+  for (const s of [-1, 1]) {
+    put(g, panel(signTexture(['99 FLAVOURS (ALL MOON DUST)'], 4.6, 0.42, { bg: '#f58fb8', fg: '#ffffff', border: '#f58fb8' }), 4.6, 0.42), s * 2.115, 1.36, -1.0, (s * Math.PI) / 2);
+    if (s < 0) put(g, panel(signTexture(['MR', 'MOONWHIPPY'], 5.6, 1.6, { bg: '#fdf3e3', fg: '#e8407a', border: '#fdf3e3' }), 5.6, 1.6), -2.075, 3.0, 0.6, -Math.PI / 2);
+  }
+  put(g, panel(name, 3.1, 0.62), 2.075, 3.95, 0.6, Math.PI / 2);
+  put(g, panel(name, 3.1, 0.62), 0, 3.6, 4.31, 0);
   tools.solid(0, -1, 3.5, 5);
   tools.solid(0, 3, 3, 5);
   // The queue, out from the hatch.
@@ -272,8 +229,17 @@ export function alienPicnic(g: THREE.Group, tools: WonderTools): WonderAnim {
   g.add(
     built((p) => {
       // The basket.
-      p.add(box(2, 1.2, 1.4), P(0xb07a3e), -2.6, 0.7, -2.6);
-      p.add(new THREE.TorusGeometry(0.8, 0.08, 6, 16, Math.PI), P(0x8a5a2a), -2.6, 1.3, -2.6);
+      const wicker = [felt(0xb9823f), felt(0x9c6a2e)];
+      for (let r = 0; r < 6; r++) for (let k = 0; k < 20; k++) {
+        // Woven: each strand goes over one stake and under the next.
+        const a = (k / 20) * Math.PI * 2;
+        const w = 1 + r * 0.02;
+        const [x, z] = [Math.cos(a), Math.sin(a)].map((v) => Math.sign(v) * Math.abs(v) ** 0.55);
+        p.add(box(0.36, 0.2, 0.09), wicker[(k + r) % 2], -2.6 + x * w, 0.22 + r * 0.19, -2.6 + z * 0.7 * w, 0, -Math.atan2(Math.sin(a) * 0.7, Math.cos(a)) + Math.PI / 2, 0);
+      }
+      p.add(box(1.86, 1.0, 1.26), wicker[1], -2.6, 0.66, -2.6);
+      p.add(cord([[-3.5, 1.2, -2.6], [-3.35, 1.95, -2.6], [-2.6, 2.3, -2.6], [-1.85, 1.95, -2.6], [-1.7, 1.2, -2.6]], 0.08, 30, 8), wicker[0]);
+      p.add(box(1.5, 0.16, 1.1), P(0xd83a3a), -2.5, 1.22, -2.6, 0, 0.2, 0.08);
       // Plates with sandwiches, cups, and a teapot.
       for (const [x, z] of [[-1.5, 1.2], [1.6, 1.4], [1.4, -1.6], [-1.2, -0.5]]) {
         p.add(cyl(0.5, 0.42, 0.06, 18), P(0xf2eee2), x, 0.14, z);

@@ -1,3 +1,4 @@
+import { crystalCluster, crystalMaterial } from './crystals';
 import * as THREE from 'three';
 import { mulberry32 } from '../utils/rng';
 import { MOON_GREY } from '../world/MoonBase';
@@ -506,8 +507,8 @@ export class MoonTerrain {
     const rng = mulberry32(777);
     const count = 260;
     const mesh = new THREE.InstancedMesh(
-      new THREE.OctahedronGeometry(1, 0).scale(0.55, 1.6, 0.55),
-      new THREE.MeshStandardMaterial({ roughness: 0.25, metalness: 0.05, flatShading: true, emissive: 0x3a2a50, emissiveIntensity: 0.8 }),
+      crystalCluster(),
+      crystalMaterial(),
       count,
     );
     const m = new THREE.Matrix4();
