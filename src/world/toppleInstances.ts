@@ -41,6 +41,7 @@ export function toppleInstances(
   template.traverse((child) => {
     if (!(child instanceof THREE.Mesh)) return;
     const instanced = new THREE.InstancedMesh(child.geometry, child.material, placements.length);
+    instanced.renderOrder = child.renderOrder;
     instanced.castShadow = shadows && !child.userData.noShadow;
     instanced.receiveShadow = shadows;
     scene.add(instanced);

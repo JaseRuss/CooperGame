@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { JUNGLE } from '../core/config';
 import { CHRISTMAS } from '../core/season';
 import { snowModel, stringLights, trimmings } from '../look/dressModels';
+import { glaze } from '../look/windows';
 import { plantTemplate } from '../look/flora/Grove';
 import { JUNGLE_TREES, UNDERGROWTH, WOODLAND, type Species } from '../look/flora/species';
 
@@ -163,6 +164,7 @@ export class AssetLibrary {
       loader.load(job.url, (gltf) => {
         enableShadows(gltf.scene);
         if (JUNGLE_GROUPS.includes(job.group)) prepareMaterials(gltf.scene);
+        glaze(gltf.scene, job.group);
         if (CHRISTMAS) dressForChristmas(job.group, job.name, gltf.scene);
         this.models.set(`${job.group}/${job.name}`, gltf.scene);
         loaded += 1;

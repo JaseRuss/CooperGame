@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { nightfall } from './film';
 import { soil, SOILS } from './soil';
 
 /**
@@ -13,6 +14,8 @@ import { soil, SOILS } from './soil';
  * - TOY_SNOW: snow lies on whatever faces up.
  * - TOY_GROUND_EARTH (turf, and which soil shows where the colour isn't green) and TOY_GROUND_SNOW:
  *   close-up detail for big areas of flat colour.
+ * - TOY_WINDOWS: the glass in a building's windows (see `glaze` in windows.ts) has rooms behind it,
+ *   which light up one by one as it gets dark.
  */
 export const PALETTE = {
   red: 0xd8201f,
@@ -92,6 +95,11 @@ function install(): void {
   installed = true;
   const chunk = THREE.ShaderChunk as unknown as Record<string, string>;
   chunk.uv_pars_vertex += `
+#ifdef TOY_WINDOWS
+  attribute vec4 pane; // which window it is (0 or less: it's not glass), how far across and up it (in panes), and how many panes make a room
+  varying vec4 vPane;
+  varying float vHouse; // 0 to 1, different for each building
+#endif
 #ifdef TOY_PAINT
   uniform float toyTime;
   varying vec4 vPaint; // rgb, and how much it glows (-1: not painted)
@@ -100,10 +108,23 @@ function install(): void {
 #if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER) || defined(TOY_TILES_LAID) || defined(TOY_BARK) || defined(TOY_TRACK)
   varying vec2 vRoad; // metres from the middle (or the water's edge), and along it
 #endif
+#ifdef TOY_CROSSING
+  attribute vec4 arms;
+  varying vec4 vArms; // whether there's a road off to +x, -x, +z and -z
+#endif
 `;
   chunk.uv_vertex += `
+#ifdef TOY_WINDOWS
+  vPane = pane;
+  // Every copy of a building has different people up late.
+  if (pane.x > 0.0) vPane.x = 1.0 + fract(pane.x * 7.31 + dot(modelMatrix[3].xz, vec2(0.0137, 0.0291)));
+  vHouse = fract(sin(dot(floor(modelMatrix[3].xz * 4.0), vec2(12.9898, 78.233))) * 43758.5453);
+#endif
 #if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER) || defined(TOY_TILES_LAID) || defined(TOY_BARK) || defined(TOY_TRACK)
   vRoad = uv;
+#endif
+#ifdef TOY_CROSSING
+  vArms = arms;
 #endif
 #ifdef TOY_PAINT
   vPaint = vec4(0.0, 0.0, 0.0, -1.0);
@@ -116,11 +137,25 @@ function install(): void {
 #endif
 `;
   chunk.uv_pars_fragment += `
+#ifdef TOY_WINDOWS
+  varying vec4 vPane;
+  varying float vHouse;
+  struct ToyNight { float dark; };
+  uniform ToyNight toyNight;
+  float toyPaneHash(vec2 p) {
+    vec3 q = fract(vec3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+  }
+#endif
 #ifdef TOY_PAINT
   varying vec4 vPaint;
 #endif
 #if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER) || defined(TOY_TILES_LAID) || defined(TOY_BARK) || defined(TOY_TRACK)
   varying vec2 vRoad;
+#endif
+#ifdef TOY_CROSSING
+  varying vec4 vArms;
 #endif
 #ifdef TOY_PAVED_ROOF
   uniform vec2 toyRoofAt;
@@ -206,12 +241,49 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
 #endif
 `;
   chunk.color_fragment += `
+#ifdef TOY_PLAIN_GREYS
+  // The kits' greys lean to purple; steel, stone and lead don't.
+  {
+    vec3 kit = diffuseColor.rgb;
+    float strong = max(kit.r, max(kit.g, kit.b)) - min(kit.r, min(kit.g, kit.b));
+    diffuseColor.rgb = mix(kit, vec3(dot(kit, vec3(0.3, 0.55, 0.15))) * vec3(1.02, 1.0, 0.96), 0.85 * (1.0 - smoothstep(0.16, 0.24, strong)));
+  }
+#endif
 #ifdef TOY_PAINT
   if (vPaint.a > -0.5) diffuseColor.rgb = vPaint.rgb;
 #endif
 `;
   // `normal` is the finished view-space normal by here, and the lighting hasn't been set up yet.
   chunk.emissivemap_fragment += `
+#ifdef TOY_WINDOWS
+  if (vPane.x > 0.5) {
+    float which = floor((vPane.x - 1.0) * 997.0 + 0.5);
+    vec2 cell = floor(vPane.yz);
+    vec2 room = vec2(floor(vPane.y / vPane.w), cell.y);
+    vec2 inRoom = vec2(fract(vPane.y / vPane.w), vPane.z - cell.y);
+    float who = toyPaneHash(room * 3.7 + which + 0.5);
+    float taste = toyPaneHash(room * 5.3 + which + 9.5);
+    // Glazing bars between the panes, as long as they're wide enough to see.
+    vec2 edge = abs(fract(vPane.yz) - 0.5) * 2.0;
+    vec2 thin = fwidth(vPane.yz) * 2.0;
+    vec2 bars = smoothstep(vec2(0.9) - thin, vec2(0.94) + thin * 0.5, edge);
+    float bar = max(bars.x, bars.y) * (1.0 - smoothstep(0.25, 0.6, max(thin.x, thin.y)));
+    // Curtains at the sides, or a blind part of the way down.
+    float drawn = 0.1 + 0.32 * fract(taste * 7.0);
+    float cloth = taste < 0.62 ? smoothstep(-0.02, 0.02, abs(inRoom.x - 0.5) - (0.5 - drawn)) : smoothstep(-0.02, 0.02, inRoom.y - (1.0 - drawn * 1.3));
+    vec3 weave = mix(vec3(0.62, 0.55, 0.44), taste < 0.3 ? vec3(0.42, 0.13, 0.1) : vec3(0.2, 0.27, 0.32), step(fract(taste * 13.0), 0.5));
+    if (taste < 0.62) weave *= 0.75 + 0.25 * sin(inRoom.x * 95.0) * (1.0 - smoothstep(0.02, 0.06, fwidth(inRoom.x)));
+    float on = smoothstep(0.0, 0.05, toyNight.dark - (0.3 + who * 1.25));
+    // The room: lit from the ceiling, by a lamp in a corner, or by the television.
+    vec2 lamp = inRoom - vec2(0.25 + 0.5 * fract(who * 31.0), 0.72);
+    vec3 glow = fract(who * 57.0) < 0.1 ? vec3(0.4, 0.62, 1.0) * 0.55 : mix(vec3(1.0, 0.62, 0.3), vec3(1.0, 0.78, 0.5), fract(taste * 23.0));
+    glow *= 0.34 + 0.95 * exp(-dot(lamp, lamp) * 5.0);
+    diffuseColor.rgb = mix(mix(vec3(0.016, 0.02, 0.024), weave * 0.4, cloth), diffuseColor.rgb * 0.7, bar);
+    totalEmissiveRadiance = glow * mix(vec3(1.0), weave * 0.95, cloth) * on * (1.0 - bar) * 0.85;
+    roughnessFactor = mix(0.07, 0.6, bar);
+    metalnessFactor = 0.0;
+  }
+#endif
 #ifdef TOY_LUMINOUS
   // Glow-in-the-dark plastic lights up all through, so it's brightest where you look into the thick of it, and dim at its edges.
   {
@@ -308,6 +380,70 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
       #endif
       tall += (speck * 0.006 + toyNoise(on * 3.1).x * 0.006) * mix(0.3, 1.0, close);
       roughnessFactor = 0.93;
+    #endif
+    #ifdef TOY_HOUSE
+      // The building kits: render or brick walls, tiled roofs, and shrubs by the door (see 'glaze' for which is which).
+      float kind = floor(0.5 - vPane.x);
+      float speck = toyNoise(on * 11.0).x * 0.55 + toyNoise(on * 37.0).x * 0.45;
+      float also = fract(vHouse * 57.31);
+      float upright = 1.0 - smoothstep(0.4, 0.75, side.y);
+      float level = c.g; // how light the kit has it
+      if (kind > 0.5 && kind < 1.5 && upright > 0.5) {
+        #ifdef TOY_HOUSE_HOMELY
+        if (vHouse < 0.42) {
+          float row = floor(on.y / 0.16);
+          float along = on.x / 0.46 + 0.5 * mod(row, 2.0);
+          vec2 brick = vec2(floor(along), row);
+          vec2 inside = vec2(fract(along) * 0.46, on.y - row * 0.16);
+          vec2 rim = min(inside, vec2(0.46, 0.16) - inside);
+          float seen = 1.0 / (1.0 + px * 26.0);
+          float joint = (1.0 - smoothstep(0.008, 0.018 + px, min(rim.x, rim.y))) * seen;
+          vec3 fired = also < 0.6 ? mix(vec3(0.21, 0.088, 0.06), vec3(0.28, 0.135, 0.085), also / 0.6) : vec3(0.4, 0.33, 0.225);
+          c = fired * (0.35 + 0.72 * level) * mix(1.0, 0.68 + 0.64 * toyHash(brick), seen);
+          c = mix(c, vec3(0.36, 0.33, 0.29), joint * 0.75);
+          tall -= joint * 0.006;
+        } else {
+          c *= also < 0.45 ? vec3(0.86, 0.85, 0.82) : also < 0.75 ? vec3(0.86, 0.77, 0.6) : also < 0.88 ? vec3(0.72, 0.77, 0.78) : vec3(0.8, 0.62, 0.5);
+        }
+        #else
+          c *= vec3(0.84, 0.83, 0.8);
+        #endif
+      }
+      #ifdef TOY_HOUSE_HOMELY
+      if (kind > 1.5 && kind < 2.5) {
+        vec3 clay = also < 0.38 ? vec3(0.085, 0.093, 0.107) : also < 0.72 ? vec3(0.25, 0.092, 0.05) : also < 0.88 ? vec3(0.135, 0.088, 0.062) : vec3(0.075, 0.105, 0.078);
+        c = clay * (0.55 + 0.75 * level);
+        if (side.y < 0.97) on = vec2(side.x > side.z ? toyAt.z : toyAt.x, toyAt.y / max(length(toyUp.xz), 0.2));
+        float row = floor(on.y / 0.33);
+        float lap = on.y / 0.33 - row;
+        float along = on.x / 0.28 + 0.5 * mod(row, 2.0) + 0.06 * toyHash(vec2(row, 3.0));
+        float id = toyHash(vec2(floor(along), row));
+        float side2 = min(fract(along), 1.0 - fract(along));
+        float blurred = step(0.2, side.y) / (1.0 + px * 36.0); // (no tiles on the ends of it)
+        float shade = max(1.0 - smoothstep(0.02, 0.1 + px * 3.0, lap - 0.05 * id), 0.75 * (1.0 - smoothstep(0.015, 0.05 + px * 3.0, side2)));
+        c *= (0.72 + 0.5 * id * blurred + 0.25 * (1.0 - blurred)) * (1.0 - 0.62 * shade * blurred);
+        c = mix(c, vec3(0.13, 0.135, 0.065), smoothstep(0.62, 0.8, toyNoise(on * 3.3 + 31.0).x * 0.62 + cloudy * 0.38) * 0.5);
+        tall += (lap * -0.02 + id * 0.006 - shade * 0.006) * blurred;
+      }
+      #endif
+      if (kind > 2.5) {
+        // Shrubs: clumps of leaves, dark in between.
+        float clump = toyNoise(on * 3.1 + 5.0).x * 0.4 + toyNoise(on * 9.0).x * 0.35 + toyNoise(on * 26.0).x * 0.25;
+        c = vec3(0.055, 0.095, 0.028) * (0.35 + 1.5 * clump) * (0.6 + 0.7 * clamp(toyUp.y, 0.0, 1.0));
+        tall += clump * 0.09;
+      } else {
+        c *= mix(1.0, 0.86 + speck * 0.28, close) * (0.8 + 0.38 * cloudy);
+        float stray = on.x + (toyNoise(on * vec2(2.3, 0.9) + 17.0).x - 0.5) * 0.45;
+        float runs = smoothstep(0.46, 0.8, toyNoise(vec2(stray * 1.7, on.y * 0.16 + toyNoise(vec2(on.x * 0.83, 3.0)).x * 5.0)).x * 0.6 + toyNoise(vec2(stray * 6.5, on.y * 0.35 + toyNoise(vec2(on.x * 2.9, 8.0)).x * 6.0) + 4.0).x * 0.4);
+        c *= 1.0 - runs * 0.13 * upright;
+        tall += speck * 0.003 * close;
+      }
+      roughnessFactor = 0.9;
+      if (vPane.x > 0.5) {
+        c = diffuseColor.rgb;
+        tall = 0.0;
+        roughnessFactor = 0.07;
+      }
     #endif
     #ifdef TOY_THATCH
       #if TOY_THATCH > 0
@@ -688,14 +824,33 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
       {
         // Its edge is wherever the verge has got to, not a ruled line.
         float crumble = (toyNoise(at * 0.9).x - 0.5) * 0.9 + (toyNoise(at * 4.3).x - 0.5) * 0.45 + (toyNoise(at * 17.0).x - 0.5) * 0.22 * toyNear;
-        float inside = TOY_ROAD - abs(vRoad.x) + crumble * TOY_ROAD_RAGGED;
+        float within = TOY_ROAD - abs(vRoad.x);
+        float across = abs(vRoad.x);
+        float wheels = 1.0;
+        #ifdef TOY_CROSSING
+          // Where roads meet: vRoad is metres from the middle of it. The corners are rounded off.
+          vec2 off = abs(vRoad);
+          bool armX = (vRoad.x > 0.0 ? vArms.x : vArms.y) > 0.5;
+          bool armZ = (vRoad.y > 0.0 ? vArms.z : vArms.w) > 0.5;
+          const float ROUND = 4.0;
+          vec2 corner = off - (TOY_ROAD + ROUND);
+          if (armX && armZ) within = max(corner.x, corner.y) < 0.0 ? length(corner) - ROUND : TOY_ROAD - min(off.x, off.y);
+          else within = TOY_ROAD - (armX ? off.y : armZ ? off.x : max(off.x, off.y));
+          across = off.x > off.y ? off.y : off.x;
+          wheels = smoothstep(TOY_ROAD - 2.0, TOY_ROAD + 2.0, max(off.x, off.y));
+          // Which one has right of way: the one that goes straight on.
+          bool majorX = vArms.x + vArms.y > 1.5;
+          vec2 way = majorX ? vRoad : vRoad.yx; // along it, and across it
+          bool minor = abs(way.y) > TOY_ROAD - 0.2;
+        #endif
+        float inside = within + crumble * TOY_ROAD_RAGGED;
         if (inside < 0.0) discard;
         float worn = toyNoise(at * 2.7 + 9.0).x * 0.6 + toyNoise(at * 11.0).x * 0.4;
         #ifdef TOY_ROAD_TARMAC
           float gritty = (1.0 - smoothstep(TOY_ROAD_RAGGED * 0.5, TOY_ROAD_RAGGED * 1.5 + 0.001, inside)) * step(0.01, TOY_ROAD_RAGGED);
           // Darker where tyres have polished it, paler between, and patched here and there.
-          float lane = abs(abs(vRoad.x) - TOY_ROAD * 0.5);
-          float tyres = smoothstep(0.55, 0.0, abs(lane - 0.95));
+          float lane = abs(across - TOY_ROAD * 0.5);
+          float tyres = smoothstep(0.55, 0.0, abs(lane - 0.95)) * wheels;
           float patched = smoothstep(0.62, 0.64, toyNoise(at * vec2(0.11, 0.13) + 31.0).x);
           vec3 tar = TOY_ROAD_TARMAC * (0.82 + 0.36 * earth.r * 1.25) * (1.0 + (worn - 0.5) * 0.24) * mix(1.0, 0.86, tyres) * mix(1.0, 0.8, patched);
           // Cracks, filled with tar: one across a stretch here and there, and some running along it.
@@ -707,8 +862,18 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
           float ends = smoothstep(2.9, 2.3, max(abs(in02.x), abs(in02.y))) * step(0.5, toyHash(stretch + 14.0));
           tar *= 1.0 - 0.42 * ends * (1.0 - smoothstep(0.012, 0.028 + 0.0012 * toyFar, crack));
           float paint = 0.0;
-          float dash = smoothstep(0.06, 0.0, abs(vRoad.x) - TOY_ROAD_LINE) * step(fract(vRoad.y / 9.0), 0.4);
-          float side = smoothstep(0.05, 0.0, abs(abs(vRoad.x) - (TOY_ROAD - 0.75)) - TOY_ROAD_LINE * 0.7);
+          #ifdef TOY_CROSSING
+            float dash = minor
+              ? smoothstep(0.06, 0.0, abs(way.x) - TOY_ROAD_LINE) * step(TOY_ROAD + 0.9, abs(way.y))
+              : smoothstep(0.06, 0.0, abs(way.y) - TOY_ROAD_LINE) * step(fract(way.x / 4.5 + 0.3), 0.4);
+            // Give way: two broken lines across your side of the road (which is the left).
+            float mine = (way.x > 0.0 ? 1.0 : -1.0) * (way.y > 0.0 ? 1.0 : -1.0) * (majorX ? -1.0 : 1.0);
+            float yield = abs(abs(abs(way.y) - TOY_ROAD - 0.35) - 0.22) - 0.1;
+            if (mine > 0.0 && abs(way.x) < TOY_ROAD - 0.85) dash = max(dash, smoothstep(0.05, 0.0, yield) * step(fract(way.x / 0.95), 0.64));
+          #else
+            float dash = smoothstep(0.06, 0.0, abs(vRoad.x) - TOY_ROAD_LINE) * step(fract(vRoad.y / 9.0), 0.4);
+          #endif
+          float side = smoothstep(0.05, 0.0, abs(within - 0.75) - TOY_ROAD_LINE * 0.7);
           #ifdef TOY_ROAD_NO_EDGES
             side = 0.0;
           #endif
@@ -727,8 +892,8 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
           #endif
         #else
           // Two ruts, damp at the bottom, with a crown between them that's drier and has weeds on it.
-          float rut = smoothstep(0.62, 0.1, abs(abs(vRoad.x + (toyNoise(at * 0.21).x - 0.5) * 0.7) - 0.92));
-          float weeds = smoothstep(0.55, 0.0, abs(vRoad.x) - 0.1) + smoothstep(1.1, 0.0, inside);
+          float rut = smoothstep(0.62, 0.1, abs(abs(across + (toyNoise(at * 0.21).x - 0.5) * 0.7) - 0.92)) * wheels;
+          float weeds = smoothstep(0.55, 0.0, across - 0.1) * wheels + smoothstep(1.1, 0.0, inside);
           weeds *= smoothstep(0.42, 0.62, worn + lush * 0.35 - 0.1);
           diffuseColor.rgb *= mix(1.08, 0.62, rut);
           #ifdef TOY_WINTER
@@ -754,7 +919,7 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
 #endif
 `;
   // Shared by every material with ground on it. (A plain object: three.js leaves those shared.)
-  for (const lit of [THREE.ShaderLib.standard, THREE.ShaderLib.physical]) Object.assign(lit.uniforms, { toySoil: { value: soil }, toyMeadow: { value: meadowShade.value } });
+  for (const lit of [THREE.ShaderLib.standard, THREE.ShaderLib.physical]) Object.assign(lit.uniforms, { toySoil: { value: soil }, toyMeadow: { value: meadowShade.value }, toyNight: { value: nightfall } });
   // Snow isn't glossy, whatever it's lying on.
   chunk.lights_physical_fragment += `
 #ifdef TOY_REGOLITH
@@ -775,6 +940,21 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
 `;
 }
 install();
+
+/**
+ * For one of the building kits' materials (see `glaze`): rooms behind its windows, and walls that have
+ * stood in the rain. A `homely` one also has bricks or render in a colour of its own, and a tiled roof.
+ */
+export function builtDetail<T extends THREE.Material>(mat: T, homely: boolean): T {
+  define(mat, { TOY_PLAIN_GREYS: '', TOY_WINDOWS: '', TOY_AGED: '', TOY_HOUSE: '', ...(homely ? { TOY_HOUSE_HOMELY: '' } : {}) });
+  return mat;
+}
+
+/** For the rest of the kits' materials: takes the purple out of their greys. */
+export function plainGreys<T extends THREE.Material>(mat: T): T {
+  define(mat, { TOY_PLAIN_GREYS: '' });
+  return mat;
+}
 
 /** Paints a geometry (in place) a palette colour, for materials with TOY_PAINT. `glow` above 0 lights it up. */
 export function paint<T extends THREE.BufferGeometry>(geo: T, color: PaintColor, glow = 0): T {
@@ -905,6 +1085,15 @@ export function roadDetail<T extends THREE.Material>(mat: T, half: number, look:
     ...(look.edges === false ? { TOY_ROAD_NO_EDGES: '' } : {}),
     ...(look.tarmac === undefined ? {} : { TOY_ROAD_TARMAC: glsl(look.tarmac) }),
   });
+  return mat;
+}
+
+/**
+ * Makes a `roadDetail` material into the place where roads meet. Its `uv` is metres from the middle
+ * (x and z), and its `arms` (a vec4 attribute) say whether there's a road off to +x, -x, +z and -z.
+ */
+export function crossingDetail<T extends THREE.Material>(mat: T): T {
+  define(mat, { TOY_CROSSING: '' });
   return mat;
 }
 

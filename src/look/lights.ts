@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CHRISTMAS } from '../core/season';
 import { mulberry32 } from '../utils/rng';
-import { glare } from './film';
+import { glare, nightfall } from './film';
 import { sharedSky, SKY_GLSL } from './skyColor';
 
 /**
@@ -211,4 +211,103 @@ export function moonDisc(size: number): THREE.Sprite {
   const moon = new THREE.Sprite(mat);
   moon.scale.setScalar(size);
   return moon;
+}
+
+/** A unit square, whose `uv` says which corner is which. */
+function square(corner: (x: number, y: number) => number[]): THREE.BufferGeometry {
+  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(corners.flatMap(([x, y]) => corner(x, y)), 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(corners.flat(), 2));
+  geometry.setIndex([0, 2, 1, 0, 3, 2]);
+  return geometry;
+}
+
+/** Standing up straight, and how dark it is: lamps come on one by one at dusk, and go out for good if they're knocked over. */
+const LAMP_VERTEX = /* glsl */ `
+struct Night { float dark; };
+uniform Night night;
+uniform float size;
+varying vec2 vAt;
+varying float vOn;
+varying float vFar;
+void main() {
+  vAt = uv;
+  #ifdef USE_INSTANCING
+    mat4 stands = modelMatrix * instanceMatrix;
+  #else
+    mat4 stands = modelMatrix;
+  #endif
+  float tall = length(stands[1].xyz);
+  float late = fract(stands[3].x * 0.137 + stands[3].z * 0.071) * 0.12;
+  vOn = smoothstep(0.32 + late, 0.36 + late, night.dark) * smoothstep(0.97, 0.995, stands[1].y / tall);
+  vec4 seen = viewMatrix * stands * vec4(position, 1.0);
+  vFar = -seen.z;
+  #ifdef FACES_YOU
+    seen.xy += uv * tall * size;
+    seen.xyz *= 1.0 - min(0.4 / max(vFar, 0.5), 0.5); // nearer, clear of the lamp's own casing
+  #endif
+  gl_Position = vOn < 0.001 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * seen;
+}`;
+
+/**
+ * What a street lamp gives off once it's dark: a pool of light on the road under it, and the lit
+ * lamp with the glow round it. To be put on a lamp post (and instanced along with it) whose foot is
+ * at the origin; `lamp` is where the lamp is, and `reach` how far the light gets, both in the lamp
+ * post's own units.
+ */
+export function streetLight(lamp: THREE.Vector3, reach: number, color: THREE.ColorRepresentation = 0xffbf78): THREE.Group {
+  const uniforms = { night: { value: nightfall }, glare, color: { value: new THREE.Color(color) }, size: { value: reach * 0.16 } };
+  const shared = { uniforms, vertexShader: LAMP_VERTEX, transparent: true, depthWrite: false };
+  // The pool makes whatever it falls on brighter, in its own colours, as light does.
+  const pool = new THREE.Mesh(
+    square((x, y) => [lamp.x + x * reach, 0.017, lamp.z + y * reach]),
+    new THREE.ShaderMaterial({
+      ...shared,
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.DstColorFactor,
+      blendDst: THREE.OneFactor,
+      blendSrcAlpha: THREE.ZeroFactor,
+      blendDstAlpha: THREE.OneFactor,
+      fragmentShader: /* glsl */ `
+      uniform vec3 color;
+      varying vec2 vAt;
+      varying float vOn;
+      void main() {
+        float d = length(vAt);
+        gl_FragColor = vec4(color * vOn * 9.0 / pow(1.0 + 5.0 * d * d, 1.5) * (1.0 - smoothstep(0.5, 1.0, d)), 1.0);
+      }`,
+    }),
+  );
+  const glow = new THREE.Mesh(
+    square(() => lamp.toArray()),
+    new THREE.ShaderMaterial({
+      ...shared,
+      defines: { FACES_YOU: '' },
+      side: THREE.DoubleSide,
+      forceSinglePass: true,
+      blending: THREE.AdditiveBlending,
+      fragmentShader: /* glsl */ `
+      uniform vec3 color;
+      uniform float glare;
+      varying vec2 vAt;
+      varying float vOn;
+      varying float vFar;
+      void main() {
+        float d = length(vAt);
+        // From far off it's still a point of light, so the middle grows to stay about a pixel across.
+        float core = 0.07 + vFar * 0.0011;
+        float light = 3.5 * (1.0 - smoothstep(core * 0.55, core, d)) + 0.5 * exp(-d * 9.0) + 0.1 * exp(-d * 3.2);
+        gl_FragColor = vec4(mix(color, vec3(1.0, 0.93, 0.8), 1.0 - smoothstep(0.0, core, d)) * light * vOn * glare * (1.0 - smoothstep(0.75, 1.0, d)), 1.0);
+      }`,
+    }),
+  );
+  const out = new THREE.Group();
+  for (const [mesh, order] of [[pool, 1], [glow, 4]] as const) {
+    mesh.renderOrder = order;
+    mesh.userData.noShadow = true;
+    mesh.geometry.boundingSphere = new THREE.Sphere(lamp.clone().multiplyScalar(0.5), reach * 1.5);
+    out.add(mesh);
+  }
+  return out;
 }

@@ -16,6 +16,9 @@ import { Bunker } from './Bunker';
 import { LandmarkSet } from './LandmarkBuilders';
 import { SITES, isInLandmark, siteToWorld, siteLocalHalf, enemyArmyAt, type Site } from './Landmarks';
 import type { SquadSpawn } from '../entities/TroopManager';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { streetLight } from '../look/lights';
+import { crossingDetail } from '../look/shader';
 import { mulberry32 } from '../utils/rng';
 import { randRange } from '../utils/math';
 import { ENEMY_ARMY_COLOR, ARMY_RED, ARMY_TAN, ARMY_BLUE, plastic } from '../utils/plastic';
@@ -106,8 +109,8 @@ export function generateWorld(
   hitRegistry: HitRegistry,
   assets: AssetLibrary,
 ): WorldContent {
-  placeRoads(scene);
   const highways = planHighways();
+  placeRoads(scene, highways);
   setSurfaceRoads(highways);
   scene.add(buildHighwayMeshes(highways));
   if (!JUNGLE && !KNIGHTS) placePowerLines(scene, assets, highways);
@@ -241,8 +244,13 @@ function planSquads(bunkers: Bunker[], holds: HoldFor): SquadSpawn[] {
   return squads;
 }
 
-function placeRoads(scene: THREE.Scene): void {
+/** How far out from the middle of a crossroads its surface goes: past the corners, which are rounded off. */
+const CROSSING_REACH = ROAD_WIDTH / 2 + 5;
+
+function placeRoads(scene: THREE.Scene, highways: Polyline[]): void {
   const material = roadSurface(ROAD_WIDTH, 0.1);
+  const crossing = crossingDetail(roadSurface(ROAD_WIDTH, 0.1));
+  const crossings: THREE.BufferGeometry[] = [];
 
   for (const town of TOWNS) {
     for (const road of town.roads) {
@@ -259,7 +267,38 @@ function placeRoads(scene: THREE.Scene): void {
       mesh.receiveShadow = true;
       scene.add(underfoot(mesh));
     }
+    // Where two streets cross, or a highway comes in: one surface over all of them, with its own markings.
+    for (const x of town.crossXs) {
+      for (const z of town.streetZs) {
+        const joined = (side: number) =>
+          side * (town.cx - x) > 1 || Math.abs(x - town.cx) < 1 ||
+          highways.some((path) => [path[0], path[path.length - 1]].some((end) => Math.abs(end.y - z) < 3 && Math.abs(end.x - (x + side * (ROAD_WIDTH / 2 - 8))) < 3));
+        crossings.push(crossingGeometry(x, z, [joined(1), joined(-1), true, true]));
+      }
+    }
   }
+  if (!crossings.length) return;
+  const laid = new THREE.Mesh(mergeGeometries(crossings), crossing);
+  laid.receiveShadow = true;
+  scene.add(underfoot(laid));
+}
+
+/** The surface of a crossroads, just clear of the roads that meet there. `arms`: whether there's one to +x, -x, +z and -z. */
+function crossingGeometry(x: number, z: number, arms: boolean[]): THREE.BufferGeometry {
+  const cells = 14;
+  const geometry = new THREE.PlaneGeometry(CROSSING_REACH * 2, CROSSING_REACH * 2, cells, cells).rotateX(-Math.PI / 2);
+  const { position, uv } = geometry.attributes;
+  const street = heightAt(x, z);
+  const flags = new Float32Array(position.count * 4);
+  for (let i = 0; i < position.count; i++) {
+    const [dx, dz] = [position.getX(i), position.getZ(i)];
+    uv.setXY(i, dx, dz);
+    position.setXYZ(i, x + dx, Math.max(street, surfaceHeightAt(x + dx, z + dz)) + 0.115, z + dz);
+    flags.set(arms.map(Number), i * 4);
+  }
+  geometry.setAttribute('arms', new THREE.BufferAttribute(flags, 4));
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 /**
@@ -357,8 +396,9 @@ function dressTowns(world: RAPIER.World, scene: THREE.Scene, hitRegistry: HitReg
   }
 
   const staticBody = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-  const lamps = byChunk(lights).flatMap((chunk) =>
-    toppleInstances(world, scene, hitRegistry, staticBody, assets.template('prop', 'light-square'), chunk, LAMP_SIZE));
+  const post = assets.clone('prop', 'light-square');
+  post.add(streetLight(new THREE.Vector3(0, 0.572, -0.163), 0.95));
+  const lamps = byChunk(lights).flatMap((chunk) => toppleInstances(world, scene, hitRegistry, staticBody, post, chunk, LAMP_SIZE));
   return { cars, lamps };
 }
 
