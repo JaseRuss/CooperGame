@@ -14,9 +14,10 @@ import { frost, pavedMaterial } from '../look/ground';
 import { flyingFlag } from '../look/flag';
 import { ridgeTent } from './tent';
 import { bagWall, crate, drum } from './stores';
+import { fitOut } from './workshop';
 import type { Roof } from '../look/shader';
 import { addShelter } from '../look/Snowfall';
-import { canvasCloth, ironwork, masonry, sacking, timber, windowGlass } from '../look/aged';
+import { canvasCloth, ironwork, masonry, sacking, timber } from '../look/aged';
 import { beamMaterial, lampGlow, shining } from '../look/lights';
 
 const WALL_RADIUS = BASE_RADIUS + 5;
@@ -765,7 +766,6 @@ export class HomeBase {
     const yellow = plastic(0xffcc33);
     const black = plastic(0x222222);
     const red = plastic(0xc0392b);
-    const wood = timber(WOOD);
     const EAVE = 5.2;
     const RISE = 2.8; // arch height above the eaves
     const b = new PartBuilder();
@@ -818,7 +818,9 @@ export class HomeBase {
     for (const s of [-1, 1]) {
       const side = new THREE.Group();
       const sheet = ironwork(0x59654a, 0.75).clone();
-      const glass = windowGlass().clone();
+      // (Old, dusty glass, that you can see the sky through, and that lets the sun in.)
+      const glass = new THREE.MeshStandardMaterial({ color: 0xa9b8b4, roughness: 0.12, transparent: true, opacity: 0.24, depthWrite: false });
+      const panes = new PartBuilder();
       const kerb = masonry(0xa99f86).clone();
       const [postMat, footMat, stripeA, stripeB] = [green, dark, yellow, black].map((m) => m.clone());
       const x = s * (HALF_W + 0.32);
@@ -841,8 +843,9 @@ export class HomeBase {
       // Window band: panes between mullions, set into each bay between frames.
       for (let i = 0; i < 4; i++) {
         const z = -HALF_L + 2 + i * 4;
-        w.add(new THREE.BoxGeometry(0.06, 1.1, 3.1), glass, x, 4.35, z);
-        w.add(new THREE.BoxGeometry(0.14, 1.1, 0.12), sheet, x, 4.35, z);
+        panes.add(new THREE.PlaneGeometry(3.1, 1.1).rotateY(-s * (Math.PI / 2)), glass, x, 4.35, z);
+        for (const dz of [-0.78, 0, 0.78]) w.add(new THREE.BoxGeometry(0.1, 1.1, dz ? 0.05 : 0.12), sheet, x, 4.35, z + dz);
+        w.add(new THREE.BoxGeometry(0.1, 0.05, 3.1), sheet, x, 4.35, z);
       }
       w.add(new THREE.BoxGeometry(0.16, 0.1, len), sheet, x, 3.85, 0); // sill
       // Vertical corrugation ribs on both faces.
@@ -850,30 +853,20 @@ export class HomeBase {
         for (const f of [-1, 1]) w.add(new THREE.BoxGeometry(0.05, 3.2, 0.12), sheet, x + f * 0.08, 2.2, z);
       }
       w.buildInto(side);
+      panes.buildInto(side, false, false);
       bay.add(side);
-      this.bayWalls.push({ side: s, x, materials: [sheet, glass, kerb, postMat, footMat, stripeA, stripeB], opacity: 1 });
+      this.bayWalls.push({ side: s, x, materials: [sheet, kerb, postMat, footMat, stripeA, stripeB], opacity: 1 });
       this.solid(...this.bayToBase(yaw, x, EAVE / 2, 0), 0.25, EAVE / 2, HALF_L, yaw);
     }
     this.bayFrame = bay;
     this.bayHalf = { x: HALF_W, z: HALF_L };
 
-    // Workbenches down each side with toolboxes, a vice and pegboards of tools.
+    // Benches, tools and spares down each side.
     const kit = new PartBuilder();
     for (const s of [-1, 1]) {
       const x = s * (HALF_W - 0.9);
       for (const z of [-4.5, 4.5]) {
-        kit.add(new THREE.BoxGeometry(1.1, 0.12, 3.2), wood, x, 1.0, z);
-        for (const dz of [-1.4, 1.4]) for (const dx of [-0.45, 0.45]) kit.add(new THREE.BoxGeometry(0.08, 1.0, 0.08), steel, x + dx, 0.5, z + dz);
-        kit.add(new THREE.BoxGeometry(1.0, 0.08, 3.0), wood, x, 0.3, z); // lower shelf
-        kit.add(new THREE.BoxGeometry(0.6, 0.45, 0.9), red, x, 1.3, z - 0.8); // toolbox
-        kit.add(new THREE.BoxGeometry(0.62, 0.06, 0.92), black, x, 1.4, z - 0.8);
-        kit.add(new THREE.BoxGeometry(0.3, 0.25, 0.25), steel, x - s * 0.25, 1.2, z + 0.9); // vice
-        kit.add(new THREE.BoxGeometry(0.1, 1.6, 3.0), wood, s * (HALF_W - 0.25), 2.3, z); // pegboard
-        for (let t = 0; t < 5; t++) {
-          const tz = z - 1.1 + t * 0.55;
-          kit.add(new THREE.BoxGeometry(0.06, 0.5 + (t % 2) * 0.2, 0.08), t % 2 ? red : steel, s * (HALF_W - 0.33), 2.4, tz);
-          kit.add(new THREE.BoxGeometry(0.06, 0.12, 0.26), steel, s * (HALF_W - 0.33), 2.7 + (t % 2) * 0.1, tz);
-        }
+        fitOut(kit, s * (HALF_W - 0.22), z, (z > 0 ? 0 : 1) + (s > 0 ? 2 : 0));
         this.solid(...this.bayToBase(yaw, x, 0.6, z), 0.55, 0.6, 1.6, yaw);
       }
       // Air-hose reel on a middle post.

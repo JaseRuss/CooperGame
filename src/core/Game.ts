@@ -445,6 +445,8 @@ export class Game {
   private readonly splitDivider: HTMLDivElement;
   private dividerOrientation: 'vertical' | 'horizontal' | null = null;
   private familyBases: FamilyBase[] = [];
+  /** The light of the lamps in the repair bay: it's in whichever one a player's in or near (the rest only glow). */
+  private readonly bayLight = new THREE.PointLight(0xffd6a0, 0, 24, 2);
   private highways: Polyline[] = [];
   private enemyBases: EnemyBase[] = [];
   private announcedBases = new Set<EnemyBase>();
@@ -693,6 +695,7 @@ export class Game {
       const kind = index === 0 || index === 2 || index === 6 ? 'motorbike' : fb.info.x === 0 || fb.info.z === 0 ? 'jeep' : 'chopper';
       this.addHomeStation(fb, content.highways, kind);
     }
+    this.scene.add(this.bayLight);
     layFooting(this.scene);
     const built = builtOver(this.world);
     this.atmosphere.sow(
@@ -3621,6 +3624,16 @@ export class Game {
     if (this.player2) {
       const p2Home = nearestFriendlyBase(this.player2.position.x, this.player2.position.z);
       if (this.atHome(this.player2.position) && !(this.warfront?.isBesieged(p2Home) ?? false) && this.player2.health < this.player2.maxHealth) repairingAt.add(p2Home);
+    }
+    const near = [this.player1, ...(this.player2 ? [this.player2] : [])].map((p) => nearestFriendlyBase(p.position.x, p.position.z)).find((b, i) => {
+      const p = (i ? this.player2 : this.player1)?.position as THREE.Vector3;
+      return Math.hypot(b.x - p.x, b.z - p.z) < 60;
+    });
+    this.bayLight.intensity = near ? 62 : 0;
+    if (near) {
+      // (Hung towards the back, so that it catches the tail of a tank that's facing the gate.)
+      const gate = this.familyBases.find((b) => b.info === near)?.gate ?? 0;
+      this.bayLight.position.set(near.x - Math.cos(gate) * 3, surfaceHeightAt(near.x, near.z) + 5.6, near.z - Math.sin(gate) * 3);
     }
     for (const fb of this.familyBases) {
       // The bay walls fade for whichever player is nearer.
