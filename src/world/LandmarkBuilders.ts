@@ -64,15 +64,15 @@ function box(w: number, h: number, d: number, mat: THREE.Material, parent: THREE
   return m;
 }
 
-/** A flat, ground-hugging surface: tarmac, or with `slab` concrete in slabs that wide. */
-function flat(w: number, d: number, color: number, parent: THREE.Object3D, x: number, y: number, z: number, slab = 0): THREE.Mesh {
+/** A flat, ground-hugging surface: tarmac, or with `slab` concrete in slabs that wide (and `edge`: see `pavedMaterial`). */
+function flat(w: number, d: number, color: number, parent: THREE.Object3D, x: number, y: number, z: number, slab = 0, edge?: string): THREE.Mesh {
   const under = { polygonOffset: true, polygonOffsetFactor: -0.3, polygonOffsetUnits: -2 };
   const geo = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
   // Across it and along it, in metres, along being whichever way it's longer.
   const at = geo.attributes.position;
   const uv = geo.attributes.uv;
   for (let i = 0; i < at.count; i++) uv.setXY(i, w > d ? at.getZ(i) : at.getX(i), w > d ? at.getX(i) : at.getZ(i));
-  const m = new THREE.Mesh(geo, slab ? pavedMaterial(slab, { color, ...under }) : roadMaterial(Math.min(w, d), { tarmac: color, line: 0, edges: false, ragged: 0.16 }, under));
+  const m = new THREE.Mesh(geo, slab ? pavedMaterial(slab, { color, ...under }, undefined, undefined, edge) : roadMaterial(Math.min(w, d), { tarmac: color, line: 0, edges: false, ragged: 0.16 }, under));
   m.position.set(x, y, z);
   m.receiveShadow = true;
   parent.add(underfoot(m));
@@ -292,7 +292,13 @@ export class LandmarkSet {
     flat(runwayLen, 40, ASPHALT, g, 0, 0.06, -70);
     flat(runwayLen - 120, 16, ASPHALT, g, 0, 0.06, -10);
     for (const x of [-runwayLen / 2 + 90, runwayLen / 2 - 90]) flat(16, 60, ASPHALT, g, x, 0.065, -40);
-    flat(APRON.halfX * 2, APRON.halfZ * 2, 0x8b8c86, g, 0, 0.06, APRON.z, 6);
+    // The apron: the grass is creeping in over its edges, but not where the roads come onto it.
+    const [cos, sin] = [Math.cos(g.rotation.y).toFixed(4), Math.sin(g.rotation.y).toFixed(4)];
+    const off = `(p - vec2(${g.position.x.toFixed(2)}, ${g.position.z.toFixed(2)}))`;
+    const alongX = `dot(${off}, vec2(${cos}, -(${sin})))`;
+    const alongZ = `(dot(${off}, vec2(${sin}, ${cos})) - ${APRON.z.toFixed(1)})`;
+    const roads = `max(${(SITE_ROAD_WIDTH / 2).toFixed(1)} - abs(${alongX} - ${AIRPORT_ACCESS_X.toFixed(1)}), ${(SITE_ROAD_WIDTH / 2).toFixed(1)} - abs(${alongZ}))`;
+    flat(APRON.halfX * 2, APRON.halfZ * 2, 0x8b8c86, g, 0, 0.06, APRON.z, 6, `max(min(${APRON.halfX.toFixed(1)} - abs(${alongX}), ${APRON.halfZ.toFixed(1)} - abs(${alongZ})), ${roads})`);
 
     // Landside access road (front edge → apron, between the hangars and the tower) and service
     // roads from each end of the site to the apron: these are where the highways join.

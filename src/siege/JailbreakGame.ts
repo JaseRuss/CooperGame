@@ -199,7 +199,7 @@ export class JailbreakGame {
     this.sun = new THREE.DirectionalLight(0xa8bcff, 2.2);
     this.sun.castShadow = true;
     this.scene.add(this.sun, this.sun.target);
-    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { clouds: 0.4, hills: { tall: 0.05 }, shadows: { near: 24, far: 130 }, reflections: 1, film: { night: CHRISTMAS ? 0.95 : 1.55 } });
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { clouds: 0.4, sky: 1, hills: { tall: 0.05 }, shadows: { near: 24, far: 130 }, reflections: 1, film: { night: CHRISTMAS ? 0.95 : 1.55 } });
     // The stars, and the moon that the light's coming from.
     this.heavens.add(starField(3600, 640));
     const moon = moonDisc(128);

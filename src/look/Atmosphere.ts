@@ -21,6 +21,8 @@ export interface SkyLook {
   zenith?: number;
   /** How much of the sky the clouds cover, 0 to 1 (0: none). */
   clouds?: number;
+  /** Which clouds: each number has its own, so that no two levels have the same sky. */
+  sky?: number;
   /** Strength of the light and reflections that come from the whole sky, rather than the sun. */
   reflections?: number;
   /** What colour the ground throws back up (snow's, at Christmas). */
@@ -163,7 +165,7 @@ export class Atmosphere {
     fillSmoke(this.lens);
     if (!look.airless) {
       if (look.clouds !== 0) {
-        this.clouds = new Clouds(renderer, look.clouds ?? 0.5);
+        this.clouds = new Clouds(renderer, look.clouds ?? 0.5, look.sky);
         this.uniforms.cloudMap = this.clouds.map;
       }
       const triangle = new THREE.BufferGeometry();

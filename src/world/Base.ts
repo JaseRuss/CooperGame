@@ -19,6 +19,7 @@ import { fitOut } from './workshop';
 import type { Roof } from '../look/shader';
 import { addShelter } from '../look/Snowfall';
 import { canvasCloth, ironwork, masonry, sacking, timber } from '../look/aged';
+import { nightfall } from '../look/film';
 import { beamMaterial, lampGlow, shining } from '../look/lights';
 
 const WALL_RADIUS = BASE_RADIUS + 5;
@@ -987,7 +988,7 @@ export class HomeBase {
     const pulse = repairing ? 0.6 + 0.6 * Math.abs(Math.sin(this.time * 6)) : 0.2;
     this.beaconMaterial.emissiveIntensity = pulse;
     for (const b of this.beacons) b.rotation.y += dt * (repairing ? 8 : 0.5);
-    this.healRingMaterial.emissiveIntensity = repairing ? 0.7 + 0.5 * Math.sin(this.time * 4) : 0.5;
+    this.healRingMaterial.emissiveIntensity = repairing ? 0.7 + 0.5 * Math.sin(this.time * 4) : 0.5 * nightfall.dark; // (by day it's paint)
   }
 }
 

@@ -512,7 +512,7 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
         c *= (0.8 + 0.36 * id * seen + 0.18 * (1.0 - seen)) * (1.0 - 0.55 * shade * seen) * (0.8 + 0.4 * cloudy);
         c = mix(c, vec3(0.16, 0.165, 0.1), smoothstep(0.63, 0.82, toyNoise(on * 2.7 + 31.0).x * 0.62 + cloudy * 0.38) * 0.4);
         tall = (lap * -0.012 + id * 0.003 - shade * 0.004) * seen;
-        roughnessFactor = 0.62 + 0.2 * id;
+        roughnessFactor = 0.76 + 0.14 * (id - 0.5) * seen;
       } else if (side.y < 0.3 && light > 0.07) {
         float dirt = 1.0;
         if (c.r - c.b > 0.13) {
@@ -552,8 +552,8 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
         float wire = 1.0 - smoothstep(0.001, 0.003 + px, 0.083 - max(cell.x, cell.y));
         float frame2 = 1.0 - smoothstep(0.012, 0.02 + px, min(0.5 - sheet.x, 0.83 - sheet.y));
         c = mix(vec3(0.006, 0.009, 0.022), vec3(0.05, 0.055, 0.065), wire / (1.0 + px * 160.0));
-        c = mix(c, vec3(0.16), frame2 / (1.0 + px * 30.0));
-        roughnessFactor = mix(0.12, 0.5, frame2);
+        c = mix(c, vec3(0.085), frame2 / (1.0 + px * 60.0));
+        roughnessFactor = mix(0.16 + 0.2 * smoothstep(0.01, 0.1, px), 0.5, frame2);
       } else {
         roughnessFactor = 0.55;
       }
@@ -1045,8 +1045,24 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
           // Darker where tyres have polished it, paler between, and patched here and there.
           float lane = abs(across - TOY_ROAD * 0.5);
           float tyres = smoothstep(0.55, 0.0, abs(lane - 0.95)) * wheels;
-          float patched = smoothstep(0.62, 0.64, toyNoise(at * vec2(0.11, 0.13) + 31.0).x);
-          vec3 tar = TOY_ROAD_TARMAC * (0.82 + 0.36 * earth.r * 1.25) * (1.0 + (worn - 0.5) * 0.24) * mix(1.0, 0.86, tyres) * mix(1.0, 0.8, patched);
+          // (Where it's been dug up and mended: cut square, laid darker, and sealed round with tar.)
+          float patched = 0.0;
+          float seam = 0.0;
+          #ifndef TOY_CROSSING
+          {
+            float bay = floor(vRoad.y / 27.0);
+            vec4 dug = vec4(toyHash(vec2(bay, 1.0)), toyHash(vec2(bay, 2.0)), toyHash(vec2(bay, 3.0)), toyHash(vec2(bay, 4.0)));
+            float halfWide = min(TOY_ROAD * 0.5 - 0.35, 0.5 + 1.6 * dug.y);
+            float middle = (dug.z < 0.5 ? -1.0 : 1.0) * (TOY_ROAD * 0.5 + (fract(dug.z * 7.0) - 0.5) * (TOY_ROAD - 0.7 - 2.0 * halfWide));
+            vec2 from = vec2(abs(vRoad.x - middle) - halfWide, abs(vRoad.y - (bay + 0.35 + 0.3 * dug.w) * 27.0) - (0.8 + 5.0 * dug.w * dug.w));
+            float outside = max(from.x, from.y) + (toyNoise(at * 3.1).x - 0.5) * 0.09;
+            float soft = 0.02 + 0.0016 * toyFar;
+            float is = step(0.52, dug.x);
+            patched = is * (1.0 - smoothstep(-soft, soft, outside));
+            seam = is * (1.0 - smoothstep(0.03, 0.05 + soft, abs(outside))) * 0.05 / (0.05 + soft);
+          }
+          #endif
+          vec3 tar = TOY_ROAD_TARMAC * (0.82 + 0.36 * earth.r * 1.25) * (1.0 + (worn - 0.5) * 0.24) * mix(1.0, 0.86, tyres * (1.0 - 0.6 * patched)) * mix(1.0, 0.8, patched) * (1.0 - 0.5 * seam);
           // Cracks, filled with tar: one across a stretch here and there, and some running along it.
           vec2 stretch = vec2(floor(at / 6.3));
           vec2 in02 = at - (stretch + 0.5) * 6.3;
@@ -1259,6 +1275,25 @@ function keepWhenCloned(mat: THREE.Material): void {
 
 function shareTime(shader: { uniforms: Record<string, THREE.IUniform> }): void {
   shader.uniforms.toyTime = lookTime;
+}
+
+/**
+ * For a wire `radius` metres thick, in tubes. Past where it'd be thinner than a pixel, which breaks up
+ * into dashes that crawl as you move, it's drawn a pixel thick, but the fainter for it.
+ */
+export function spunThin<T extends THREE.Material>(mat: T, radius: number): T {
+  mat.transparent = true;
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = `varying float vSpun;\n${shader.vertexShader}`.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      float wide = max(1.0, distance((modelMatrix * vec4(position, 1.0)).xyz, cameraPosition) * ${(0.0007 / radius).toFixed(5)});
+      transformed += normalize(normal) * ${radius.toFixed(4)} * (wide - 1.0);
+      vSpun = 1.0 / wide;`,
+    );
+    shader.fragmentShader = `varying float vSpun;\n${shader.fragmentShader}`.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.a *= vSpun;');
+  };
+  return mat;
 }
 
 /** Lets a material take `paint`. (Not for materials with an `onBeforeCompile` of their own.) */

@@ -89,10 +89,10 @@ function noiseCube(): THREE.Data3DTexture {
  * Where the clouds are, and how tall each stands (r, in metres over their flat bases): every one is
  * a heap of round puffs, the big ones in the middle. Also how steep it is there (g: what to multiply
  * a height by to get the distance to the surface), and how big the puffs are (b). More `cover` is
- * more of them, and bigger.
+ * more of them, and bigger. Each `sky` is a different lot of them.
  */
-function heaps(cover: number): THREE.DataTexture {
-  const rng = mulberry32(311);
+function heaps(cover: number, sky: number): THREE.DataTexture {
+  const rng = mulberry32(311 + sky * 7919);
   const total = new Float32Array(GRID * GRID);
   const girth = new Float32Array(GRID * GRID);
   const cell = TILE / GRID;
@@ -309,7 +309,7 @@ export class Clouds {
   private strip = -1;
   private size = SIZES.high;
 
-  constructor(private readonly renderer: THREE.WebGLRenderer, cover: number) {
+  constructor(private readonly renderer: THREE.WebGLRenderer, cover: number, sky = 0) {
     const { width, height } = this.size;
     this.targets = [0, 1].map(
       () => new THREE.WebGLRenderTarget(width, height, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping }),
@@ -317,7 +317,7 @@ export class Clouds {
     this.material = new THREE.ShaderMaterial({
       vertexShader: 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: MARCH,
-      uniforms: { noise: { value: noiseCube() }, sun: { value: new THREE.Vector3(0, 1, 0) }, heaps: { value: heaps(cover) } },
+      uniforms: { noise: { value: noiseCube() }, sun: { value: new THREE.Vector3(0, 1, 0) }, heaps: { value: heaps(cover, sky) } },
       depthTest: false,
       depthWrite: false,
       toneMapped: false,

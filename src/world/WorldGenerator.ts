@@ -22,7 +22,7 @@ import type { SquadSpawn } from '../entities/TroopManager';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { streetLight } from '../look/lights';
 import { ironwork, timber } from '../look/aged';
-import { crossingDetail } from '../look/shader';
+import { crossingDetail, spunThin } from '../look/shader';
 import { mulberry32 } from '../utils/rng';
 import { randRange } from '../utils/math';
 import { ENEMY_ARMY_COLOR, ARMY_RED, ARMY_TAN, ARMY_BLUE, plastic } from '../utils/plastic';
@@ -423,7 +423,7 @@ function placePowerLines(scene: THREE.Scene, highways: Polyline[]): void {
 
   const poles: THREE.Matrix4[] = [];
   const wires = new PartBuilder();
-  const wireMat = plastic(0x2a2a2a);
+  const wireMat = spunThin(new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.6 }), 0.022);
   const string = (a: THREE.Matrix4, b: THREE.Matrix4) => {
     for (const p of attach) {
       const from = p.clone().applyMatrix4(a);
