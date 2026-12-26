@@ -825,7 +825,7 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
     #ifdef TOY_GROUND_SNOW
       // Wind-blown drifts, a crust of fine grain, blue in the hollows, and glints that come and go as you move.
       // (Bent, and laid across itself at two angles: under a headlight you'd see the noise's own grid otherwise.)
-      vec2 blown = toyAt.xz + (vec2(toyNoise(toyAt.xz * 1.3).x, toyNoise(toyAt.xz * 1.1 + 40.0).x) - 0.5) * 0.9;
+      vec2 blown = toyAt.xz + (vec2(toyNoise(toyAt.xz * 1.3).x, toyNoise(toyAt.xz * 1.1 + 40.0).x) - 0.5) * 0.4;
       const mat2 askew = mat2(0.86, 0.51, -0.51, 0.86);
       const mat2 across = mat2(0.42, 0.91, -0.91, 0.42);
       vec3 one = toyNoise(askew * blown * vec2(4.6, 3.1));
@@ -846,7 +846,10 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
         float glint = toyHash(cell);
         vec3 eye = normalize(vViewPosition);
         float facing = fract(glint * 57.0 + dot(eye.xy, vec2(5.0, 7.0)) * 1.4);
-        totalEmissiveRadiance += vec3(0.75, 0.85, 1.0) * step(0.992, glint) * smoothstep(0.86, 1.0, facing) * toyNear;
+        // (Each a grain that's a pixel or so across, however near it is.)
+        float speckle = min(0.0011 * toyFar, 0.019);
+        speckle = smoothstep(speckle, speckle * 0.3, length((fract(toyAt.xz * 26.0) - 0.5) / 26.0));
+        totalEmissiveRadiance += vec3(0.75, 0.85, 1.0) * step(0.992, glint) * smoothstep(0.86, 1.0, facing) * speckle * toyNear;
       }
     #else
       // Close up it's the photographed soils (see soil.ts), each at two sizes and angles, so that it never repeats;
