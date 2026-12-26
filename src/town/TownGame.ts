@@ -9,6 +9,7 @@ import { ImpactEffects } from '../combat/ImpactEffects';
 import { JamCannon } from '../combat/JamCannon';
 import { loadSettings, saveSettings, AIM_SPEED_SCALE, GRAPHICS_QUALITY, type Settings } from '../core/Settings';
 import { Atmosphere } from '../look/Atmosphere';
+import { builtOver } from '../look/cover';
 import { MISSION, levelNumber, nextMission, startMission } from '../core/config';
 import { PlayerSoldier, MAX_HEALTH } from '../prison/PlayerSoldier';
 import { ShoulderCam } from '../prison/ShoulderCam';
@@ -44,7 +45,6 @@ const GATE_TIME = 1.5;
 const GATE_REACH = 2.2;
 const SQUAD_HP = 40;
 const ENEMY_HP = 3;
-const SHADOW_HALF = 45;
 const SHOT_RANGE = 160;
 const TRACER_TIME = 0.06;
 const ENEMY_DAMAGE = 7;
@@ -314,18 +314,12 @@ export class TownGame {
     // A bright, breezy Midlothian day with a little haze over the Pentlands.
     this.scene.background = new THREE.Color(0xb7cde0);
     this.scene.fog = new THREE.Fog(0xb7cde0, 90, 620);
-    this.hemi = new THREE.HemisphereLight(0xe4eef8, 0x4a5a3a, 1.45);
+    this.hemi = new THREE.HemisphereLight(0xe4eef8, 0x4a5a3a, 0.35);
     this.scene.add(this.hemi);
-    this.sun = new THREE.DirectionalLight(0xfff2d8, 1.25);
+    this.sun = new THREE.DirectionalLight(0xfff2d8, 4.4);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(graphics.shadowSize || 1024, graphics.shadowSize || 1024);
-    const sh = this.sun.shadow.camera;
-    sh.left = sh.bottom = -SHADOW_HALF;
-    sh.right = sh.top = SHADOW_HALF;
-    sh.far = 220;
-    this.sun.shadow.bias = -0.0008;
     this.scene.add(this.sun, this.sun.target);
-    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x4a86c8, clouds: 0.6 });
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x3a78c4, clouds: 0.5, shadows: { near: 28, far: 200 }, reflections: 1 });
 
     window.addEventListener('resize', () => this.onResize());
     void this.init();
@@ -349,6 +343,15 @@ export class TownGame {
     new TownRoads(this.town, this.scene);
     this.buildings = new Buildings(this.world, this.scene, this.town);
     this.explosives = new Explosives(this.scene, this.world, ground);
+    const built = builtOver(this.world);
+    this.atmosphere.sow(
+      this.scene,
+      (x, z, spot) => {
+        this.terrain.layTurf(x, z, spot);
+        if (spot.grow && built(x, spot.y, z)) spot.grow = 0;
+      },
+      { height: 0.3, near: 9, flowers: 0.6 },
+    );
     this.kit = this.kitOne = this.makeKit();
     this.kit2 = this.makeKit();
     this.map = new TownMap(this.town);

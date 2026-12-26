@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { initPhysics, createWorld } from '../physics/PhysicsWorld';
 import { InputManager, type InputState } from '../input/InputManager';
-import { buildTerrain, surfaceHeightAt, waterDepthAt } from '../world/Terrain';
+import { buildTerrain, layTurf, surfaceHeightAt, waterDepthAt } from '../world/Terrain';
+import { isOnRoad } from '../world/RoadNetwork';
+import { builtOver } from '../look/cover';
 import { buildEdgeBarrier } from '../world/EdgeBarrier';
 import { AssetLibrary } from '../world/AssetLibrary';
 import { generateWorld, type EnemySpawnPoint } from '../world/WorldGenerator';
@@ -54,7 +56,7 @@ import { CameraRig } from '../camera/CameraRig';
 import { HUD, type HUDState } from '../ui/HUD';
 import { WorldMap, type MapMarker, type MapView } from '../ui/WorldMap';
 import { AimGuide, type AimTarget } from '../ui/AimGuide';
-import { FRIENDLY_BASES, FORTRESS_HALF, nearestFriendlyBase, BASE_RADIUS, MISSION, MISSIONS, levelNumber, nextMission, NIGHT, JUNGLE, KNIGHTS, ZOMBIES, SIEGE, startMission, type FriendlyBase, type Mission } from '../core/config';
+import { FRIENDLY_BASES, FORTRESS_HALF, distanceToFriendlyBase, nearestFriendlyBase, BASE_RADIUS, MISSION, MISSIONS, levelNumber, nextMission, NIGHT, JUNGLE, KNIGHTS, ZOMBIES, SIEGE, startMission, type FriendlyBase, type Mission } from '../core/config';
 import { ZombieWaves } from '../world/ZombieWaves';
 import { OverrunTowns } from '../world/OverrunTowns';
 import { FlamePit, FLAME_RANGE, FLAME_HALF_ANGLE } from '../world/FlamePit';
@@ -607,13 +609,6 @@ export class Game {
         ? new THREE.DirectionalLight(0xffe7b8, 4)
         : new THREE.DirectionalLight(0xfff2d9, 4.6);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(graphics.shadowSize || 1024, graphics.shadowSize || 1024);
-    this.sun.shadow.camera.left = -180;
-    this.sun.shadow.camera.right = 180;
-    this.sun.shadow.camera.top = 180;
-    this.sun.shadow.camera.bottom = -180;
-    this.sun.shadow.camera.far = 700;
-    this.sun.shadow.bias = -0.0015;
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
     this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, {
@@ -693,6 +688,15 @@ export class Game {
       const kind = index === 0 || index === 2 || index === 6 ? 'motorbike' : fb.info.x === 0 || fb.info.z === 0 ? 'jeep' : 'chopper';
       this.addHomeStation(fb, content.highways, kind);
     }
+    const built = builtOver(this.world);
+    this.atmosphere.sow(
+      this.scene,
+      (x, z, spot) => {
+        layTurf(x, z, spot);
+        if (spot.grow && (isOnRoad(x, z) || isInLandmark(x, z, 2) || distanceToFriendlyBase(x, z) < BASE_RADIUS + 8 || built(x, spot.y, z))) spot.grow = 0;
+      },
+      JUNGLE ? { height: 0.55, near: 14, flowers: 0.2 } : { height: 0.42, near: 14, flowers: ZOMBIES ? 0.15 : 1 },
+    );
     this.bunkers = content.bunkers;
     this.enemyBases = content.enemyBases;
     this.fortress = content.fortress;

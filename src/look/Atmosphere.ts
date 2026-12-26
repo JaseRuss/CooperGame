@@ -7,6 +7,8 @@ import { setGroveQuality, tendGroves } from './flora/Grove';
 import { Lens } from './Lens';
 import { SantaFlight } from './SantaFlight';
 import { Snowfall } from './Snowfall';
+import { Meadow, type Lay, type MeadowLook } from './Meadow';
+import { makeSoil } from './soil';
 import { Sunlight, type ShadowReach } from './Sunlight';
 import { drawnFrom } from './viewers';
 import { lookTime } from './shader';
@@ -123,6 +125,7 @@ export class Atmosphere {
   private readonly black = new THREE.Color(0);
   private readonly snowfall: Snowfall | null = null;
   private readonly santa: SantaFlight | null = null;
+  private meadow: Meadow | null = null;
   /** Cameras drawn from so far this frame: seeing one again means a new frame has begun. */
   private readonly seen = new Set<THREE.Camera>();
 
@@ -136,6 +139,7 @@ export class Atmosphere {
     installFilm(film);
     renderer.toneMapping = THREE.CustomToneMapping;
     renderer.toneMappingExposure = film.exposure;
+    if (!look.airless) makeSoil(renderer);
     this.lens = new Lens(renderer);
     this.lens.exposure = film.exposure;
     this.lens.vignette = film.vignette;
@@ -170,6 +174,12 @@ export class Atmosphere {
     }
   }
 
+  /** Grows grass round the players, wherever `lay` says there's some (see Meadow). */
+  sow(scene: THREE.Scene, lay: Lay, look: MeadowLook): void {
+    this.meadow = new Meadow(scene, lay, look);
+    this.meadow.setQuality(this.quality);
+  }
+
   /** Low leaves out the clouds, the light from the sky and everything the Lens does. */
   setQuality(quality: GraphicsQuality): void {
     this.quality = quality;
@@ -177,6 +187,7 @@ export class Atmosphere {
     this.lens.setQuality(quality);
     this.sunlight.setQuality(quality);
     setGroveQuality(quality);
+    this.meadow?.setQuality(quality);
     this.snowfall?.setQuality(quality);
     if (quality === 'low') this.scene.environment = null;
     this.takenAt = -Infinity;
@@ -207,6 +218,7 @@ export class Atmosphere {
       air.contact = 0;
       air.glow.setScalar(0);
     }
+    this.meadow?.tend(camera);
     tendGroves(this.renderer, scene, camera, this.sunlight.reach.near * 1.7, this.quality === 'low' ? 0 : this.sunlight.reach.far * 1.5);
     this.renderer.shadowMap.needsUpdate = true;
     this.lens.render(scene, camera);

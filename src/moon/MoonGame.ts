@@ -24,7 +24,6 @@ import type { WonderDef } from './wonders/types';
 import { Maze } from './Maze';
 import { SkiRobot, type SkiFx } from './SkiRobot';
 
-const SHADOW_HALF = 60;
 /** Where the sun is: low in the sky, so everything throws a long shadow. */
 const SUN_DIRECTION = new THREE.Vector3(0.55, 0.5, -0.67).normalize();
 /** Where the Earth hangs, as a direction from the camera. */
@@ -185,16 +184,8 @@ export class MoonGame {
     this.scene.add(new THREE.HemisphereLight(0x8494b8, 0x3a3836, 0.75));
     this.sun = new THREE.DirectionalLight(0xfff6e8, 2.7);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(graphics.shadowSize || 1024, graphics.shadowSize || 1024);
-    const sh = this.sun.shadow.camera;
-    sh.left = sh.bottom = -SHADOW_HALF;
-    sh.right = sh.top = SHADOW_HALF;
-    sh.near = 1;
-    sh.far = 400;
-    this.sun.shadow.bias = -0.0006;
-    this.sun.shadow.normalBias = 0.05;
     this.scene.add(this.sun, this.sun.target);
-    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { airless: true, reflections: 0.3 });
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { airless: true, reflections: 0.3, shadows: { near: 40, far: 320 } });
     // A soft fill from the other side, so the faces turned away from the low sun aren't lost in the dark.
     const fill = new THREE.DirectionalLight(0xd6defa, 0.55);
     fill.position.set(-0.35, 0.55, 0.75);

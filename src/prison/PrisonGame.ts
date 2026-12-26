@@ -36,8 +36,6 @@ import { FRIEND_SHOTS, ENEMY_SHOTS, WALLS_ONLY } from './groups';
 
 /** The night sky's colour (the day cycle takes over from here as the dawn comes up). */
 const SKY = 0x070b18;
-/** The moon's shadow box follows the player; the compound is small, so it can be tight and sharp. */
-const SHADOW_HALF = 45;
 const SHOT_RANGE = 220;
 const TRACER_TIME = 0.06;
 /**
@@ -287,14 +285,8 @@ export class PrisonGame {
     this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0x9fb6ff, 0.85);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(graphics.shadowSize || 1024, graphics.shadowSize || 1024);
-    const sh = this.sun.shadow.camera;
-    sh.left = sh.bottom = -SHADOW_HALF;
-    sh.right = sh.top = SHADOW_HALF;
-    sh.far = 200;
-    this.sun.shadow.bias = -0.0008;
     this.scene.add(this.sun, this.sun.target);
-    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x3f7fc8, clouds: 0.45 });
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x3f7fc8, clouds: 0.45, shadows: { near: 24, far: 150 }, reflections: 1 });
     // A few real lights that hop between the floodlight poles nearest the player (the rest just glow).
     for (let i = 0; i < LAMP_LIGHTS; i++) {
       const light = new THREE.PointLight(0xffe2a8, 0, 42, 2);

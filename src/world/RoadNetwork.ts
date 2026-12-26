@@ -4,9 +4,10 @@ import { SITES, LAKES, siteEntries, distanceToSite, type Site } from './Landmark
 import { inMoat } from './MoatShape';
 import { surfaceHeightAt, heightAt } from './Terrain';
 import { FRIENDLY_BASES, BASE_RADIUS, JUNGLE, KNIGHTS, MISSION, PRISON, WORLD_HALF } from '../core/config';
+import { roadMaterial } from '../look/ground';
 
 /** Road surface colour: asphalt, packed red-brown earth in the jungle, a dusty cart track for the knights. */
-export const ROAD_COLOR = JUNGLE ? 0x7a5634 : KNIGHTS ? 0x9a7c52 : 0x45484d;
+export const ROAD_COLOR = JUNGLE ? 0x6b5033 : KNIGHTS ? 0x8a7150 : 0x54565a;
 
 export const HIGHWAY_WIDTH = 11;
 const SAMPLE_STEP = 5;
@@ -471,20 +472,23 @@ function groundUnder(x: number, z: number, tangent: THREE.Vector2, side: THREE.V
 }
 
 /** A strip `columns` vertices wide laid along `path`, hugging (never dipping under) the ground. */
-function pushRibbon(path: Polyline, width: number, lift: number, positions: number[], indices: number[], columns = 2, sampleSpan?: number): void {
+function pushRibbon(path: Polyline, width: number, lift: number, positions: number[], uvs: number[], indices: number[], columns: number): void {
   const base = positions.length / 3;
+  let along = 0;
   for (let i = 0; i < path.length; i++) {
+    if (i > 0) along += path[i].distanceTo(path[i - 1]);
     const prev = path[Math.max(0, i - 1)];
     const next = path[Math.min(path.length - 1, i + 1)];
     const tangent = next.clone().sub(prev).normalize();
     const side = new THREE.Vector2(-tangent.y, tangent.x);
     const reach = Math.max(prev.distanceTo(path[i]), next.distanceTo(path[i])) / 2;
-    const span = sampleSpan ?? width / (columns - 1) / 2;
+    const span = width / (columns - 1) / 2;
     for (let c = 0; c < columns; c++) {
       const s = (0.5 - c / (columns - 1)) * width; // +width/2 (left) to -width/2 (right)
       const x = path[i].x + side.x * s;
       const z = path[i].y + side.y * s;
       positions.push(x, groundUnder(x, z, tangent, side, reach, span) + lift, z);
+      uvs.push(s, along);
     }
     if (i > 0) {
       // Quads between this row and the last, wound counter-clockwise seen from above (faces up).
@@ -497,49 +501,32 @@ function pushRibbon(path: Polyline, width: number, lift: number, positions: numb
   }
 }
 
-function ribbonGeometry(paths: Polyline[], width: number, lift: number, columns = 2, sampleSpan?: number): THREE.BufferGeometry {
+/** The verge that's ragged on each side of a highway, in metres: the surface runs this far under it. */
+const VERGE = 0.7;
+
+/** Builds the terrain-hugging highways: tarmac with a worn line down the middle, or rutted earth. */
+export function buildHighwayMeshes(roads: Polyline[]): THREE.Object3D {
   const positions: number[] = [];
+  const uvs: number[] = [];
   const indices: number[] = [];
-  for (const p of paths) pushRibbon(p, width, lift, positions, indices, columns, sampleSpan);
+  for (const road of roads) pushRibbon(road, HIGHWAY_WIDTH + VERGE, 0.14, positions, uvs, indices, ASPHALT_COLUMNS);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  return geo;
+  const mesh = new THREE.Mesh(geo, roadSurface(HIGHWAY_WIDTH));
+  mesh.receiveShadow = true;
+  mesh.name = 'highways';
+  return mesh;
 }
 
-/** Builds terrain-hugging highway meshes (asphalt + dashed centre line). */
-export function buildHighwayMeshes(roads: Polyline[]): THREE.Object3D {
-  const group = new THREE.Group();
-
-  const asphalt = new THREE.Mesh(
-    ribbonGeometry(roads, HIGHWAY_WIDTH, 0.14, ASPHALT_COLUMNS),
-    new THREE.MeshStandardMaterial({
-      color: ROAD_COLOR,
-      roughness: 0.95,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
-    }),
-  );
-  asphalt.receiveShadow = true;
-  group.add(asphalt);
-
-  if (JUNGLE || KNIGHTS) return group; // dirt tracks have no centre line
-
-  const dashes: Polyline[] = [];
-  for (const road of roads) {
-    for (let i = 0; i + 1 < road.length; i += 3) dashes.push([road[i], road[i + 1]]);
-  }
-  group.add(
-    new THREE.Mesh(
-      // Sampled like the asphalt's centre line so the dashes always sit just on top of it.
-      ribbonGeometry(dashes, 0.35, 0.18, 2, HIGHWAY_WIDTH / (ASPHALT_COLUMNS - 1) / 2),
-      new THREE.MeshBasicMaterial({ color: 0xe8d36a, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
-    ),
-  );
-
-  return group;
+/** What roads are made of on this mission: tarmac, or on the jungle's and the knights', earth. */
+export function roadSurface(width: number, line = 0.13): THREE.MeshStandardMaterial {
+  const under = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
+  if (JUNGLE) return roadMaterial(width, { dirt: ROAD_COLOR, weeds: 0x566b33, ragged: 1 }, under);
+  if (KNIGHTS) return roadMaterial(width, { dirt: ROAD_COLOR, weeds: 0x6b8a42, ragged: 1 }, under);
+  return roadMaterial(width, { tarmac: ROAD_COLOR, line, ragged: 0.6 }, under);
 }
 
 export function distanceToPolyline(x: number, z: number, path: Polyline): number {

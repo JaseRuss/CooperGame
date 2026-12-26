@@ -19,7 +19,6 @@ import { loadRequest, saveResult, type JailbreakRequest } from '../core/SiegeSav
 import { Dungeon, START, GATE_HALF, DOOR_Z, YARD_Z, type DungeonCell } from './Dungeon';
 
 const SKY = 0x070b18;
-const SHADOW_HALF = 45;
 const SHOT_RANGE = 220;
 const TRACER_TIME = 0.06;
 const GUARD_DAMAGE = 5;
@@ -190,17 +189,11 @@ export class JailbreakGame {
 
     this.scene.background = new THREE.Color(SKY);
     this.scene.fog = new THREE.Fog(SKY, 40, 200);
-    this.scene.add(new THREE.HemisphereLight(0x8aa2d8, 0x3a3c4c, 2.4));
-    this.sun = new THREE.DirectionalLight(0xa8bcff, 1.5);
+    this.scene.add(new THREE.HemisphereLight(0x8aa2d8, 0x3a3c4c, 1.1));
+    this.sun = new THREE.DirectionalLight(0xa8bcff, 2.2);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(graphics.shadowSize || 1024, graphics.shadowSize || 1024);
-    const sh = this.sun.shadow.camera;
-    sh.left = sh.bottom = -SHADOW_HALF;
-    sh.right = sh.top = SHADOW_HALF;
-    sh.far = 200;
-    this.sun.shadow.bias = -0.0008;
     this.scene.add(this.sun, this.sun.target);
-    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { clouds: 0.4 });
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { clouds: 0.4, shadows: { near: 24, far: 130 }, reflections: 1 });
     for (let i = 0; i < LAMP_LIGHTS; i++) {
       const light = new THREE.PointLight(0xffc890, 0, 36, 2);
       this.scene.add(light);

@@ -18,6 +18,7 @@ import {
   ZOMBIES,
 } from '../core/config';
 import { CHRISTMAS } from '../core/season';
+import type { Spot } from '../look/Meadow';
 import { groundDetail } from '../look/shader';
 
 const noise2D = createNoise2D(mulberry32(WORLD_SEED));
@@ -243,61 +244,39 @@ function clamp01(v: number): number {
   return Math.max(0, Math.min(1, v));
 }
 
-/** A contour line every this many metres of height, like a playmat map. */
-const CONTOUR_STEP = 3;
-/** Contour line half-width across the ground, in metres. */
-const CONTOUR_HALF_WIDTH = 0.35;
-const CONTOUR_DARKEN = 0.16;
-/** Steep ground is shaded down to this fraction of its colour, so hillsides stand out from flats. */
-const SLOPE_SHADE = 0.84;
+// At Christmas it's all under snow, with the lie of the land in the blues of the hollows.
+const pick = (day: string, jungle: string, knights: string, zombies: string, snow: string) => new THREE.Color(CHRISTMAS ? snow : JUNGLE ? jungle : KNIGHTS ? knights : ZOMBIES ? zombies : day);
+// Olive, as grass is, and lighter than the army-green plastic. The jungle's is deeper and muddier,
+// the knights' meadows are lush, and on the zombie mission it's gone dull and dry.
+const grass = pick('#768c47', '#62793a', '#718f43', '#74804f', '#dbe5ee');
+const grassHigh = pick('#8f9655', '#79863f', '#8a9a4e', '#878a5c', '#eaf0f5');
+const grassLow = pick('#66803f', '#546f35', '#628439', '#667449', '#c3d2e2');
+const dirt = pick('#97835d', '#7d6440', '#92805a', '#857658', '#f2f5f8');
+const sand = pick('#c8b88b', '#ab966a', '#c4b588', '#ada07e', '#c9d2d8');
+const lakeBed = pick('#5c5a3f', '#48452a', '#5a5b3e', '#4f4b3f', '#7f9098');
+/** The colour of open ground by its height: about half of it is below 0 m, so the hollows get their own shade. */
+const STOPS: [number, THREE.Color][] = [
+  [-TERRAIN_HEIGHT * 0.65, grassLow],
+  [0, grass],
+  [TERRAIN_HEIGHT * 0.45, grassHigh],
+  [TERRAIN_HEIGHT * 0.9, dirt],
+];
 
-/**
- * Draws contour lines and shades steep ground in the terrain's shader, so hills are easy to read.
- * It works per pixel from the world height, so the lines stay crisp even though the mesh's
- * vertices (and its vertex colours) are ~12 m apart.
- */
-function addContours(material: THREE.MeshStandardMaterial): void {
-  const f = (n: number) => n.toFixed(3);
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-attribute float land;
-varying float vTerrainY;
-varying float vTerrainLand;
-varying float vTerrainSlope;`,
-      )
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-vTerrainY = position.y;
-vTerrainLand = land;
-vTerrainSlope = length(normal.xz) / max(normal.y, 0.2); // rise over run`,
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-varying float vTerrainY;
-varying float vTerrainLand;
-varying float vTerrainSlope;`,
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-{
-  float fw = max(fwidth(vTerrainY), 1e-5);
-  float d = abs(fract(vTerrainY / ${f(CONTOUR_STEP)} + 0.5) - 0.5) * ${f(CONTOUR_STEP)};
-  // A fixed width across the ground is a height band that narrows to nothing on the flat.
-  float halfWidth = ${f(CONTOUR_HALF_WIDTH)} * vTerrainSlope;
-  float line = 1.0 - smoothstep(halfWidth, halfWidth + fw, d);
-  line *= 1.0 - smoothstep(0.15, 0.45, fw / ${f(CONTOUR_STEP)}); // far off, where the lines crowd together
-  diffuseColor.rgb *= 1.0 - ${f(CONTOUR_DARKEN)} * line * vTerrainLand;
-  diffuseColor.rgb *= mix(1.0, ${f(SLOPE_SHADE)}, smoothstep(0.05, 0.35, vTerrainSlope) * vTerrainLand);
-}`,
-      );
-  };
+function groundColor(h: number, shore: number, out: THREE.Color): THREE.Color {
+  if (shore) return out.copy(shore === 1 ? sand : lakeBed);
+  let k = 1;
+  while (k < STOPS.length - 1 && h > STOPS[k][0]) k++;
+  const [h0, c0] = STOPS[k - 1];
+  const [h1, c1] = STOPS[k];
+  return out.copy(c0).lerp(c1, clamp01((h - h0) / (h1 - h0)));
+}
+
+/** What grass there is at a spot in open country (see Meadow): none on the beaches. The rest is up to what's been built there. */
+export function layTurf(x: number, z: number, out: Spot): void {
+  out.y = surfaceHeightAt(x, z);
+  const shore = shoreKind(x, z);
+  out.grow = shore ? 0 : 1;
+  groundColor(out.y, shore, out.color);
 }
 
 export function buildTerrain(): TerrainBuild {
@@ -307,28 +286,7 @@ export function buildTerrain(): TerrainBuild {
 
   const position = geometry.attributes.position;
   const colors = new Float32Array(position.count * 3);
-  // Light, sunny "playmat" greens so the darker army-green plastic stands out.
-  // The jungle floor is deeper and muddier, but still lighter than the green plastic.
-  // The knights' meadows are lush; the zombie mission's grass has gone dull and dry.
-  // At Christmas it's all under snow, with the lie of the land in the blues of the hollows.
-  const pick = (day: string, jungle: string, knights: string, zombies: string, snow: string) => new THREE.Color(CHRISTMAS ? snow : JUNGLE ? jungle : KNIGHTS ? knights : ZOMBIES ? zombies : day);
-  const grass = pick('#8dbb55', '#6f9c3e', '#84bd4e', '#86b456', '#dbe5ee');
-  const grassHigh = pick('#b2c26a', '#8aa748', '#a9c95f', '#a3b666', '#eaf0f5');
-  const dirt = pick('#bda673', '#9a7a4e', '#b39a66', '#9e8c68', '#f2f5f8');
-  const sand = pick('#e3d29a', '#c9b27a', '#e0cf96', '#c8bb92', '#c9d2d8');
-  const lakeBed = pick('#8a8a5c', '#6b6a3e', '#86895a', '#6f6a58', '#7f9098');
-  // Hollows are a slightly deeper, fresher green (still well lighter than the green plastic).
-  const grassLow = CHRISTMAS ? new THREE.Color('#c3d2e2') : grass.clone().multiplyScalar(0.9).lerp(new THREE.Color('#5fa84f'), 0.2);
-  // Colour stops by height: about half the ground is below 0 m, so the hollows get their own shade.
-  const stops: [number, THREE.Color][] = [
-    [-TERRAIN_HEIGHT * 0.65, grassLow],
-    [0, grass],
-    [TERRAIN_HEIGHT * 0.45, grassHigh],
-    [TERRAIN_HEIGHT * 0.9, dirt],
-  ];
   const tmp = new THREE.Color();
-  // 1 on open ground, 0 on the beaches and lake beds (no contour lines under the water).
-  const land = new Float32Array(position.count);
 
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i);
@@ -336,26 +294,13 @@ export function buildTerrain(): TerrainBuild {
     const h = heightAt(x, z);
     position.setY(i, h);
 
-    const shore = shoreKind(x, z);
-    land[i] = shore === 0 ? 1 : 0;
-    if (shore === 1) {
-      tmp.copy(sand);
-    } else if (shore === 2) {
-      tmp.copy(lakeBed);
-    } else {
-      let k = 1;
-      while (k < stops.length - 1 && h > stops[k][0]) k++;
-      const [h0, c0] = stops[k - 1];
-      const [h1, c1] = stops[k];
-      tmp.copy(c0).lerp(c1, clamp01((h - h0) / (h1 - h0)));
-    }
+    groundColor(h, shoreKind(x, z), tmp);
     colors[i * 3] = tmp.r;
     colors[i * 3 + 1] = tmp.g;
     colors[i * 3 + 2] = tmp.b;
   }
 
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geometry.setAttribute('land', new THREE.BufferAttribute(land, 1));
   geometry.computeVertexNormals();
 
   const material = new THREE.MeshStandardMaterial({
@@ -363,7 +308,6 @@ export function buildTerrain(): TerrainBuild {
     roughness: 1,
     metalness: 0,
   });
-  addContours(material);
   groundDetail(material, CHRISTMAS ? 'snow' : 'grass');
 
   const mesh = new THREE.Mesh(geometry, material);

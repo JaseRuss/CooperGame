@@ -16,7 +16,7 @@ import { ShoulderCam } from '../prison/ShoulderCam';
 import { FRIEND_SHOTS, ENEMY_SHOTS, WALLS_ONLY } from '../prison/groups';
 import { ARMY_GREEN, ARMY_TAN, ARMY_BLUE } from '../utils/plastic';
 import { mulberry32 } from '../utils/rng';
-import { Forest, type Clearing } from './Forest';
+import { Forest, type Clearing, inside } from './Forest';
 import { Terrain, type Zone } from './Terrain';
 import { Roads } from './Roads';
 import { Weather } from './Weather';
@@ -29,10 +29,13 @@ import { Drops } from './Drops';
 import { CookOff } from './CookOff';
 import { JungleMap } from './JungleMap';
 import { Solids, Lookout, Target, buildOutpost, buildAirbase, buildCamp, type Outpost, type Airbase, type Camp } from './Props';
+import { builtOver } from '../look/cover';
 import { groundMaterial } from '../look/ground';
 import { CHRISTMAS } from '../core/season';
 
 /** The jungle is a square this many metres either side of the middle. */
+/** Leaf mould with a green cast: the ground's half litter and half low growth. */
+const FLOOR_COLOR = 0x5a6138;
 const HALF = 230;
 /** He starts a few steps off the road, facing across it (yaw -90 degrees: east). */
 const START = { x: -10, z: 205, yaw: -Math.PI / 2 };
@@ -71,7 +74,6 @@ const SQUAD_HP = 40;
 const ENEMY_HP = 3;
 const MAX_SQUAD = 8;
 
-const SHADOW_HALF = 38;
 const SHOT_RANGE = 120;
 const TRACER_TIME = 0.06;
 /** What an enemy hit takes off the player or a squad mate, and a rifle hit off an enemy. */
@@ -265,18 +267,12 @@ export class JungleGame {
 
     this.fog = new THREE.Fog(0x9fbfa4, 28, 235);
     this.scene.fog = this.fog;
-    this.hemi = new THREE.HemisphereLight(0xd6f0d0, 0x2c3b24, 1.5);
+    this.hemi = new THREE.HemisphereLight(0xcfe4cc, 0x2c3420, 0.35);
     this.scene.add(this.hemi);
-    this.sun = new THREE.DirectionalLight(0xfff0cc, 1.15);
+    this.sun = new THREE.DirectionalLight(0xfff0cc, 4.2);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(graphics.shadowSize || 1024, graphics.shadowSize || 1024);
-    const sh = this.sun.shadow.camera;
-    sh.left = sh.bottom = -SHADOW_HALF;
-    sh.right = sh.top = SHADOW_HALF;
-    sh.far = 160;
-    this.sun.shadow.bias = -0.0008;
     this.scene.add(this.sun, this.sun.target);
-    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x6f9fb0, clouds: 0.75 });
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x5f93ac, clouds: 0.6, shadows: { near: 24, far: 130 }, reflections: 1 });
 
     window.addEventListener('resize', () => this.onResize());
     void this.init();
@@ -310,7 +306,7 @@ export class JungleGame {
     );
 
     // The ground, and the edge of the map.
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), groundMaterial('grass', { color: 0x3c5a2c }));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), groundMaterial('litter', { color: FLOOR_COLOR }));
     floor.receiveShadow = true;
     this.scene.add(floor);
     this.solids.box(0, -0.5, 0, 450, 0.5, 450);
@@ -346,6 +342,18 @@ export class JungleGame {
       this.airbase.clearing,
     ];
     this.forest = new Forest(this.world, this.scene, assets, HALF, clearings, 20241011);
+    const built = builtOver(this.world);
+    const floorColor = new THREE.Color(FLOOR_COLOR);
+    this.atmosphere.sow(
+      this.scene,
+      (x, z, spot) => {
+        spot.color.copy(floorColor);
+        // Rank and tall under the trees, and trodden down where people come and go.
+        const bare = clearings.some((c) => inside(c, x, z, -1.2));
+        spot.grow = this.terrain.isWater(x, z) || built(x, 0, z) ? 0 : bare ? 0.12 : 0.8;
+      },
+      { height: 0.5, near: 9, flowers: 0.15 },
+    );
 
     this.weather = new Weather(this.scene, this.fog, this.hemi, this.sun);
     this.scene.background = this.weather.skyColor;

@@ -24,10 +24,10 @@ interface Look {
 
 /** Deep night, the first grey of dawn, the sky catching fire, then a clear pale morning. */
 const LOOKS: Look[] = [
-  { at: 0, sky: 0x070b18, fog: 0x080d1c, hemiSky: 0x6c84b8, hemiGround: 0x2a2c3a, hemi: 1, sun: 0x9fb6ff, sunLight: 0.85, dir: MOON, fogNear: 40, fogFar: 230, water: 0x143c5a },
-  { at: 0.4, sky: 0x1d2248, fog: 0x2a2a58, hemiSky: 0x8088c8, hemiGround: 0x3a3640, hemi: 1.05, sun: 0xff9a6a, sunLight: 0.8, dir: [70, 14, -50], fogNear: 50, fogFar: 270, water: 0x14304a },
-  { at: 0.7, sky: 0xc47a72, fog: 0xd69a82, hemiSky: 0xe8b8a8, hemiGround: 0x6a5648, hemi: 1.15, sun: 0xffb070, sunLight: 1.15, dir: [80, 22, -30], fogNear: 70, fogFar: 340, water: 0x2a4a62 },
-  { at: 1, sky: 0xa6c6ea, fog: 0xcdd6de, hemiSky: 0xdce8ff, hemiGround: 0x8a7a60, hemi: 1.3, sun: 0xffe2b0, sunLight: 1.5, dir: [50, 55, -20], fogNear: 90, fogFar: 420, water: 0x3a6a86 },
+  { at: 0, sky: 0x070b18, fog: 0x080d1c, hemiSky: 0x6c84b8, hemiGround: 0x2a2c3a, hemi: 0.8, sun: 0x9fb6ff, sunLight: 1.3, dir: MOON, fogNear: 40, fogFar: 230, water: 0x143c5a },
+  { at: 0.4, sky: 0x1d2248, fog: 0x2a2a58, hemiSky: 0x8088c8, hemiGround: 0x3a3640, hemi: 0.7, sun: 0xff9a6a, sunLight: 1.4, dir: [70, 14, -50], fogNear: 50, fogFar: 270, water: 0x14304a },
+  { at: 0.7, sky: 0xc47a72, fog: 0xd69a82, hemiSky: 0xe8b8a8, hemiGround: 0x6a5648, hemi: 0.5, sun: 0xffb070, sunLight: 2.8, dir: [80, 22, -30], fogNear: 70, fogFar: 340, water: 0x2a4a62 },
+  { at: 1, sky: 0xa6c6ea, fog: 0xcdd6de, hemiSky: 0xdce8ff, hemiGround: 0x8a7a60, hemi: 0.35, sun: 0xffe2b0, sunLight: 4.2, dir: [50, 55, -20], fogNear: 90, fogFar: 420, water: 0x3a6a86 },
 ];
 
 /**

@@ -23,14 +23,13 @@ import {
   AID_POST, AMMO_DUMP, DUGOUTS, ENEMY_GUN, FRONT, GUN, NESTS, OFFICER_POSTS, PITS, RACK_STEP, RAIDERS, RESPAWN, SCENERY_HALF, SIDE_WALL, TRENCH_HEAD, X_HALF,
   breaches, cleared, grounded, heightAt, ladderNear, ladders, onStep, onto, ourStepNear, posts, route, runs, stepTop, stroll, walkLength, zoneOf, type Ladder, type Spot,
 } from './Plan';
-import { buildBattlefield, MG_AT, MG_STAND } from './Battlefield';
+import { buildBattlefield, MG_AT, MG_STAND, layTrenchTurf } from './Battlefield';
 import { GUN_MUZZLE, GUN_PIVOT_Y } from './Guns';
 import { Troops, type Front, type Man, type Phase, type Place, type Role, type Target } from './Troops';
 import { Medic, officerCap, fallenFigure } from './Figures';
 import { Gas } from './Gas';
 import { Mist } from './Mist';
 
-const SHADOW_HALF = 40;
 /** The level after this one, started this many seconds after the victory screen. */
 const NEXT = nextMission();
 const VICTORY_DELAY = 12;
@@ -322,18 +321,12 @@ export class TrenchGame {
     this.fog = new THREE.Fog(0xa9ada0, 50, 320);
     this.scene.fog = this.fog;
     this.mist = new Mist(this.scene);
-    this.hemi = new THREE.HemisphereLight(0xdfe6d6, 0x3a3524, 1.55);
+    this.hemi = new THREE.HemisphereLight(0xdfe6d6, 0x3a3524, 0.5);
     this.scene.add(this.hemi);
-    this.sun = new THREE.DirectionalLight(0xf2ead8, 1.0);
+    this.sun = new THREE.DirectionalLight(0xf2ead8, 2.4);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(graphics.shadowSize || 1024, graphics.shadowSize || 1024);
-    const sh = this.sun.shadow.camera;
-    sh.left = sh.bottom = -SHADOW_HALF;
-    sh.right = sh.top = SHADOW_HALF;
-    sh.far = 170;
-    this.sun.shadow.bias = -0.0008;
     this.scene.add(this.sun, this.sun.target);
-    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x74808a, clouds: 0.95 });
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x74808a, clouds: 0.95, shadows: { near: 22, far: 130 }, reflections: 1 });
 
     window.addEventListener('resize', () => this.onResize());
     void this.init();
@@ -385,6 +378,7 @@ export class TrenchGame {
     this.gunBarrel = built.barrel;
     this.gunRecoil = built.recoil;
     this.forest = new Forest(this.world, this.scene, assets, SCENERY_HALF + 10, [cleared], 19141918, heightAt);
+    this.atmosphere.sow(this.scene, layTrenchTurf, { height: 0.42, near: 9, flowers: 0.25 });
     Trooper.route = route;
     Trooper.ground = heightAt;
     this.gas = new Gas(this.scene);
@@ -1532,12 +1526,9 @@ export class TrenchGame {
     this.impacts.update(dt);
     this.updateTracers(dt);
     const at = this.player.position;
-    // Between the players if they're close enough together for the shadows to reach both.
-    const other = this.player2?.position ?? at;
-    const both = Math.hypot(other.x - at.x, other.z - at.z) < SHADOW_HALF * 1.3 ? 0.5 : 0;
-    const [mx, mz] = [at.x + (other.x - at.x) * both, at.z + (other.z - at.z) * both];
-    this.sun.position.set(mx - 30, 70, mz + 25);
-    this.sun.target.position.set(mx, 0, mz);
+    // (Only which way it shines matters: the shadows follow each camera. See Sunlight.)
+    this.sun.position.set(at.x - 30, 70, at.z + 25);
+    this.sun.target.position.set(at.x, 0, at.z);
     this.sun.target.updateMatrixWorld();
     this.hurtFlashLevel = Math.max(0, this.hurtFlashLevel - dt * 1.6);
     this.hurtFlashLevel2 = Math.max(0, this.hurtFlashLevel2 - dt * 1.6);

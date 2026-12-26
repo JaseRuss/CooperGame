@@ -1,22 +1,31 @@
 import * as THREE from 'three';
 import { CHRISTMAS } from '../core/season';
 import { plastic, snowPlastic } from '../utils/plastic';
-import { groundDetail, snowy } from './shader';
+import { groundDetail, roadDetail, snowy } from './shader';
 
 /** What fresh snow and trodden, muddy snow are painted. */
 export const SNOW = 0xd3dee9;
 export const SLUSH = 0xa9a7a0;
 
 /**
- * A big, flat piece of ground in one colour, with some texture to it: `grass` or `mud` (earth,
- * sand, a track). At Christmas grass is deep snow, and mud is slush that the colour shows through.
+ * A big, flat piece of ground in one colour, with some texture to it: `grass`, `mud`, `grit` (dry
+ * earth, sand, a track) or `litter` (a jungle's floor). At Christmas grass and litter are deep
+ * snow, and the others are slush that the colour shows through.
  */
-export function groundMaterial(kind: 'grass' | 'mud', params: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
+export function groundMaterial(kind: 'grass' | 'mud' | 'grit' | 'litter', params: THREE.MeshStandardMaterialParameters, wet?: number): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ roughness: 1, ...params });
-  if (!CHRISTMAS) return groundDetail(mat, kind);
-  if (kind === 'grass') mat.color.set(SNOW);
+  if (!CHRISTMAS) return groundDetail(mat, kind, wet);
+  if (kind === 'grass' || kind === 'litter') mat.color.set(SNOW);
   else mat.color.lerp(new THREE.Color(SLUSH), 0.45);
-  return groundDetail(mat, kind === 'grass' ? 'snow' : 'mud');
+  return groundDetail(mat, kind === 'grass' || kind === 'litter' ? 'snow' : 'mud', wet);
+}
+
+/** A road or a track `width` metres wide: see `roadDetail` for how its geometry's `uv` should run. */
+export function roadMaterial(width: number, look: { tarmac?: number; dirt?: number; weeds?: number; line?: number; ragged?: number }, params: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ roughness: 1, color: look.dirt ?? 0x4a4d50, ...params });
+  if (CHRISTMAS) mat.color.lerp(new THREE.Color(SLUSH), 0.45);
+  groundDetail(mat, look.tarmac === undefined ? 'mud' : 'grit', look.tarmac === undefined ? 0.6 : 0.1);
+  return roadDetail(mat, width / 2, { ...look, ...(CHRISTMAS ? { weeds: SNOW, ...(look.tarmac === undefined ? {} : { tarmac: 0x6d7276 }) } : {}) });
 }
 
 /** Snow-covered twins, by the height the snow starts at (0 for everywhere). */

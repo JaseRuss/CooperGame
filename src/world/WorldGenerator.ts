@@ -10,7 +10,7 @@ import { Fortress } from './Fortress';
 import { plantBuilding, fitScale } from './placeModel';
 import { instanceTemplate, placement } from '../utils/instancing';
 import { PartBuilder } from '../utils/modelKit';
-import { planHighways, buildHighwayMeshes, distanceToPolyline, setSurfaceRoads, HIGHWAY_WIDTH, ROAD_COLOR, type Polyline } from './RoadNetwork';
+import { planHighways, buildHighwayMeshes, distanceToPolyline, setSurfaceRoads, HIGHWAY_WIDTH, roadSurface, type Polyline } from './RoadNetwork';
 import { Bunker } from './Bunker';
 import { LandmarkSet } from './LandmarkBuilders';
 import { SITES, isInLandmark, siteToWorld, siteLocalHalf, enemyArmyAt, type Site } from './Landmarks';
@@ -241,19 +241,7 @@ function planSquads(bunkers: Bunker[], holds: HoldFor): SquadSpawn[] {
 }
 
 function placeRoads(scene: THREE.Scene): void {
-  const material = new THREE.MeshStandardMaterial({
-    color: ROAD_COLOR,
-    roughness: 0.95,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
-  });
-  const lineMaterial = new THREE.MeshBasicMaterial({
-    color: 0xe8d36a,
-    polygonOffset: true,
-    polygonOffsetFactor: -4,
-    polygonOffsetUnits: -4,
-  });
+  const material = roadSurface(ROAD_WIDTH, 0.1);
 
   for (const town of TOWNS) {
     for (const road of town.roads) {
@@ -262,19 +250,13 @@ function placeRoads(scene: THREE.Scene): void {
       const y = heightAt(road.x, road.z) + 0.06;
 
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), material);
+      // Metres across it and along it, for the material to paint its lines and wear its edges by.
+      const { position, uv } = mesh.geometry.attributes;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, road.alongX ? position.getY(i) : position.getX(i), (road.alongX ? position.getX(i) : position.getY(i)) + road.length / 2);
       mesh.rotation.x = -Math.PI / 2;
       mesh.position.set(road.x, y, road.z);
       mesh.receiveShadow = true;
       scene.add(mesh);
-      if (JUNGLE || KNIGHTS) continue; // village tracks are bare earth
-
-      const line = new THREE.Mesh(
-        new THREE.PlaneGeometry(road.alongX ? road.length - ROAD_WIDTH : 0.35, road.alongX ? 0.35 : road.length - ROAD_WIDTH),
-        lineMaterial,
-      );
-      line.rotation.x = -Math.PI / 2;
-      line.position.set(road.x, y + 0.02, road.z);
-      scene.add(line);
     }
   }
 }

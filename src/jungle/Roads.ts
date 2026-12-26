@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Clearing } from './Forest';
-import { groundMaterial } from '../look/ground';
+import { roadMaterial } from '../look/ground';
 
 const WIDTH = 5.2;
 const ROAD_Y = 0.025;
@@ -11,7 +11,7 @@ export class Roads {
   readonly paths: THREE.Vector2[][] = [];
   /** Bare ground the forest keeps off. */
   readonly clearings: Clearing[] = [];
-  private readonly material = groundMaterial('mud', { color: 0x7a6a48, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  private readonly material = roadMaterial(WIDTH, { dirt: 0x6a5236, weeds: 0x4f6630, ragged: 1.1 }, { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
 
   constructor(private readonly scene: THREE.Scene, roads: [number, number][][]) {
     for (const way of roads) this.add(way);
@@ -23,13 +23,18 @@ export class Roads {
     const pts = curve.getSpacedPoints(n).map((v) => new THREE.Vector2(v.x, v.z));
     this.paths.push(pts);
     const pos: number[] = [];
+    const uv: number[] = [];
     const idx: number[] = [];
+    const half = WIDTH / 2 + 0.8; // the verge is ragged, and this is as far as it gets
+    let along = 0;
     pts.forEach((p, i) => {
       const a = pts[Math.max(0, i - 1)];
       const b = pts[Math.min(pts.length - 1, i + 1)];
       const dir = new THREE.Vector2(b.x - a.x, b.y - a.y).normalize();
-      const nx = -dir.y * (WIDTH / 2);
-      const nz = dir.x * (WIDTH / 2);
+      const nx = -dir.y * half;
+      const nz = dir.x * half;
+      if (i > 0) along += p.distanceTo(pts[i - 1]);
+      uv.push(half, along, -half, along);
       pos.push(p.x + nx, ROAD_Y, p.y + nz, p.x - nx, ROAD_Y, p.y - nz);
       if (i > 0) {
         const k = (i - 1) * 2;
@@ -39,6 +44,7 @@ export class Roads {
     });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     g.computeVertexNormals();
     const m = new THREE.Mesh(g, this.material);

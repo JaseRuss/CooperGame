@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { soil, SOILS } from './soil';
 
 /**
  * Extra looks for the standard three.js materials, switched on per material with a define (see
@@ -10,7 +11,8 @@ import * as THREE from 'three';
  *   the material's own colour is, and glow if `uv.y` says so. A soldier can wear a red hat with a
  *   white bobble and still be one mesh, one material and one draw call.
  * - TOY_SNOW: snow lies on whatever faces up.
- * - TOY_GROUND_GRASS, TOY_GROUND_MUD, TOY_GROUND_SNOW: fine detail for big areas of flat colour.
+ * - TOY_GROUND_EARTH (turf, and which soil shows where the colour isn't green) and TOY_GROUND_SNOW:
+ *   close-up detail for big areas of flat colour.
  */
 export const PALETTE = {
   red: 0xd8201f,
@@ -42,6 +44,46 @@ const glsl = (hex: number): string => {
   return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
 };
 
+/** Where blades of grass stand (see Meadow), so the ground among them can be in their shade: metres it's full to, metres it ends at, and how dark. */
+export const meadowShade = { value: new THREE.Vector3(1, 2, 0) };
+
+/** Noise, and the way turf's colour drifts over a landscape. Shared by the ground and the blades that stand on it. */
+export const TOY_NOISE = /* glsl */ `
+float toyHash(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+/** Smooth noise with its slope: (value, d/dx, d/dy). */
+vec3 toyNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = p - i;
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  vec2 du = 6.0 * f * (1.0 - f);
+  float a = toyHash(i);
+  float b = toyHash(i + vec2(1.0, 0.0));
+  float c = toyHash(i + vec2(0.0, 1.0));
+  float d = toyHash(i + vec2(1.0, 1.0));
+  float k = a - b - c + d;
+  return vec3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, du * (vec2(b - a, c - a) + k * u.yx));
+}
+/** How lush the grass is at a place: 0 for dry and thin, 1 for deep green. Octaves turned against each other, so no grid shows. */
+float toyLush(vec2 at) {
+  float v = toyNoise(at * 0.021 + 7.0).x * 0.4;
+  at = mat2(0.8, 0.6, -0.6, 0.8) * at;
+  v += toyNoise(at * 0.071).x * 0.27;
+  at = mat2(0.6, 0.8, -0.8, 0.6) * at;
+  v += toyNoise(at * 0.23 + 3.0).x * 0.19;
+  at = mat2(0.8, 0.6, -0.6, 0.8) * at;
+  return v + toyNoise(at * 0.83).x * 0.14;
+}
+/** The colour of the grass there, from the level's own colour for it. */
+vec3 toyTurf(vec3 base, float lush) {
+  vec3 dry = mix(base, vec3(dot(base, vec3(0.45, 0.5, 0.05))), 0.42) * vec3(1.3, 1.12, 0.84);
+  return mix(dry, base * vec3(0.84, 0.94, 0.9), smoothstep(0.32, 0.62, lush));
+}
+`;
+
 let installed = false;
 
 /** Adds the looks to three's shader chunks. Called as this module loads, before any shader is compiled. */
@@ -55,8 +97,14 @@ function install(): void {
   varying vec4 vPaint; // rgb, and how much it glows (-1: not painted)
   const vec3 TOY_PALETTE[${NAMES.length}] = vec3[${NAMES.length}](${NAMES.map((n) => glsl(PALETTE[n])).join(', ')});
 #endif
+#ifdef TOY_ROAD
+  varying vec2 vRoad; // metres from the middle, and along it
+#endif
 `;
   chunk.uv_vertex += `
+#ifdef TOY_ROAD
+  vRoad = uv;
+#endif
 #ifdef TOY_PAINT
   vPaint = vec4(0.0, 0.0, 0.0, -1.0);
   if (uv.x > ${(PAINT_BASE - 0.5).toFixed(1)}) {
@@ -71,27 +119,18 @@ function install(): void {
 #ifdef TOY_PAINT
   varying vec4 vPaint;
 #endif
-#if defined(TOY_SNOW) || defined(TOY_GROUND_GRASS) || defined(TOY_GROUND_MUD) || defined(TOY_GROUND_SNOW)
+#ifdef TOY_ROAD
+  varying vec2 vRoad;
+#endif
+#ifdef TOY_GROUND_EARTH
+  struct ToySoil { highp sampler2DArray look; highp sampler2DArray shape; };
+  uniform ToySoil toySoil;
+  uniform vec3 toyMeadow;
+#endif
+#if defined(TOY_SNOW) || defined(TOY_GROUND_EARTH) || defined(TOY_GROUND_SNOW)
   #define TOY_WORLD
   float toySnowCover = 0.0;
-  float toyHash(vec2 p) {
-    vec3 q = fract(vec3(p.xyx) * 0.1031);
-    q += dot(q, q.yzx + 33.33);
-    return fract((q.x + q.y) * q.z);
-  }
-  /** Smooth noise with its slope: (value, d/dx, d/dy). */
-  vec3 toyNoise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = p - i;
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    vec2 du = 6.0 * f * (1.0 - f);
-    float a = toyHash(i);
-    float b = toyHash(i + vec2(1.0, 0.0));
-    float c = toyHash(i + vec2(0.0, 1.0));
-    float d = toyHash(i + vec2(1.0, 1.0));
-    float k = a - b - c + d;
-    return vec3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, du * (vec2(b - a, c - a) + k * u.yx));
-  }
+${TOY_NOISE}
 #endif
 `;
   chunk.color_fragment += `
@@ -129,7 +168,7 @@ function install(): void {
     toySlope = (broad.yz * 0.16 + fine.yz * 0.1 * toyNear) * toySnowCover;
   }
   #endif
-  #if defined(TOY_GROUND_GRASS) || defined(TOY_GROUND_MUD) || defined(TOY_GROUND_SNOW)
+  #if defined(TOY_GROUND_EARTH) || defined(TOY_GROUND_SNOW)
   {
     vec3 wide = toyNoise(toyAt.xz * 0.045);
     vec3 mid = toyNoise(toyAt.xz * 0.37 + 11.0);
@@ -148,17 +187,81 @@ function install(): void {
         totalEmissiveRadiance += vec3(0.75, 0.85, 1.0) * step(0.992, glint) * smoothstep(0.86, 1.0, facing) * toyNear;
       }
     #else
-      vec3 fine = toyNoise(toyAt.xz * 2.6);
-      vec3 blades = toyNoise(toyAt.xz * vec2(13.0, 9.0));
-      float tone = (wide.x - 0.5) * 0.34 + (mid.x - 0.5) * 0.26 * midFade + (fine.x - 0.5) * 0.24 * toyNear + (blades.x - 0.5) * 0.34 * toyNear;
-      #ifdef TOY_GROUND_GRASS
-        diffuseColor.rgb *= 1.0 + tone;
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.22, 1.06, 0.72), smoothstep(0.55, 0.9, wide.x * 0.6 + mid.x * 0.4) * 0.5); // drier patches
-        toySlope = mid.yz * 0.07 * midFade + (fine.yz * 0.1 + blades.yz * 0.13) * toyNear;
-      #else
-        diffuseColor.rgb *= 1.0 + tone * 1.15;
-        roughnessFactor = mix(roughnessFactor, 0.35, smoothstep(0.62, 0.8, mid.x * 0.7 + fine.x * 0.3) * midFade * 0.8); // wet hollows
-        toySlope = mid.yz * 0.13 * midFade + (fine.yz * 0.2 + blades.yz * 0.08) * toyNear;
+      // Close up it's the photographed soils (see soil.ts), each at two sizes and angles, so that it never repeats;
+      // further off, drifts of lighter and darker. Where the ground's own colour is green it's turf, and elsewhere earth.
+      vec2 at = toyAt.xz;
+      float lush = toyLush(at);
+      vec3 patchy = toyNoise(at * 0.29 + 5.0);
+      float ragged = (patchy.x - 0.5) * 0.5 + (toyNoise(at * 1.7).x - 0.5) * 0.3 * toyNear;
+      float green = (diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) / max(diffuseColor.g, 0.001);
+      float grassy = smoothstep(0.02, 0.3, green + ragged * 0.35);
+      // Bare earth shows through where it's thinnest, and where it's too steep for much to grow.
+      float bare = smoothstep(0.7, 0.9, (1.0 - lush) + ragged * 0.22 + smoothstep(0.86, 0.6, toyUp.y) * 0.5);
+      vec2 one = at * 0.42;
+      vec2 two = mat2(0.8, 0.6, -0.6, 0.8) * at * 0.293 + 0.37;
+      float turn = smoothstep(0.38, 0.62, toyNoise(at * 0.55 + 3.0).x);
+      #define TOY_LAYER(n) mix(texture(toySoil.look, vec3(one, n)), texture(toySoil.look, vec3(two, n)), turn)
+      #define TOY_SHAPE(n) mix(texture(toySoil.shape, vec3(one, n)), texture(toySoil.shape, vec3(two, n)), turn)
+      const float EARTH = TOY_GROUND_EARTH;
+      vec4 turf = TOY_LAYER(0.0);
+      vec4 earth = TOY_LAYER(EARTH);
+      // The taller of the two shows: blades stand up through the soil at the edge of a worn patch.
+      float over = grassy * (1.0 - bare * 0.85);
+      over = smoothstep(0.35, 0.65, over + (turf.a - earth.a) * 0.35 * toyNear * step(0.02, over) * step(over, 0.98));
+      vec4 shape = mix(TOY_SHAPE(EARTH), TOY_SHAPE(0.0), over);
+      vec3 soilColor = mix(diffuseColor.rgb, vec3(0.15, 0.118, 0.062), grassy);
+      float tone = (lush - 0.5) * 0.5;
+      vec3 turfColor = toyTurf(diffuseColor.rgb, lush);
+      // Seen from further off the blades run together, and what's left is clumps and the shade between them.
+      float clumps = texture(toySoil.look, vec3(at * 0.043, 1.0)).g * 0.6 + texture(toySoil.look, vec3(two * 0.031, 0.0)).g * 0.4;
+      turfColor *= 1.0 - toyMeadow.z * smoothstep(0.25, 0.45, lush) * (1.0 - smoothstep(toyMeadow.x * 0.7, toyMeadow.y * 0.85, toyFar));
+      turfColor *= mix(1.0, clumps * 2.5, 0.42 * (1.0 - toyNear * 0.6));
+      diffuseColor.rgb = mix(soilColor * (1.0 + tone) * earth.rgb, turfColor * turf.rgb, over) * 2.5;
+      diffuseColor.rgb *= mix(1.0, shape.b, 0.85);
+      toySlope = (shape.xy - 0.5) * mix(2.6, 1.5, over) + mid.yz * 0.07 * midFade;
+      float damp = shape.a * TOY_GROUND_WET * (1.0 - over);
+      roughnessFactor = mix(mix(roughnessFactor, 0.72, TOY_GROUND_WET * (1.0 - over) * 0.7), 0.06, damp);
+      toySlope *= 1.0 - damp;
+      diffuseColor.rgb *= 1.0 - damp * 0.45;
+      #ifdef TOY_ROAD
+      {
+        // Its edge is wherever the verge has got to, not a ruled line.
+        float crumble = (toyNoise(at * 0.9).x - 0.5) * 0.9 + (toyNoise(at * 4.3).x - 0.5) * 0.45 + (toyNoise(at * 17.0).x - 0.5) * 0.22 * toyNear;
+        float inside = TOY_ROAD - abs(vRoad.x) + crumble * TOY_ROAD_RAGGED;
+        if (inside < 0.0) discard;
+        float worn = toyNoise(at * 2.7 + 9.0).x * 0.6 + toyNoise(at * 11.0).x * 0.4;
+        #ifdef TOY_ROAD_TARMAC
+          float gritty = 1.0 - smoothstep(0.25, 0.75, inside);
+          // Darker where tyres have polished it, paler between, and patched here and there.
+          float lane = abs(abs(vRoad.x) - TOY_ROAD * 0.5);
+          float tyres = smoothstep(0.55, 0.0, abs(lane - 0.95));
+          float patched = smoothstep(0.62, 0.64, toyNoise(at * vec2(0.11, 0.13) + 31.0).x);
+          vec3 tar = TOY_ROAD_TARMAC * (0.82 + 0.36 * earth.r * 1.25) * (1.0 + (worn - 0.5) * 0.24) * mix(1.0, 0.86, tyres) * mix(1.0, 0.8, patched);
+          // Cracks, filled with tar.
+          vec2 bent = at + toyNoise(at * 0.6).yz * 0.35;
+          float crack = abs(toyNoise(bent * 0.55 + 40.0).x - 0.5);
+          tar *= mix(0.55, 1.0, smoothstep(0.0, 0.006 + 0.0006 * toyFar, crack + step(toyNoise(at * 0.07).x, 0.5)));
+          float paint = 0.0;
+          float dash = smoothstep(0.06, 0.0, abs(vRoad.x) - TOY_ROAD_LINE) * step(fract(vRoad.y / 9.0), 0.4);
+          float side = smoothstep(0.05, 0.0, abs(abs(vRoad.x) - (TOY_ROAD - 0.75)) - TOY_ROAD_LINE * 0.7);
+          paint = max(dash, side) * smoothstep(0.24, 0.5, worn + 0.12) * 0.86;
+          tar = mix(tar, vec3(0.62, 0.61, 0.56), paint);
+          diffuseColor.rgb = mix(tar, vec3(0.2, 0.165, 0.115) * earth.rgb * 2.5, gritty);
+          roughnessFactor = mix(0.86 - tyres * 0.14, 0.97, gritty);
+          toySlope = mix((shape.xy - 0.5) * 0.7, toySlope, gritty);
+        #else
+          // Two ruts, damp at the bottom, with a crown between them that's drier and has weeds on it.
+          float rut = smoothstep(0.62, 0.1, abs(abs(vRoad.x + (toyNoise(at * 0.21).x - 0.5) * 0.7) - 0.92));
+          float weeds = smoothstep(0.55, 0.0, abs(vRoad.x) - 0.1) + smoothstep(1.1, 0.0, inside);
+          weeds *= smoothstep(0.42, 0.62, worn + lush * 0.35 - 0.1);
+          diffuseColor.rgb *= mix(1.08, 0.62, rut);
+          diffuseColor.rgb = mix(diffuseColor.rgb, TOY_ROAD_WEEDS * turf.rgb * 2.5, min(weeds, 1.0) * 0.8);
+          float wetRut = rut * smoothstep(0.5, 0.75, toyNoise(at * 0.16 + 60.0).x) * TOY_GROUND_WET * 1.6;
+          roughnessFactor = mix(roughnessFactor, 0.07, min(wetRut, 1.0));
+          toySlope *= 1.0 - min(wetRut, 1.0) * 0.95;
+          diffuseColor.rgb *= 1.0 - min(wetRut, 1.0) * 0.35;
+        #endif
+      }
       #endif
     #endif
   }
@@ -167,6 +270,8 @@ function install(): void {
 }
 #endif
 `;
+  // Shared by every material with ground on it. (A plain object: three.js leaves those shared.)
+  for (const lit of [THREE.ShaderLib.standard, THREE.ShaderLib.physical]) Object.assign(lit.uniforms, { toySoil: { value: soil }, toyMeadow: { value: meadowShade.value } });
   // Snow isn't glossy, whatever it's lying on.
   chunk.lights_physical_fragment += `
 #if defined(TOY_SNOW) && defined(USE_CLEARCOAT)
@@ -232,10 +337,31 @@ export function snowy<T extends THREE.Material>(mat: T, amount = 1, from = 0.55,
   return mat;
 }
 
-export type Ground = 'grass' | 'mud' | 'snow';
+export type Ground = 'grass' | 'mud' | 'grit' | 'litter' | 'snow';
 
-/** Gives a big flat-coloured ground material some texture. */
-export function groundDetail<T extends THREE.Material>(mat: T, kind: Ground): T {
-  define(mat, { [`TOY_GROUND_${kind.toUpperCase()}`]: '' });
+/**
+ * Gives a big flat-coloured ground material some texture: turf where its colour is green, and
+ * otherwise mud, grit (dry earth and gravel) or litter (dead leaves). `wet` is how much water's
+ * lying about in the hollows of it, 0 to 1.
+ */
+export function groundDetail<T extends THREE.Material>(mat: T, kind: Ground, wet = 0.25): T {
+  if (kind === 'snow') define(mat, { TOY_GROUND_SNOW: '' });
+  else define(mat, { TOY_GROUND_EARTH: `${SOILS.indexOf(kind === 'grass' ? 'grit' : kind)}.0`, TOY_GROUND_WET: wet.toFixed(3) });
+  return mat;
+}
+
+/**
+ * Makes ground into a road. Its geometry's `uv` must be metres: across from the middle, and along.
+ * With `tarmac` (its colour) it's a surfaced one with a line down the middle, and otherwise a
+ * rutted track with `weeds` of that colour on its crown. `half` is half its width.
+ */
+export function roadDetail<T extends THREE.Material>(mat: T, half: number, look: { tarmac?: number; weeds?: number; line?: number; ragged?: number }): T {
+  define(mat, {
+    TOY_ROAD: half.toFixed(3),
+    TOY_ROAD_RAGGED: (look.ragged ?? 0.5).toFixed(3),
+    TOY_ROAD_LINE: (look.line ?? 0.09).toFixed(3),
+    TOY_ROAD_WEEDS: glsl(look.weeds ?? 0x5f7a3a),
+    ...(look.tarmac === undefined ? {} : { TOY_ROAD_TARMAC: glsl(look.tarmac) }),
+  });
   return mat;
 }

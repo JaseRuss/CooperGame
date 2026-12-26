@@ -20,7 +20,7 @@ const BUSH_COUNT = 1100;
 
 export type Clearing = { x: number; z: number; r: number } | { x0: number; x1: number; z0: number; z1: number } | ((x: number, z: number, margin: number) => boolean);
 
-const inside = (c: Clearing, x: number, z: number, margin: number): boolean =>
+export const inside = (c: Clearing, x: number, z: number, margin: number): boolean =>
   typeof c === 'function' ? c(x, z, margin) : 'r' in c ? Math.hypot(x - c.x, z - c.z) < c.r + margin : x > c.x0 - margin && x < c.x1 + margin && z > c.z0 - margin && z < c.z1 + margin;
 
 /**

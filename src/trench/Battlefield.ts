@@ -9,6 +9,7 @@ import { createFigureMesh, plainFigure } from '../entities/Soldier';
 import { CHRISTMAS } from '../core/season';
 import { christmasTree, festiveMesh, lightString, presents, put, snowman, v3, type Parts } from '../look/festive';
 import { frost, SLUSH, SNOW } from '../look/ground';
+import type { Spot as Turf } from '../look/Meadow';
 import { groundDetail } from '../look/shader';
 import { addShelter } from '../look/Snowfall';
 import { fieldGun, gunPit, machineGun } from './Guns';
@@ -55,7 +56,7 @@ const DRY = color(CHRISTMAS ? 0x7d7365 : 0x75604a);
 const WET = color(CHRISTMAS ? 0x3f3933 : 0x33281c);
 const CLAY = color(0x5f4a34);
 const FLOOR = color(CHRISTMAS ? 0x6d675f : 0x43351f);
-const GRASS = color(CHRISTMAS ? SNOW : 0x4c5c38);
+const GRASS = color(CHRISTMAS ? SNOW : 0x5b6b3c);
 const TUFTS = color(CHRISTMAS ? SLUSH : 0x646442);
 const SNOWY = color(SNOW);
 
@@ -77,6 +78,18 @@ function groundColor(x: number, z: number, y: number, up: number, out: THREE.Col
   if (CHRISTMAS && d > 0.35 && muddy > 0.2) out.lerp(SNOWY, clamp(smooth(up, 0.86, 0.97) * (0.86 - smooth(-below, 0.5, 1.7) * 0.5 + n * 0.5), 0, 0.92));
   // Less light gets down to the bottom of anything.
   return out.multiplyScalar((1 + n * 0.1) * lerp(1, 0.58, smooth(-below, 0.15, 1.9)));
+}
+
+/** Where there's grass: behind the lines, and in dying tufts on what's left of no man's land (see Meadow). */
+export function layTrenchTurf(x: number, z: number, out: Turf): void {
+  out.y = heightAt(x, z);
+  const n = hash(Math.round(x * 2), Math.round(z * 2));
+  const open = 1 - smooth(Math.abs(z), FRONT + 4, FRONT + 15);
+  const muddy = clamp(Math.max(open, 1 - smooth(wallAt(x, z), 1.2, 3.8)) + (n - 0.5) * 0.25, 0, 1);
+  const patch = Math.sin(x * 0.31 + Math.sin(z * 0.23) * 2) * Math.sin(z * 0.27 + Math.sin(x * 0.19) * 2);
+  const hollow = out.y - levelAt(x, z) < -0.2;
+  out.grow = wallAt(x, z) < 1 || hollow ? 0 : Math.max(1 - muddy * 1.3, patch > 0.5 ? 0.3 : 0);
+  out.color.copy(GRASS).lerp(TUFTS, muddy);
 }
 
 function buildGround(scene: THREE.Scene, world: RAPIER.World): void {
@@ -102,7 +115,7 @@ function buildGround(scene: THREE.Scene, world: RAPIER.World): void {
     }
   }
   const isFine = (a: number, b: number) => a >= 0 && b >= 0 && a < bx && b < bz && fine[b * bx + a] === 1;
-  const material = groundDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 }), 'mud');
+  const material = groundDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 }), 'mud', 0.7);
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
   const tint = new THREE.Color();
   for (let pz = 0; pz < bz; pz += PATCH_Z) {
