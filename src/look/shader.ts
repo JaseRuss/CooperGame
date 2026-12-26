@@ -89,6 +89,22 @@ vec3 toyTurf(vec3 base, float lush) {
 
 let installed = false;
 
+/**
+ * Low quality has no reflections, and glass with nothing in it is a black hole: so there, this adds a
+ * plain sky over dark ground, as strong as `clear`. (For after `normal` is worked out.)
+ */
+export const plainSkyInGlass = (clear: string): string => `
+    #if !defined(USE_ENVMAP) && defined(USE_FOG)
+    {
+      vec3 glassLook = normalize((vec4(vViewPosition, 0.0) * viewMatrix).xyz);
+      vec3 glassUp = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+      float facing = clamp(dot(glassLook, glassUp), 0.0, 1.0);
+      float rising = -glassLook.y + 2.0 * facing * glassUp.y;
+      vec3 above = fogColor * mix(vec3(1.05), vec3(0.5, 0.68, 0.95), smoothstep(0.0, 0.6, rising));
+      totalEmissiveRadiance += mix(fogColor * vec3(0.3, 0.32, 0.28), above, smoothstep(-0.05, 0.03, rising)) * ${clear} * (0.13 + 0.8 * pow(1.0 - facing, 4.0));
+    }
+    #endif`;
+
 /** Adds the looks to three's shader chunks. Called as this module loads, before any shader is compiled. */
 function install(): void {
   if (installed) return;
@@ -267,6 +283,7 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
 `;
   // `normal` is the finished view-space normal by here, and the lighting hasn't been set up yet.
   chunk.emissivemap_fragment += `
+float toyClear = 0.0; // (how much of this is bare glass)
 #ifdef TOY_WINDOWS
   if (vPane.x > 0.5) {
     float which = floor((vPane.x - 1.0) * 997.0 + 0.5);
@@ -298,6 +315,7 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
     totalEmissiveRadiance = glow * mix(vec3(1.0), weave * 0.95, cloth) * on * (1.0 - bar) * TOY_WINDOWS.y;
     roughnessFactor = mix(0.07, 0.6, bar);
     metalnessFactor = 0.0;
+    toyClear = 1.0 - bar;
   }
 #endif
 #ifdef TOY_CAR
@@ -305,8 +323,14 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
   if (vMapUv.x > 0.0625 && vMapUv.x < 0.125 && vMapUv.y > 0.75) {
     diffuseColor.rgb = vec3(0.01, 0.013, 0.016);
     roughnessFactor = 0.05;
+    toyClear = 1.0;
   } else {
     roughnessFactor = mix(0.75, 0.3, smoothstep(0.05, 0.16, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))));
+  }
+#endif
+#if defined(TOY_WINDOWS) || defined(TOY_CAR)
+  if (toyClear > 0.0) {
+    ${plainSkyInGlass('toyClear')}
   }
 #endif
 #ifdef TOY_LUMINOUS
@@ -825,7 +849,9 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
     vec3 pits = vec3(0.0);
     #define TOY_SEEN(cell) (1.0 - smoothstep((cell) * 16.0, (cell) * 46.0, toyFar))
     // (Each size on a grid turned a different way, or you'd see it.)
-    float rough = 1.0 - smoothed;
+    // (And not on steep ground: they're laid on from above, so there they'd be stretched into slits, and the dust slides off and fills them.)
+    float level4 = smoothstep(0.74, 0.92, toyUp.y);
+    float rough = (1.0 - smoothed) * level4;
     pits += toyPits(at, 46.0, 3.0, sun, TOY_SEEN(46.0) * rough);
     mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
     vec3 pit = toyPits(turn * at, 13.0, 31.0, vec3(turn * sun.xy, sun.z), TOY_SEEN(13.0) * rough);
@@ -833,9 +859,9 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
     turn = mat2(0.28, 0.96, -0.96, 0.28);
     pit = toyPits(turn * at, 4.1, 57.0, vec3(turn * sun.xy, sun.z), TOY_SEEN(4.1) * rough);
     pits += vec3(pit.xy * turn, pit.z);
-    pits += toyPits(at + 0.7, 1.35, 83.0, sun, TOY_SEEN(1.35) * (1.0 - 0.7 * smoothed));
+    pits += toyPits(at + 0.7, 1.35, 83.0, sun, TOY_SEEN(1.35) * (1.0 - 0.7 * smoothed) * level4);
     turn = mat2(0.6, 0.8, -0.8, 0.6);
-    pit = toyPits(turn * at, 0.43, 11.0, vec3(turn * sun.xy, sun.z), TOY_SEEN(0.43) * (1.0 - 0.5 * smoothed));
+    pit = toyPits(turn * at, 0.43, 11.0, vec3(turn * sun.xy, sun.z), TOY_SEEN(0.43) * (1.0 - 0.5 * smoothed) * level4);
     pits += vec3(pit.xy * turn, pit.z);
     vec3 broad = toyNoise(at * 0.031 + 3.0);
     vec3 mid = toyNoise(at * 0.23 + 9.0);
@@ -849,8 +875,6 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
     float speck = mix(texture(toySoil.look, vec3(one, 2.0)).g, texture(toySoil.look, vec3(two, 2.0)).g, blend) * 2.5;
     float n1 = 1.0 - smoothstep(60.0, 200.0, toyFar);
     float n2 = 1.0 - smoothstep(14.0, 48.0, toyFar);
-    // (Nothing that size stays sharp on the side of a mountain.)
-    pits *= mix(0.35, 1.0, smoothstep(0.86, 0.97, toyUp.y));
     toySlope = pits.xy + (mid.yz * 0.2 * (1.0 - 0.75 * smoothstep(60.0, 420.0, toyFar)) + clods.yz * 0.26 * n1 + crumbs.yz * 0.2 * n2) * (1.0 - 0.72 * smoothed) + (grit.xy - 0.5) * 1.9 * n1 * (1.0 - 0.45 * smoothed);
     vec3 stones = vec3(0.0);
     if (toyFar < 110.0) stones += toyPebbles(at + 5.0, 2.7, 19.0, sun, TOY_SEEN(2.4) * rough);

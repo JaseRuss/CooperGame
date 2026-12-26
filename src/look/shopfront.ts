@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { nightfall } from './film';
+import { plainSkyInGlass } from './shader';
 
 /** The inside of a shop, as seen through its window: how far it goes to either side of the middle, up and back, in metres. */
 export interface ShopInside {
@@ -185,7 +186,7 @@ export function shopGlass(shop: ShopInside, front: number): THREE.MeshPhysicalMa
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvShopAt = position - vec3(0.0, 0.0, shopFront);\nvShopEye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz - vec3(0.0, 0.0, shopFront);');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${INSIDE}`)
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = shopInside(vShopAt, normalize(vShopAt - vShopEye)) * mix(0.24, 0.62, shopNight.dark);');
+      .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance = shopInside(vShopAt, normalize(vShopAt - vShopEye)) * mix(0.24, 0.62, shopNight.dark);\n${plainSkyInGlass('1.0')}`);
   };
   mat.customProgramCacheKey = () => 'shop-glass';
   cache.set(key, mat);

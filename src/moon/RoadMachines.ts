@@ -26,8 +26,8 @@ const BEACON = new THREE.MeshStandardMaterial({ color: 0xffa020, emissive: 0xff8
 const LAMP = new THREE.MeshStandardMaterial({ color: 0xfff4cc, emissive: 0xfff0c0, emissiveIntensity: 0.7, roughness: 0.2 });
 const PANE = new THREE.MeshPhysicalMaterial({ color: 0x9cc4dc, transparent: true, opacity: 0.24, roughness: 0.05, clearcoat: 1, depthWrite: false });
 
-/** The truck's rocks. (Not `stoneMaterial`, which is drawn by where it is in the world, so it'd swim as they're driven along.) */
-const LOAD = new THREE.MeshStandardMaterial({ color: 0x7d7c7a, roughness: 0.95 });
+/** Rocks on the move. (Not `stoneMaterial`, which is drawn by where it is in the world, so it'd swim as they're driven along.) */
+export const LOAD = new THREE.MeshStandardMaterial({ color: 0x7d7c7a, roughness: 0.95 });
 
 /** A chunky off-road wheel, axle along X, with lugs round its tyre and a dished rim with its nuts. */
 function wheel(r: number, w: number): THREE.Group {
