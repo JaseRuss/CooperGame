@@ -72,8 +72,8 @@ export function takePortrait(renderer: THREE.WebGLRenderer, geometry: THREE.Buff
     const alpha = renderer.getClearAlpha();
     renderer.autoClear = false;
     renderer.setRenderTarget(target);
-    // Whatever's empty is the colour of a leaf, so there's no dark edge when it's blurred.
-    renderer.setClearColor(facing ? new THREE.Color(0.5, 0.75, 0.5) : new THREE.Color(0.3, 0.36, 0.2), 0);
+    // Whatever's empty is nothing at all: divide by how much there is, and an edge is never tinged with it.
+    renderer.setClearColor(0x000000, 0);
     renderer.clear();
     const middle = tall / 2 - below;
     PITCHES.forEach((pitch, row) => {
@@ -168,11 +168,13 @@ varying mat3 vTurn;`)
 vec4 one = texture2D(map, vPortraitA.xy);
 vec4 two = texture2D(map, vPortraitA.zw);
 vec4 seen = mix(one, two, vPortrait.z);
-diffuseColor.rgb *= seen.rgb * seen.rgb;
+vec3 leafy = seen.rgb / max(seen.a, 0.02);
+diffuseColor.rgb *= leafy * leafy;
 vec2 px = vPortraitA.xy * portraitSize;
 float level = max(0.0, 0.5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px)))));
 diffuseColor.a = clamp(seen.a * (1.0 + level * 0.22), 0.0, 1.0);`)
-      .replace('#include <normal_fragment_begin>', `vec3 faced = mix(texture2D(portraitNormal, vPortraitA.xy).xyz, texture2D(portraitNormal, vPortraitA.zw).xyz, vPortrait.z) * 2.0 - 1.0;
+      .replace('#include <normal_fragment_begin>', `vec4 facing4 = mix(texture2D(portraitNormal, vPortraitA.xy), texture2D(portraitNormal, vPortraitA.zw), vPortrait.z);
+vec3 faced = facing4.xyz / max(facing4.a, 0.02) * 2.0 - 1.0;
 vec3 normal = normalize(vTurn * faced);
 vec3 nonPerturbedNormal = normal;`)
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
