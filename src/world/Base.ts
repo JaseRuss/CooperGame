@@ -624,7 +624,7 @@ export class HomeBase {
       lens.position.z = 0.41;
       pivot.add(lens);
       const beamLen = 34;
-      const beam = new THREE.Mesh(new THREE.ConeGeometry(5, beamLen, 40, 1, true).rotateX(-Math.PI / 2), beamMat);
+      const beam = new THREE.Mesh(new THREE.ConeGeometry(5, beamLen, 40, 16, true).rotateX(-Math.PI / 2), beamMat);
       beam.position.z = beamLen / 2 + 0.4;
       pivot.add(beam);
       pivot.rotation.x = 0.22; // aim down at the approach road

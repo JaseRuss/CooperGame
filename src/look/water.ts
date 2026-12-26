@@ -264,7 +264,21 @@ void main() {
   // Skinned over with ice near the shore, and cracked further out.
   float frozen = smoothstep(1.5, 0.25, down + (toyNoise(at * 0.35).x - 0.5) * 1.6);
   float grain = toyNoise(at * 1.7).x * 0.5 + toyNoise(at * 5.3).x * 0.3 + toyNoise(at * 14.0).x * 0.2;
-  float split = smoothstep(0.035, 0.0, abs(toyNoise(at * 0.5 + toyNoise(at * 1.3).yz * 0.12).x - 0.5));
+  // (Cracks run between plates: the line where the nearest two of a jittered grid's points are as near as each other.)
+  float split = 0.0;
+  {
+    vec2 g = at * 0.42 + (toyNoise(at * 0.9).yz + toyNoise(at * 3.7).yz * 0.3) * 0.16;
+    vec2 home = floor(g);
+    float first = 9.0;
+    float second = 9.0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 cell = home + vec2(float(i), float(j));
+      vec2 to = cell + vec2(toyHash(cell), toyHash(cell + 37.0)) - g;
+      float d = length(to);
+      if (d < first) { second = first; first = d; } else second = min(second, d);
+    }
+    split = smoothstep(0.035, 0.0, second - first) * smoothstep(0.35, 0.65, toyNoise(at * 0.31 + 60.0).x);
+  }
   vec3 ice = (vec3(0.5, 0.6, 0.68) * (0.72 + grain * 0.4) + split * 0.18) * (horizon * 0.65 + sunColor * sunUp * 0.8);
   color = mix(color, mix(ice, mirror, 0.05 + 0.5 * pow(1.0 - glance, 5.0)), frozen * 0.88);
   // And at the edge the bank's snow lies out over it, in drifts.

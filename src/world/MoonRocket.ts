@@ -271,7 +271,7 @@ export class LaunchPad {
     this.rocket.add(this.beacon);
 
     // Two searchlight beams for when it's time to go: "the rocket's here!" from anywhere on the map.
-    const beamGeo = new THREE.CylinderGeometry(9, 0.8, 520, 24, 1, true).translate(0, 260, 0);
+    const beamGeo = new THREE.CylinderGeometry(9, 0.8, 520, 24, 14, true).translate(0, 260, 0);
     const along = beamGeo.attributes.uv; // (the lamp's at the bottom of these)
     for (let i = 0; i < along.count; i++) along.setY(i, 1 - along.getY(i));
     for (let i = 0; i < 2; i++) {

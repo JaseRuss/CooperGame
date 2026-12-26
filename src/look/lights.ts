@@ -8,7 +8,7 @@ import { sharedSky, SKY_GLSL } from './skyColor';
  * A shaft of light through hazy air. For an open cylinder or cone whose `uv.y` runs from 1 at the
  * lamp to 0 at the far end (as three's do): it's brightest through the middle, where you're
  * looking through most of it, melts away at the edges, and thins out along its length as it spreads.
- * `reach` is how much is left at the end. A `marker` isn't a real light, so it's no brighter at night.
+ * `reach` is how much is left at the end. A cone needs rings along it as well as sides, or the light's in stripes. A `marker` isn't a real light, so it's no brighter at night.
  */
 export function beamMaterial(color: THREE.ColorRepresentation, opacity: number, reach = 0.25, marker = false): THREE.MeshBasicMaterial {
   const mat = new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true, fog: false });
