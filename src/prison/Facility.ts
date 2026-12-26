@@ -10,8 +10,9 @@ import { frost, groundMaterial, pavedMaterial } from '../look/ground';
 import { rockGeometry, stoneMaterial } from '../look/rock';
 import { addShelter } from '../look/Snowfall';
 import { seabed } from './Sea';
-import { beachSand, ironwork, masonry, tiles, timber, windowGlass } from '../look/aged';
-import { shining } from '../look/lights';
+import { beachSand, ironwork, masonry, tiles, timber } from '../look/aged';
+import { windowPanes, type Glazing } from '../look/windows';
+import { lightPool, shining } from '../look/lights';
 import { crate, drum } from '../world/stores';
 
 const CONCRETE = 0x9c988c;
@@ -31,8 +32,6 @@ function wallStuff(color: number): THREE.MeshStandardMaterial {
   if (WOODS.has(color)) return timber(color);
   if (STEELS.has(color)) return ironwork(color);
   if (PAINTED.has(color)) return plastic(color);
-  if (color === 0x2a3040) return windowGlass();
-  if (color === 0x8fb4d0) return windowGlass(0x3a4c58);
   if (color === 0x8a4a3a || color === 0x7a4a3a) return masonry(0x74503f, 0.24, 0);
   return masonry(color, 0, 0);
 }
@@ -121,6 +120,11 @@ const BARRACKS = { minX: -66, maxX: -42, minZ: -18, maxZ: -4, doorZ0: -12.5, doo
 const HUT = { minX: -66, maxX: -61, frontZ: 8, backZ: 13 };
 /** The floodlight poles (x, z). */
 const LAMPS: [number, number][] = [[-28.4, -14], [28.4, -14], [-14, -43.4], [14, -43.4], [-28.4, 22], [28.4, 22], [50, -43.4], [-50, -43.4], [-28.4, -36], [28.4, 56], [-70, -30], [70, 50], [-72, 50], [72, -30], [0, 62], [-40, 62], [40, 62]];
+
+/** How many times brighter the ground is under one of them. */
+export const LAMP_POOL = 3.6;
+/** The colour the light looks on ground that's blue with moonlight. */
+const LAMP_ON_GROUND = 0xffcf7a;
 
 /** One cell: its sides, and the door in its barred front (which faces -Z). */
 export interface CellSpot {
@@ -214,7 +218,8 @@ export interface FacilityLayout {
   ground: { minX: number; maxX: number; minZ: number; maxZ: number };
   /** The five bits of escape gear, and the floodlights' lamps (for the few real lights that follow the player). */
   gear: GearSpot[];
-  lamps: { x: number; y: number; z: number }[];
+  /** (`pool` is how bright the light on the ground under each one is, for when it hasn't got a real light.) */
+  lamps: { x: number; y: number; z: number; pool: { value: number } }[];
   /** The yard's guard towers, and the middle of the yard (they fall towards it). */
   towers: { x: number; z: number }[];
   yardMiddle: { x: number; z: number };
@@ -245,6 +250,8 @@ export class Facility {
   readonly layout: FacilityLayout;
   private readonly body: RAPIER.RigidBody;
   private parts = new PartBuilder();
+  private readonly panes: Glazing[] = [];
+  private readonly pools = LAMPS.map(() => ({ value: LAMP_POOL }));
   private readonly box = new THREE.BoxGeometry(1, 1, 1);
   /** Footprints (x0, z0, x1, z1) of everything solid at ground level, to keep waypoints clear of. */
   private readonly footprints: [number, number, number, number][] = [];
@@ -268,6 +275,7 @@ export class Facility {
       this.buildBarracks();
       this.buildHut();
     });
+    this.group.add(windowPanes(this.panes, 0x8d8a7e, 0.4, 0.75));
     this.box.dispose();
 
     const cells: CellSpot[] = [...blockCells(BLOCK_A, 'blockA'), ...blockCells(BLOCK_B, 'blockB')];
@@ -326,7 +334,7 @@ export class Facility {
       mainGate: { x0: -MAIN_GATE_HALF_WIDTH, x1: MAIN_GATE_HALF_WIDTH, z: COMPOUND.minZ - WALL / 2, height: COMPOUND_WALL },
       launch: { x: 0, z: JETTY.z1 + 1.4 },
       ground: GROUND,
-      lamps: LAMPS.map(([x, z]) => ({ x, y: 8.2, z })),
+      lamps: LAMPS.map(([x, z], i) => ({ x, y: 8.2, z, pool: this.pools[i] })),
       flag: { x: (BARRACKS.minX + BARRACKS.maxX) / 2, z: (BARRACKS.minZ + BARRACKS.maxZ) / 2, foot: BARRACKS.height + 0.35, top: BARRACKS.height + 6 },
       gear: [
         // The raincoats are in the guards' lockers at the back of the barracks.
@@ -397,6 +405,22 @@ export class Facility {
       const z1 = box.maxZ ?? box.backZ ?? 0;
       addShelter((box.minX + box.maxX) / 2, (z0 + z1) / 2, (box.maxX - box.minX) / 2 + 0.6, Math.abs(z1 - z0) / 2 + 0.6, box.top ?? 3.6);
     }
+  }
+
+  /**
+   * A window in a wall, facing `yaw` (from +Z), with (x, y, z) the middle of it on the face of the wall:
+   * `across` by `up` panes with a room behind them, set back between jambs, a lintel and a sill.
+   * Only the ones with two panes across are anybody's home, with curtains.
+   */
+  private window(x: number, y: number, z: number, yaw: number, width: number, height: number, across: number, up: number, bare = across !== 2): void {
+    const [out, outZ] = [Math.sin(yaw), Math.cos(yaw)];
+    const stone = wallStuff(0xc9c4b4);
+    this.panes.push({ x: x + out * 0.03, y, z: z + outZ * 0.03, width, height, yaw, across, up, bare });
+    const bar = (along: number, high: number, w: number, h: number, proud: number) =>
+      this.parts.add(this.box, stone, x + outZ * along + (out * proud) / 2, y + high, z - out * along + (outZ * proud) / 2, 0, yaw, 0, w, h, proud);
+    for (const side of [-1, 1]) bar((side * (width + 0.12)) / 2, 0, 0.12, height, 0.1);
+    bar(0, (height + 0.18) / 2, width + 0.36, 0.18, 0.13);
+    bar(0, -(height + 0.12) / 2, width + 0.44, 0.12, 0.2);
   }
 
   private solid(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, color: number, collide = true): void {
@@ -620,27 +644,18 @@ export class Facility {
     this.solid(x0, 0, z0, x1, h, z1, color);
     this.cornice(x0, z0, x1, z1, h - 0.3);
     const floors = o.floors ?? 1;
-    const frame = 0xd9d4c4;
-    const win = (cx: number, y: number, cz: number, along: 'x' | 'z', out: number) => {
-      const w = 1.3;
-      const t = 0.05;
-      const [sx, sz] = along === 'x' ? [w + 0.3, t] : [t, w + 0.3];
-      const [gx, gz] = along === 'x' ? [w, t * 1.6] : [t * 1.6, w];
-      const ox = along === 'z' ? out * t / 2 : 0;
-      const oz = along === 'x' ? out * t / 2 : 0;
-      this.parts.add(this.box, plastic(frame), cx + ox, y, cz + oz, 0, 0, 0, sx, 1.8, sz);
-      this.parts.add(this.box, windowGlass(), cx + ox * 2, y, cz + oz * 2, 0, 0, 0, gx, 1.5, gz);
-    };
+    // Sash windows, or a works' with a lot of small panes.
+    const size: [number, number, number, number] = o.roof === 'hip' ? [1.2, 1.6, 2, 2] : [1.9, 1.7, 4, 4];
     const doorAt = (face: string) => o.door === face;
     for (let f = 0; f < floors; f++) {
       const y = 1.6 + f * 3.6;
       for (let x = x0 + 2; x < x1 - 1; x += 3.2) {
-        if (!(doorAt('N') && Math.abs(x - (x0 + x1) / 2) < 2.4 && f === 0)) win(x, y, z0, 'x', -1);
-        if (!(doorAt('S') && Math.abs(x - (x0 + x1) / 2) < 2.4 && f === 0)) win(x, y, z1, 'x', 1);
+        if (!(doorAt('N') && Math.abs(x - (x0 + x1) / 2) < 2.4 && f === 0)) this.window(x, y, z0, Math.PI, ...size);
+        if (!(doorAt('S') && Math.abs(x - (x0 + x1) / 2) < 2.4 && f === 0)) this.window(x, y, z1, 0, ...size);
       }
       for (let z = z0 + 2; z < z1 - 1; z += 3.2) {
-        if (!(doorAt('W') && Math.abs(z - (z0 + z1) / 2) < 2.4 && f === 0)) win(x0, y, z, 'z', -1);
-        if (!(doorAt('E') && Math.abs(z - (z0 + z1) / 2) < 2.4 && f === 0)) win(x1, y, z, 'z', 1);
+        if (!(doorAt('W') && Math.abs(z - (z0 + z1) / 2) < 2.4 && f === 0)) this.window(x0, y, z, -Math.PI / 2, ...size);
+        if (!(doorAt('E') && Math.abs(z - (z0 + z1) / 2) < 2.4 && f === 0)) this.window(x1, y, z, Math.PI / 2, ...size);
       }
     }
     // The door, and the sign over it.
@@ -665,15 +680,21 @@ export class Facility {
       pyramid.dispose();
       this.parts.add(this.box, roof, (x0 + x1) / 2, h + 0.1, (z0 + z1) / 2, 0, 0, 0, w + 0.8, 0.2, d + 0.8);
     } else {
-      // A factory's sawtooth: slanted slabs with a glazed wall behind each.
-      this.parts.add(this.box, roof, (x0 + x1) / 2, h + 0.1, (z0 + z1) / 2, 0, 0, 0, w + 0.4, 0.2, d + 0.4);
+      // A factory's sawtooth: a row of wedges, each with glass up its steep side to let the daylight in.
+      const wall = wallStuff(color);
       const teeth = Math.round(w / 4.4);
       const t = w / teeth;
+      const rise = 1.9;
+      const wedge = new THREE.ExtrudeGeometry(new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(t, 0), new THREE.Vector2(0, rise)]), { depth: d, bevelEnabled: false });
+      const slope = Math.hypot(t, rise);
+      const bays = Math.round(d / 2.6);
       for (let i = 0; i < teeth; i++) {
-        const cx = x0 + t * (i + 0.5);
-        this.parts.add(this.box, roof, cx - t * 0.05, h + 1.0, (z0 + z1) / 2, 0, 0, -0.38, t * 0.95, 0.14, d);
-        this.parts.add(this.box, windowGlass(0x3a4c58), cx + t * 0.42, h + 0.85, (z0 + z1) / 2, 0, 0, 0, 0.08, 1.4, d - 0.4);
+        const x = x0 + t * i;
+        this.parts.add(wedge, wall, x, h, z0);
+        this.parts.add(this.box, roof, x + t / 2 - 0.1, h + rise / 2 + 0.11, (z0 + z1) / 2, 0, 0, -Math.atan2(rise, t), slope + 0.3, 0.14, d + 0.5);
+        for (let k = 0; k < bays; k++) this.window(x, h + rise * 0.5, z0 + (d * (k + 0.5)) / bays, -Math.PI / 2, d / bays - 0.5, 1.1, 5, 2);
       }
+      wedge.dispose();
     }
     if (o.chimney) this.solid(x0 + 2, h, z0 + 2, x0 + 3.2, h + 4, z0 + 3.2, 0x7a4a3a, false);
   }
@@ -716,18 +737,22 @@ export class Facility {
     this.building(76, -26, 98, 6, 7, 0xa8a090, { roof: 'sawtooth', roofColor: 0x4f555a, door: 'W', sign: 'MODEL INDUSTRIES' });
     this.solid(76, 0, 6, 98, 1.1, 8.6, CONCRETE_DARK);
     for (const x of [80, 87, 94]) this.parts.add(this.box, ironwork(0x3a4046), x, 2.6, 6.04, 0, 0, 0, 3, 2.6, 0.08);
-    this.building(78, 34, 96, 54, 7.2, 0xe4dccb, { roof: 'hip', roofColor: 0x5a6a62, floors: 2, door: 'W', sign: "WARDEN'S HOUSE", chimney: true });
+    this.building(78, 34, 96, 54, 7.2, 0xe4dccb, { roof: 'hip', roofColor: 0x5a6a62, floors: 2, door: 'W', chimney: true });
     for (const z of [38, 44, 50]) this.solid(76.6, 0, z - 0.15, 77.2, 3.4, z + 0.15, 0xf0ece0, false);
     this.parts.add(this.box, tiles(0x5a6a62, 0.4), 76.9, 3.5, 44, 0, 0, 0, 1.6, 0.2, 16);
+    // (His sign stands on the edge of the porch: on the wall, the porch would hide it.)
+    this.textBoard("WARDEN'S HOUSE", 76.08, 3.9, 44, 4.4, 0.7, '#c4a468', '#3a2e1a', -Math.PI / 2);
+    this.parts.add(this.box, timber(0x3a2a1c), 76.13, 3.9, 44, 0, 0, 0, 0.08, 0.82, 4.52);
 
     // Concrete guard towers at the corners, each with a lamp.
     for (const [x, z] of [[minX + 3, minZ + 3], [minX + 3, maxZ - 3], [maxX - 3, maxZ - 3]]) {
       this.solid(x - 2, 0, z - 2, x + 2, 8, z + 2, CONCRETE);
       this.solid(x - 2.6, 8, z - 2.6, x + 2.6, 8.4, z + 2.6, CONCRETE_DARK, false);
-      this.solid(x - 2.1, 8.4, z - 2.1, x + 2.1, 10, z + 2.1, 0x2a3040, false);
+      this.solid(x - 2, 8.4, z - 2, x + 2, 10.2, z + 2, CONCRETE_DARK, false);
+      for (let k = 0; k < 4; k++) this.window(x + 2 * Math.round(Math.sin(k * Math.PI / 2)), 9.35, z + 2 * Math.round(Math.cos(k * Math.PI / 2)), k * Math.PI / 2, 3.4, 1.2, 5, 1);
       this.parts.add(pyramidRoof(3.5, 1.4), tiles(ROOF, 0.4), x, 10.9, z);
       this.parts.add(new THREE.SphereGeometry(0.28, 10, 8), shining(LAMP), x, 9.2, z + (z > 0 ? -2.3 : 2.3));
-      for (let y = 1; y < 8; y += 2.2) this.solid(x - 2.02, y, z - 0.4, x - 2.0, y + 0.9, z + 0.4, 0x2a3040, false);
+      for (let y = 1.6; y < 8; y += 2.6) this.window(x - 2, y, z, -Math.PI / 2, 0.7, 1, 2, 2);
     }
 
     // The streets of the cellhouse: Broadway down the front, Michigan Avenue along the back.
@@ -789,7 +814,7 @@ export class Facility {
       this.parts.add(pyramidRoof(2.9, 1.4), tiles(ROOF, 0.4), (xa + xb) / 2, h + 1, (z0 + z1) / 2);
       // Lookout windows, front and back, and arrow-slit stripes down the front.
       for (const z of [z0 - 0.02, z1 + 0.02]) {
-        this.solid((xa + xb) / 2 - 0.8, 5, Math.min(z, z + 0.03), (xa + xb) / 2 + 0.8, 6.2, Math.max(z, z + 0.03), 0x2a3040, false);
+        this.window((xa + xb) / 2, 5.6, z < COMPOUND.minZ - 0.3 ? z0 : z1, z < COMPOUND.minZ - 0.3 ? Math.PI : 0, 1.6, 1.2, 3, 2);
         this.solid(xa + 0.6, 0.6, Math.min(z, z + 0.03), xa + 0.85, 3.6, Math.max(z, z + 0.03), CONCRETE_DARK, false);
         this.solid(xb - 0.85, 0.6, Math.min(z, z + 0.03), xb - 0.6, 3.6, Math.max(z, z + 0.03), CONCRETE_DARK, false);
       }
@@ -1001,8 +1026,8 @@ export class Facility {
     this.solid(c.minX, y0, c.minZ, c.maxX, y0 + c.height, c.maxZ, CONCRETE);
     this.solid(c.minX - 0.3, y0 + c.height, c.minZ - 0.3, c.maxX + 0.3, y0 + c.height + 0.25, c.maxZ + 0.3, ROOF);
     for (let x = c.minX + 0.8; x < c.maxX - 1; x += 2.2) {
-      this.solid(x, y0 + 0.9, c.minZ - 0.03, x + 1.4, y0 + 2.1, c.minZ, 0x8fb4d0, false);
-      this.solid(x, y0 + 0.9, c.maxZ, x + 1.4, y0 + 2.1, c.maxZ + 0.03, 0x8fb4d0, false);
+      this.window(x + 0.7, y0 + 1.5, c.minZ, Math.PI, 1.4, 1.1, 4, 2);
+      this.window(x + 0.7, y0 + 1.5, c.maxZ, 0, 1.4, 1.1, 4, 2);
     }
     // Ventilators: the big one over the pipe chase (the way up), and smaller ones to hide behind.
     const vent = (x: number, z: number, s: number, tall: number) => {
@@ -1024,7 +1049,7 @@ export class Facility {
     const b = BAKERY;
     this.solid(b.minX, 0, b.minZ, b.maxX, b.height, b.maxZ, 0xb7a58a);
     this.solid(b.minX - 0.3, b.height, b.minZ - 0.3, b.maxX + 0.3, b.height + 0.3, b.maxZ + 0.3, 0x7a3a2a);
-    this.solid(b.minX + 1, 1.2, b.minZ - 0.03, b.minX + 2.6, 2.4, b.minZ, 0x2a3040, false);
+    this.window(b.minX + 1.8, 1.8, b.minZ, Math.PI, 1.6, 1.2, 3, 2);
     this.solid(b.minX + 3, 0, b.minZ - 0.03, b.minX + 4.2, 2.3, b.minZ, 0x5a3a20, false);
     this.solid(b.minX + 1.4, 2.6, b.minZ - 0.12, b.maxX - 0.6, 3.2, b.minZ, 0xe6d27a, false);
     // The flue: up the cellhouse wall from the ground to above the roof's edge, with brackets.
@@ -1090,13 +1115,9 @@ export class Facility {
 
   /** A window on a wall facing ±Z (`out` -1 north, 1 south): dark glass, a lighter surround and bars in front. */
   private barredWindow(x0: number, x1: number, y0: number, y1: number, z: number, out: number): void {
-    const f = (d: number) => z + out * d;
-    this.solid(x0, y0, Math.min(f(0), f(0.03)), x1, y1, Math.max(f(0), f(0.03)), 0x2a3040, false);
-    const frame = plastic(0xb4ae9e);
-    this.parts.add(this.box, frame, (x0 + x1) / 2, y0 - 0.08, f(0.06), 0, 0, 0, x1 - x0 + 0.4, 0.16, 0.14);
-    this.parts.add(this.box, frame, (x0 + x1) / 2, y1 + 0.06, f(0.04), 0, 0, 0, x1 - x0 + 0.3, 0.12, 0.08);
+    this.window((x0 + x1) / 2, (y0 + y1) / 2, z, out < 0 ? Math.PI : 0, x1 - x0, y1 - y0, 2, Math.max(2, Math.round((y1 - y0) / 0.6)), true);
     const steel = ironwork(STEEL);
-    for (let x = x0 + 0.2; x < x1 - 0.05; x += 0.3) this.parts.add(this.box, steel, x, (y0 + y1) / 2, f(0.08), 0, 0, 0, 0.05, y1 - y0, 0.05);
+    for (let x = x0 + 0.2; x < x1 - 0.05; x += 0.3) this.parts.add(this.box, steel, x, (y0 + y1) / 2, z + out * 0.08, 0, 0, 0, 0.04, y1 - y0, 0.04);
   }
 
   /** Pilasters up a wall facing ±Z (`out`), every `every` metres from `from`. */
@@ -1147,7 +1168,10 @@ export class Facility {
     const steel = ironwork(STEEL);
     const lampGlow = shining(LAMP);
     // Floodlights on tall poles, two lamps each, turned in towards the yard.
-    for (const [x, z] of LAMPS) {
+    LAMPS.forEach(([x, z], i) => {
+      const pool = lightPool(new THREE.Vector3(0, 8, 0), 20, LAMP_ON_GROUND, this.pools[i]);
+      pool.position.set(x, 0, z);
+      this.group.add(pool);
       const pole = new THREE.CylinderGeometry(0.1, 0.14, 8, 8);
       this.parts.add(pole, steel, x, 4, z);
       pole.dispose();
@@ -1160,7 +1184,7 @@ export class Facility {
         this.parts.add(this.box, lampGlow, lx - Math.sin(inward) * 0.16, 8.15, lz - Math.cos(inward) * 0.16, -0.5, inward, 0, 0.36, 0.26, 0.02);
       }
       this.blocker(x - 0.15, 0, z - 0.15, x + 0.15, 8, z + 0.15);
-    }
+    });
 
     // A basketball court painted on the yard (the lines are just paint), with a hoop at the west end.
     const paint = plastic(0xe8e4d0);
@@ -1263,10 +1287,10 @@ export class Facility {
     this.solid(maxX, 2.6, doorZ0, maxX + WALL, h, doorZ1, BARRACKS_WALL);
     this.solid(minX - WALL - 0.3, h, minZ - WALL - 0.3, maxX + WALL + 0.3, h + 0.35, maxZ + WALL + 0.3, 0x6b5a3a);
     this.solid(minX, 0, minZ, maxX, 0.02, maxZ, 0x6e6352, false);
-    // Dark windows along the long sides (painted on: there's no glass to see through).
+    // Windows along the long sides (they're only on the outside, with rooms of their own behind them).
     for (let x = minX + 2; x < maxX - 1; x += 4) {
-      this.solid(x, 1.4, minZ - WALL - 0.03, x + 1.6, 2.4, minZ - WALL, 0x2a3040, false);
-      this.solid(x, 1.4, maxZ + WALL, x + 1.6, 2.4, maxZ + WALL + 0.03, 0x2a3040, false);
+      this.window(x + 0.8, 1.9, minZ - WALL, Math.PI, 1.6, 1, 3, 2);
+      this.window(x + 0.8, 1.9, maxZ + WALL, 0, 1.6, 1, 3, 2);
     }
     // A sign over the door, a porch roof on posts, plank siding, and a chimney.
     this.solid(maxX + WALL, 2.75, doorZ0 - 0.6, maxX + WALL + 0.12, 3.25, doorZ1 + 0.6, SIGN, false);

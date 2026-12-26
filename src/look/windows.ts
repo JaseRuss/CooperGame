@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { builtDetail, plainGreys } from './shader';
+import { builtDetail, plainGreys, roomsBehind } from './shader';
 
 /** The pale blue strip of each building kit's palette that its window glass is coloured from: u from, u to, v from, v to. */
 const GLASS: Record<string, [number, number, number, number]> = {
@@ -95,4 +95,48 @@ export function glaze(root: THREE.Object3D, kit: string): void {
     o.geometry = geometry;
     builtDetail(o.material, kit !== 'industrial');
   });
+}
+
+/** One window of a building made in code: the middle of its glass, how big it is, which way it faces and how many panes it has. */
+export interface Glazing {
+  x: number;
+  y: number;
+  z: number;
+  width: number;
+  height: number;
+  /** Turned from facing +Z, in radians. */
+  yaw: number;
+  across: number;
+  up: number;
+  /** No curtains or blinds. */
+  bare?: boolean;
+}
+
+/**
+ * The glass of a lot of windows, as one mesh: rooms behind it, glazing bars of `bars`'s colour, and
+ * about `lit` (0 to 1) of them with a light on once it's dark, and `bright` how bright that is. They're only the panes, so give them a
+ * surround that stands out from the wall.
+ */
+export function windowPanes(list: Glazing[], bars: THREE.ColorRepresentation, lit: number, bright: number): THREE.Mesh {
+  const position: number[] = [];
+  const normal: number[] = [];
+  const pane: number[] = [];
+  list.forEach((g, i) => {
+    const [sin, cos] = [Math.sin(g.yaw), Math.cos(g.yaw)];
+    for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) {
+      const across = (a - 0.5) * g.width;
+      position.push(g.x + across * cos, g.y + (b - 0.5) * g.height, g.z - across * sin);
+      normal.push(sin, 0, cos);
+      // (All its panes look into the one room.)
+      pane.push((i * 0.618) % 1 || 0.5, a * g.across * 0.9998 + 0.0001, b * g.up * 0.9998 + 0.0001, g.across + (g.up + (g.bare ? 8 : 0)) / 16);
+    }
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(list.length * 12), 2));
+  geometry.setAttribute('pane', new THREE.Float32BufferAttribute(pane, 4));
+  const mesh = new THREE.Mesh(geometry, roomsBehind(new THREE.MeshStandardMaterial({ color: bars, envMapIntensity: 1.6 }), lit, bright));
+  mesh.receiveShadow = true;
+  return mesh;
 }

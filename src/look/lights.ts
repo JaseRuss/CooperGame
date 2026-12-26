@@ -284,19 +284,19 @@ void main() {
 }`;
 
 /**
- * What a street lamp gives off once it's dark: a pool of light on the road under it, and the lit
- * lamp with the glow round it. To be put on a lamp post (and instanced along with it) whose foot is
- * at the origin; `lamp` is where the lamp is, and `reach` how far the light gets, both in the lamp
- * post's own units.
+ * The pool of light a lamp throws on the ground under it once it's dark, for a lamp at `lamp` over the
+ * origin. `reach` is how far the light gets, and `strength` how much brighter it makes the ground
+ * right below: that's a uniform, so that it can be changed.
  */
-export function streetLight(lamp: THREE.Vector3, reach: number, color: THREE.ColorRepresentation = 0xffbf78): THREE.Group {
-  const uniforms = { night: { value: nightfall }, glare, color: { value: new THREE.Color(color) }, size: { value: reach * 0.16 } };
-  const shared = { uniforms, vertexShader: LAMP_VERTEX, transparent: true, depthWrite: false };
-  // The pool makes whatever it falls on brighter, in its own colours, as light does.
+export function lightPool(lamp: THREE.Vector3, reach: number, color: THREE.ColorRepresentation, strength = { value: 22 }): THREE.Mesh {
+  // It makes whatever it falls on brighter, in its own colours, as light does.
   const pool = new THREE.Mesh(
     square((x, y) => [lamp.x + x * reach, 0.017, lamp.z + y * reach]),
     new THREE.ShaderMaterial({
-      ...shared,
+      uniforms: { night: { value: nightfall }, color: { value: new THREE.Color(color) }, size: { value: 0 }, strength },
+      vertexShader: LAMP_VERTEX,
+      transparent: true,
+      depthWrite: false,
       blending: THREE.CustomBlending,
       blendSrc: THREE.DstColorFactor,
       blendDst: THREE.OneFactor,
@@ -304,18 +304,35 @@ export function streetLight(lamp: THREE.Vector3, reach: number, color: THREE.Col
       blendDstAlpha: THREE.OneFactor,
       fragmentShader: /* glsl */ `
       uniform vec3 color;
+      uniform float strength;
       varying vec2 vAt;
       varying float vOn;
       void main() {
         float d = length(vAt);
-        gl_FragColor = vec4(color * vOn * 22.0 / pow(1.0 + 5.5 * d * d, 1.5) * (1.0 - smoothstep(0.5, 1.0, d)), 1.0);
+        gl_FragColor = vec4(color * vOn * strength / pow(1.0 + 5.5 * d * d, 1.5) * (1.0 - smoothstep(0.5, 1.0, d)), 1.0);
       }`,
     }),
   );
+  pool.renderOrder = 1;
+  pool.userData.noShadow = true;
+  pool.geometry.boundingSphere = new THREE.Sphere(lamp.clone().multiplyScalar(0.5), reach * 1.5);
+  return pool;
+}
+
+/**
+ * What a street lamp gives off once it's dark: a pool of light on the road under it, and the lit
+ * lamp with the glow round it. To be put on a lamp post (and instanced along with it) whose foot is
+ * at the origin; `lamp` is where the lamp is, and `reach` how far the light gets, both in the lamp
+ * post's own units.
+ */
+export function streetLight(lamp: THREE.Vector3, reach: number, color: THREE.ColorRepresentation = 0xffbf78): THREE.Group {
   const glow = new THREE.Mesh(
     square(() => lamp.toArray()),
     new THREE.ShaderMaterial({
-      ...shared,
+      uniforms: { night: { value: nightfall }, glare, color: { value: new THREE.Color(color) }, size: { value: reach * 0.16 } },
+      vertexShader: LAMP_VERTEX,
+      transparent: true,
+      depthWrite: false,
       defines: { FACES_YOU: '' },
       side: THREE.DoubleSide,
       forceSinglePass: true,
@@ -335,12 +352,10 @@ export function streetLight(lamp: THREE.Vector3, reach: number, color: THREE.Col
       }`,
     }),
   );
+  glow.renderOrder = 4;
+  glow.userData.noShadow = true;
+  glow.geometry.boundingSphere = new THREE.Sphere(lamp.clone().multiplyScalar(0.5), reach * 1.5);
   const out = new THREE.Group();
-  for (const [mesh, order] of [[pool, 1], [glow, 4]] as const) {
-    mesh.renderOrder = order;
-    mesh.userData.noShadow = true;
-    mesh.geometry.boundingSphere = new THREE.Sphere(lamp.clone().multiplyScalar(0.5), reach * 1.5);
-    out.add(mesh);
-  }
+  out.add(lightPool(lamp, reach, color), glow);
   return out;
 }

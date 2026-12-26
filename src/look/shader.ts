@@ -96,7 +96,7 @@ function install(): void {
   const chunk = THREE.ShaderChunk as unknown as Record<string, string>;
   chunk.uv_pars_vertex += `
 #ifdef TOY_WINDOWS
-  attribute vec4 pane; // which window it is (0 or less: it's not glass), how far across and up it (in panes), and how many panes make a room
+  attribute vec4 pane; // which window it is (0 or less: it's not glass), how far across and up it (in panes), and how many panes make a room (across, and up as sixteenths, up to 7; none is one, and 8 more means no curtains)
   varying vec4 vPane;
   varying float vHouse; // 0 to 1, different for each building
 #endif
@@ -270,9 +270,12 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
 #ifdef TOY_WINDOWS
   if (vPane.x > 0.5) {
     float which = floor((vPane.x - 1.0) * 997.0 + 0.5);
-    vec2 cell = floor(vPane.yz);
-    vec2 room = vec2(floor(vPane.y / vPane.w), cell.y);
-    vec2 inRoom = vec2(fract(vPane.y / vPane.w), vPane.z - cell.y);
+    float wide = floor(vPane.w + 0.02);
+    float high = floor((vPane.w - wide) * 16.0 + 0.5);
+    float bare = step(7.5, high);
+    vec2 panes = vec2(wide, max(1.0, high - 8.0 * bare));
+    vec2 room = floor(vPane.yz / panes);
+    vec2 inRoom = fract(vPane.yz / panes);
     float who = toyPaneHash(room * 3.7 + which + 0.5);
     float taste = toyPaneHash(room * 5.3 + which + 9.5);
     // Glazing bars between the panes, as long as they're wide enough to see.
@@ -283,15 +286,16 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
     // Curtains at the sides, or a blind part of the way down.
     float drawn = 0.1 + 0.32 * fract(taste * 7.0);
     float cloth = taste < 0.62 ? smoothstep(-0.02, 0.02, abs(inRoom.x - 0.5) - (0.5 - drawn)) : smoothstep(-0.02, 0.02, inRoom.y - (1.0 - drawn * 1.3));
+    cloth *= 1.0 - bare;
     vec3 weave = mix(vec3(0.62, 0.55, 0.44), taste < 0.3 ? vec3(0.42, 0.13, 0.1) : vec3(0.2, 0.27, 0.32), step(fract(taste * 13.0), 0.5));
     if (taste < 0.62) weave *= 0.75 + 0.25 * sin(inRoom.x * 95.0) * (1.0 - smoothstep(0.02, 0.06, fwidth(inRoom.x)));
-    float on = smoothstep(0.0, 0.05, toyNight.dark - (0.26 + who * 1.05));
+    float on = smoothstep(0.0, 0.05, toyNight.dark - (0.26 + who * TOY_WINDOWS.x));
     // The room: lit from the ceiling, by a lamp in a corner, or by the television.
     vec2 lamp = inRoom - vec2(0.25 + 0.5 * fract(who * 31.0), 0.72);
     vec3 glow = fract(who * 57.0) < 0.1 ? vec3(0.4, 0.62, 1.0) * 0.55 : mix(vec3(1.0, 0.62, 0.3), vec3(1.0, 0.78, 0.5), fract(taste * 23.0));
     glow *= 0.34 + 0.95 * exp(-dot(lamp, lamp) * 5.0);
     diffuseColor.rgb = mix(mix(vec3(0.016, 0.02, 0.024), weave * 0.4, cloth), diffuseColor.rgb * 0.7, bar);
-    totalEmissiveRadiance = glow * mix(vec3(1.0), weave * 0.95, cloth) * on * (1.0 - bar) * 1.9;
+    totalEmissiveRadiance = glow * mix(vec3(1.0), weave * 0.95, cloth) * on * (1.0 - bar) * TOY_WINDOWS.y;
     roughnessFactor = mix(0.07, 0.6, bar);
     metalnessFactor = 0.0;
   }
@@ -332,6 +336,8 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
     #endif
     float close = 1.0 - smoothstep(6.0, 34.0, toyFar);
     float px = toyFar * 0.0013;
+    // How much of a roof's slope is squeezed into a pixel: a lot, seen edge-on, and rows of tiles would make rings.
+    float squeezed = fwidth(toyAt.y) / max(length(toyUp.xz), 0.2);
     float tall = 0.0;
     vec3 c = diffuseColor.rgb;
     float cloudy = toyNoise(on * 0.5 + 3.0).x * 0.6 + toyNoise(on * 1.9 + 8.0).x * 0.4;
@@ -458,7 +464,7 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
         float along = on.x / 0.28 + 0.5 * mod(row, 2.0) + 0.06 * toyHash(vec2(row, 3.0));
         float id = toyHash(vec2(floor(along), row));
         float side2 = min(fract(along), 1.0 - fract(along));
-        float blurred = step(0.2, side.y) / (1.0 + px * 36.0); // (no tiles on the ends of it)
+        float blurred = step(0.2, side.y) / (1.0 + px * 36.0) * (1.0 - smoothstep(0.06, 0.16, squeezed)); // (no tiles on the ends of it)
         float shade = max(1.0 - smoothstep(0.02, 0.1 + px * 3.0, lap - 0.05 * id), 0.75 * (1.0 - smoothstep(0.015, 0.05 + px * 3.0, side2)));
         c *= (0.72 + 0.5 * id * blurred + 0.25 * (1.0 - blurred)) * (1.0 - 0.62 * shade * blurred);
         c = mix(c, vec3(0.13, 0.135, 0.065), smoothstep(0.62, 0.8, toyNoise(on * 3.3 + 31.0).x * 0.62 + cloudy * 0.38) * 0.5);
@@ -507,7 +513,7 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
         float along = on.x / 0.3 + 0.5 * mod(row, 2.0) + 0.04 * toyHash(vec2(row, 3.0));
         float id = toyHash(vec2(floor(along), row));
         float side2 = min(fract(along), 1.0 - fract(along));
-        float seen = side.y > 0.97 ? 0.0 : 1.0 / (1.0 + px * 42.0);
+        float seen = side.y > 0.97 ? 0.0 : (1.0 - smoothstep(0.045, 0.12, squeezed)) / (1.0 + px * 42.0);
         float shade = max(1.0 - smoothstep(0.03, 0.1 + px * 4.0, lap - 0.04 * id), 0.7 * (1.0 - smoothstep(0.01, 0.03 + px * 4.0, side2)));
         c *= (0.8 + 0.36 * id * seen + 0.18 * (1.0 - seen)) * (1.0 - 0.55 * shade * seen) * (0.8 + 0.4 * cloudy);
         c = mix(c, vec3(0.16, 0.165, 0.1), smoothstep(0.63, 0.82, toyNoise(on * 2.7 + 31.0).x * 0.62 + cloudy * 0.38) * 0.4);
@@ -597,7 +603,7 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
       vec2 tile = vec2(floor(along), row);
       float id = toyHash(tile);
       float side2 = min(fract(along), 1.0 - fract(along));
-      float blurred = 1.0 / (1.0 + px * 12.0 / TOY_TILES);
+      float blurred = (1.0 - smoothstep(0.2, 0.5, squeezed / TOY_TILES)) / (1.0 + px * 12.0 / TOY_TILES);
       float shade = max(1.0 - smoothstep(0.02, 0.1 + px * 3.0, lap - 0.05 * id), 0.75 * (1.0 - smoothstep(0.015, 0.05 + px * 3.0, side2)));
       c *= (0.72 + 0.5 * id * blurred + 0.25 * (1.0 - blurred)) * (1.0 - 0.62 * shade * blurred) * (0.76 + 0.46 * cloudy);
       c *= mix(1.0, 0.84 + 0.32 * toyNoise(on * 21.0).x, close);
@@ -1260,7 +1266,7 @@ install();
  * stood in the rain. A `homely` one also has bricks or render in a colour of its own, and a tiled roof.
  */
 export function builtDetail<T extends THREE.Material>(mat: T, homely: boolean): T {
-  define(mat, { TOY_PLAIN_GREYS: '0.16', TOY_WINDOWS: '', TOY_AGED: '', TOY_HOUSE: '', ...(homely ? { TOY_HOUSE_HOMELY: '' } : {}) });
+  define(mat, { TOY_PLAIN_GREYS: '0.16', TOY_WINDOWS: 'vec2(1.05, 1.9)', TOY_AGED: '', TOY_HOUSE: '', ...(homely ? { TOY_HOUSE_HOMELY: '' } : {}) });
   return mat;
 }
 
@@ -1270,6 +1276,12 @@ export function builtDetail<T extends THREE.Material>(mat: T, homely: boolean): 
  */
 export function estateDetail<T extends THREE.Material>(mat: T): T {
   define(mat, { TOY_TOWN: '', TOY_AGED: '' });
+  return mat;
+}
+
+/** For glass with rooms behind it and nothing else (see `windowPanes`); `lit` is about how many have a light on at night, 0 to 1, and `bright` how bright it is. */
+export function roomsBehind<T extends THREE.Material>(mat: T, lit: number, bright: number): T {
+  define(mat, { TOY_WINDOWS: `vec2(${(0.74 / Math.max(lit, 0.01)).toFixed(3)}, ${bright.toFixed(3)})` });
   return mat;
 }
 
