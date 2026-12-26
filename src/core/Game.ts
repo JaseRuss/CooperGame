@@ -1069,7 +1069,7 @@ export class Game {
     buddy.setNameTagVisible(this.settings.nameTags);
     this.hitRegistry.register(buddy.physicsCollider, { kind: 'tank', tank: buddy });
     this.buddies.push(buddy);
-    this.impacts.splash(spot, 0.6); // a puff of dust as it rolls in
+    this.impacts.landing(spot, 1.2);
     this.buddyCharge = 0;
     this.hud.showBanner(`${name.toUpperCase()} ${BUDDY_ARRIVAL[vehicle]}!`, `${this.buddies.length} of ${MAX_BUDDIES} buddies with you`);
   }
@@ -2103,7 +2103,7 @@ export class Game {
     this.hud.showCallout(bombTarget ? 'PARATROOPERS INBOUND! ONE HAS A BOMB' : 'PARATROOPERS INBOUND!', '#9be27a');
     this.sound.play('uiOpen', { volume: 0.8 });
     this.paratroopers.drop(x, z, PARA_SQUAD_SIZE + (bombTarget ? 1 : 0), () => {
-      this.impacts.splash(new THREE.Vector3(x, surfaceHeightAt(x, z), z), 0.6);
+      this.impacts.landing(new THREE.Vector3(x, surfaceHeightAt(x, z), z));
       this.troops.addSquad({
         anchor: new THREE.Vector2(x, z),
         count: PARA_SQUAD_SIZE,

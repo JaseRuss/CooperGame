@@ -413,6 +413,28 @@ export class ImpactEffects {
     this.spray({ at: point.clone().add(randomInSphere(0.08)), velocity: randomInSphere(0.4).setY(0.4), life: 0.9 + Math.random() * 0.5, from: 0.13, to: 0.7, opacity: 0.4, ragged: [0, 1], drag: 1.5, color: new THREE.Color(shade, shade, shade) });
   }
 
+  /** Dust rolling out along the ground from under something that's just landed, or pulled up. */
+  landing(point: THREE.Vector3, size = 1): void {
+    const n = Math.round(10 + size * 10);
+    for (let i = 0; i < n; i++) {
+      const a = ((i + Math.random()) / n) * Math.PI * 2;
+      const way = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+      this.spray({
+        at: point.clone().addScaledVector(way, 0.8 * size).addScaledVector(UP, 0.15),
+        velocity: way.multiplyScalar((2.5 + Math.random() * 3) * size).setY(0.5 + Math.random() * 0.9),
+        life: 1 + Math.random() * 0.8,
+        from: 0.3 * size,
+        to: (1.3 + Math.random() * 0.9) * size,
+        opacity: 0.4,
+        rise: 0.05,
+        ragged: [0.1, 1.1],
+        drag: 2.2,
+        color: this.dust,
+        fade: this.dust,
+      });
+    }
+  }
+
   /** Little dust kick where a bullet lands. */
   dustPuff(point: THREE.Vector3): void {
     for (let i = 0; i < 3; i++) {

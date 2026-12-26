@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pyramidRoof } from './roofs';
 import { underfoot } from './footing';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { BASE_RADIUS, distanceToFriendlyBase, type FriendlyBase } from '../core/config';
@@ -330,7 +331,7 @@ export class HomeBase {
       }
     }
     for (const [x, z] of [[-1.7, -1.7], [1.7, -1.7], [-1.7, 1.7], [1.7, 1.7]]) b.add(new THREE.BoxGeometry(0.14, 1.9, 0.14), dark, x, 8.1, z);
-    b.add(new THREE.ConeGeometry(3.3, 1.4, 4), green, 0, 9.7, 0, 0, Math.PI / 4);
+    b.add(pyramidRoof(3.3, 1.4), green, 0, 9.7, 0);
     b.add(new THREE.BoxGeometry(3.9, 0.2, 3.9), dark, 0, 9.05, 0);
     b.add(new THREE.CylinderGeometry(0.04, 0.04, 1.6, 5), dark, 0, 10.9, 0); // lightning rod
     // Ladder up the inside face.

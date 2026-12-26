@@ -4,6 +4,18 @@ import { laidTiles, timber } from '../look/aged';
 import { plastic } from '../utils/plastic';
 
 /**
+ * A roof of four flat slopes, `r` from the middle to a corner. (A cone with four sides has its light, and
+ * its tiles, bent round the corners as if it were round.)
+ */
+export function pyramidRoof(r: number, h: number): THREE.BufferGeometry {
+  const round = new THREE.ConeGeometry(r, h, 4).rotateY(Math.PI / 4);
+  const flat = round.toNonIndexed();
+  round.dispose();
+  flat.computeVertexNormals();
+  return flat;
+}
+
+/**
  * A pointed roof on a round tower: tiled course by course, so that every course stands out over the
  * one below, kicked out at the eaves to throw the rain clear, with boards underneath and a gilt
  * ball on top. `r` is how far the eaves reach, and (x, y, z) the middle of the bottom of it.

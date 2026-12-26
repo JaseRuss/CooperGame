@@ -560,13 +560,18 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
     #endif
     #ifdef TOY_THATCH
       #if TOY_THATCH > 0
-        // Bundles of straw in layers, each lying over the one below.
-        float across = on.x + (toyNoise(on * 1.3).x - 0.5) * 0.12;
-        float layer = on.y / 0.42 + (toyNoise(vec2(on.x * 0.9, 3.0)).x - 0.5) * 0.3 + (toyNoise(vec2(on.x * 7.0, 9.0)).x - 0.5) * 0.35;
+        // Straw running down the slope, combed smooth, in coats a couple of hands deep whose cut ends just show.
+        // (Each size of straw goes before it's finer than a pixel, or it would sparkle.)
+        vec3 seenAt = 1.0 - smoothstep(vec3(0.22), vec3(0.7), fwidth(on.x) * vec3(13.0, 46.0, 118.0));
+        float across = on.x + (toyNoise(on * 0.8).x - 0.5) * 0.09;
+        float ends = (toyNoise(vec2(on.x * 0.7, 3.0)).x - 0.5) * 0.35 + (toyNoise(vec2(on.x * 34.0, 9.0)).x - 0.5) * 0.24 * seenAt.y;
+        float layer = on.y / 0.62 + ends;
         float lap = fract(layer);
-        float lapped = smoothstep(0.0, 0.2, lap) * mix(1.0, 0.86, lap);
-        float straw = toyNoise(vec2(across * 60.0, on.y * 2.6 + floor(layer) * 9.0)).x;
-        float bundle = toyNoise(vec2(across * 9.0, floor(layer) * 5.0 + on.y)).x;
+        float soft = clamp(fwidth(on.y) / 0.62 * 2.0, 0.09, 0.5);
+        float lapped = mix(1.0, smoothstep(0.0, soft, lap) * mix(1.0, 0.92, smoothstep(1.0 - soft, 1.0, lap)), 0.75 * 0.09 / soft);
+        float coat = floor(layer) * 9.0;
+        float straw = 0.5 + (toyNoise(vec2(across * 46.0, on.y * 1.7 + coat)).x - 0.5) * 0.55 * seenAt.y + (toyNoise(vec2(across * 118.0, on.y * 3.6 + coat)).x - 0.5) * 0.45 * seenAt.z;
+        float bundle = 0.5 + (toyNoise(vec2(across * 13.0, on.y * 0.8 + coat)).x - 0.5) * 0.6 * seenAt.x + (toyNoise(vec2(across * 4.0, on.y * 0.5)).x - 0.5) * 0.4;
       #else
         // A bale: stalks lying all ways, but mostly along it.
         float lapped = 1.0;
@@ -578,7 +583,7 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
       float seen = mix(0.5, straw, max(close, 0.25));
       c *= (0.34 + 0.72 * seen + 0.36 * bundle) * mix(0.62, 1.1, lapped) * (0.75 + 0.45 * cloudy);
       c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.05, 1.0, 0.86), 0.45 * cloudy);
-      tall = straw * 0.012 * close + bundle * 0.02 + lapped * 0.02;
+      tall = (straw * 0.012 * close + bundle * 0.02 + lapped * 0.02) / (1.0 + px * 40.0);
       roughnessFactor = 1.0;
     #endif
     #ifdef TOY_TILES
@@ -878,18 +883,14 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
       const float EARTH = TOY_GROUND_EARTH;
       vec4 turf = TOY_LAYER(0.0);
       vec4 earth = TOY_LAYER(EARTH);
-      #if defined(TOY_ROAD) && !defined(TOY_ROAD_TARMAC)
-        // Churned up here and packed smooth there: all of it alike, seen from above, would be a pattern of spots.
-        float churned = smoothstep(0.44, 0.68, toyNoise(at * 0.09 + 47.0).x * 0.6 + toyNoise(at * 0.37 + 13.0).x * 0.4);
-        earth.rgb = mix(vec3(0.4), earth.rgb, mix(0.3, 1.0, churned));
-      #endif
+      // Churned up here and packed smooth there: all of it alike, seen from above, would be a pattern of spots.
+      float churned = smoothstep(0.42, 0.66, toyNoise(at * 0.09 + 47.0).x * 0.6 + toyNoise(at * 0.37 + 13.0).x * 0.4);
+      earth.rgb = mix(vec3(0.4), earth.rgb, mix(0.3, 1.0, churned));
       // The taller of the two shows: blades stand up through the soil at the edge of a worn patch.
       float over = grassy * (1.0 - bare * 0.85);
       over = smoothstep(0.35, 0.65, over + (turf.a - earth.a) * 0.35 * toyNear * step(0.02, over) * step(over, 0.98));
       vec4 shape = mix(TOY_SHAPE(EARTH), TOY_SHAPE(0.0), over);
-      #if defined(TOY_ROAD) && !defined(TOY_ROAD_TARMAC)
-        shape = mix(vec4(0.5, 0.5, 1.0, shape.a * 0.3), shape, mix(0.4, 1.0, max(churned, over)));
-      #endif
+      shape = mix(vec4(0.5, 0.5, 1.0, shape.a * 0.3), shape, mix(0.4, 1.0, max(churned, over)));
       vec3 soilColor = mix(diffuseColor.rgb, vec3(0.15, 0.118, 0.062), grassy);
       float tone = (lush - 0.5) * 0.5;
       vec3 turfColor = toyTurf(diffuseColor.rgb, lush);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pyramidRoof } from '../world/roofs';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { PartBuilder } from '../utils/modelKit';
 import { plastic } from '../utils/plastic';
@@ -659,7 +660,7 @@ export class Facility {
       this.parts.add(this.box, roof, (x0 + x1) / 2, h + 0.18, (z0 + z1) / 2, 0, 0, 0, w + 0.6, 0.36, d + 0.6);
     } else if (o.roof === 'hip') {
       const rise = Math.min(w, d) * 0.32;
-      const pyramid = new THREE.ConeGeometry(Math.SQRT1_2 * 1.02, 1, 4).rotateY(Math.PI / 4);
+      const pyramid = pyramidRoof(Math.SQRT1_2 * 1.02, 1);
       this.parts.add(pyramid, roof, (x0 + x1) / 2, h + rise / 2, (z0 + z1) / 2, 0, 0, 0, w + 0.8, rise, d + 0.8);
       pyramid.dispose();
       this.parts.add(this.box, roof, (x0 + x1) / 2, h + 0.1, (z0 + z1) / 2, 0, 0, 0, w + 0.8, 0.2, d + 0.8);
@@ -724,7 +725,7 @@ export class Facility {
       this.solid(x - 2, 0, z - 2, x + 2, 8, z + 2, CONCRETE);
       this.solid(x - 2.6, 8, z - 2.6, x + 2.6, 8.4, z + 2.6, CONCRETE_DARK, false);
       this.solid(x - 2.1, 8.4, z - 2.1, x + 2.1, 10, z + 2.1, 0x2a3040, false);
-      this.parts.add(new THREE.ConeGeometry(3.5, 1.4, 4), tiles(ROOF, 0.4), x, 10.9, z, 0, Math.PI / 4, 0);
+      this.parts.add(pyramidRoof(3.5, 1.4), tiles(ROOF, 0.4), x, 10.9, z);
       this.parts.add(new THREE.SphereGeometry(0.28, 10, 8), shining(LAMP), x, 9.2, z + (z > 0 ? -2.3 : 2.3));
       for (let y = 1; y < 8; y += 2.2) this.solid(x - 2.02, y, z - 0.4, x - 2.0, y + 0.9, z + 0.4, 0x2a3040, false);
     }
@@ -785,7 +786,7 @@ export class Facility {
       const xb = side < 0 ? -3 : 6.6;
       this.solid(xa, 0, z0, xb, h, z1, CONCRETE);
       this.solid(xa - 0.25, h, z0 - 0.25, xb + 0.25, h + 0.3, z1 + 0.25, CONCRETE_DARK, false);
-      this.parts.add(new THREE.ConeGeometry(2.9, 1.4, 4), tiles(ROOF, 0.4), (xa + xb) / 2, h + 1, (z0 + z1) / 2, 0, Math.PI / 4, 0);
+      this.parts.add(pyramidRoof(2.9, 1.4), tiles(ROOF, 0.4), (xa + xb) / 2, h + 1, (z0 + z1) / 2);
       // Lookout windows, front and back, and arrow-slit stripes down the front.
       for (const z of [z0 - 0.02, z1 + 0.02]) {
         this.solid((xa + xb) / 2 - 0.8, 5, Math.min(z, z + 0.03), (xa + xb) / 2 + 0.8, 6.2, Math.max(z, z + 0.03), 0x2a3040, false);

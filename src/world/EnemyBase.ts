@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pyramidRoof } from './roofs';
 import { underfoot } from './footing';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { AssetLibrary } from './AssetLibrary';
@@ -357,7 +358,7 @@ export class EnemyBase {
     wp.add(new THREE.CylinderGeometry(1.1, 1.1, 0.12, 14), plastic(0x2e5f86), 0, 1.0, 0);
     for (const sx of [-1, 1]) wp.add(new THREE.BoxGeometry(0.2, 2.6, 0.2), timber(WOOD_DARK), sx * 1.5, 2.2, 0);
     wp.add(new THREE.BoxGeometry(3.6, 0.2, 0.2), timber(WOOD_DARK), 0, 3.4, 0);
-    wp.add(new THREE.ConeGeometry(2.4, 1.3, 4).rotateY(Math.PI / 4), thatch(0xcfa85a), 0, 4.2, 0, 0, 0, 0, 1, 0.8, 0.6);
+    wp.add(pyramidRoof(2.4, 1.3), thatch(0xcfa85a), 0, 4.2, 0, 0, 0, 0, 1, 0.8, 0.6);
     wp.buildInto(well);
     const wpos = at(0, 30);
     well.position.set(wpos.x + Math.sin(yaw) * 0, heightAt(wpos.x, wpos.z), wpos.z);

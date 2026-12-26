@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pyramidRoof } from '../world/roofs';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { PartBuilder, sandbagGeometry } from '../utils/modelKit';
 import { lightColumn } from '../look/lights';
@@ -180,7 +181,7 @@ export class Lookout {
     p.add(new THREE.BoxGeometry(0.2, 0.2, 7.4), dark, x - 3.6, T + 5.05, z);
     p.add(new THREE.BoxGeometry(0.2, 0.2, 7.4), dark, x + 3.6, T + 5.05, z);
     for (let k = 0; k < 3; k++) {
-      p.add(new THREE.ConeGeometry(6.6 - k * 1.45, 1.5, 4).rotateY(Math.PI / 4), k % 2 ? roofMat : roofDark, x, T + 5.75 + k * 0.85, z);
+      p.add(pyramidRoof(6.6 - k * 1.45, 1.5), k % 2 ? roofMat : roofDark, x, T + 5.75 + k * 0.85, z);
     }
     p.add(new THREE.ConeGeometry(0.35, 0.9, 6), iron, x, T + 8.65, z);
     // A lamp on a bracket at the north-east corner, pointing out over the canopy.

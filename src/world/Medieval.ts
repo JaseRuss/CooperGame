@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PartBuilder, tubeX, tubeZ } from '../utils/modelKit';
-import { spire } from './roofs';
+import { pyramidRoof, spire } from './roofs';
 import { plastic, shade } from '../utils/plastic';
 import { frost } from '../look/ground';
 import { ironwork, masonry, straw, thatch, tiles, timber } from '../look/aged';
@@ -233,7 +233,7 @@ export function buildKeep(color: number): THREE.Group {
     }
     // A little roof house on top with the flag.
     p.add(box(5, 3, 5), stone(), 0, h + 1.8, 0);
-    p.add(new THREE.ConeGeometry(4.2, 4, 4).rotateY(Math.PI / 4), tiles(color, 0.5), 0, h + 5.3, 0);
+    p.add(pyramidRoof(4.2, 4), tiles(color, 0.5), 0, h + 5.3, 0);
     pennant(p, color, 0, h + 7.2, 0, 4);
     // Door with steps, and a long banner over it.
     p.add(box(3.4, 4.6, 0.3), woodDark(), 0, 3.7, w / 2 + 0.1);
@@ -333,7 +333,7 @@ export function buildWatchtower(color: number): THREE.Group {
       p.add(box(w, 0.14, d), woodDark(), x, top + 1.1, z);
       p.add(box(w, 0.8, d), plastic(color), x, top + 0.55, z);
     }
-    p.add(new THREE.ConeGeometry(3.4, 3.2, 4).rotateY(Math.PI / 4), tiles(color, 0.4), 0, top + 4.6, 0);
+    p.add(pyramidRoof(3.4, 3.2), tiles(color, 0.4), 0, top + 4.6, 0);
     p.add(new THREE.SphereGeometry(0.3, 8, 6), plastic(0xd9a520), 0, top + 6.3, 0);
     // A bell hanging under the roof, and a ladder up one side.
     p.add(new THREE.CylinderGeometry(0.25, 0.55, 0.8, 12), plastic(0xd9a520), 0, top + 2.3, 0);
@@ -656,7 +656,7 @@ export function buildPrisonPen(): THREE.Group {
       // Gate post, taller than the wall, with a cap.
       p.add(box(1.6, 4.6, 1.6), stoneDark(), s * gap, 2.3, z1);
       p.add(box(2, 0.5, 2), stone(), s * gap, 4.85, z1);
-      p.add(new THREE.ConeGeometry(1.2, 1.4, 4).rotateY(Math.PI / 4), stoneDark(), s * gap, 5.8, z1);
+      p.add(pyramidRoof(1.2, 1.4), stoneDark(), s * gap, 5.8, z1);
       // The gate leaf swung open inward, iron bars on a wooden frame.
       const hinge = new THREE.Vector3(s * (gap - 0.5), 0, z1 - 0.2);
       const tip = new THREE.Vector3(s * (gap - 0.5), 0, z1 - 0.2 - (gap - 0.4));
