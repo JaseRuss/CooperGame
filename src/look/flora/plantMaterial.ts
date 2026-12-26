@@ -132,7 +132,10 @@ if (isBark) {
 } else {
   vec4 leaf = texture2D(map, vMapUv);
   diffuseColor.rgb *= leaf.rgb;
-  diffuseColor.a = firmed(leaf.a, vMapUv, vec2(2048.0, 1536.0)) * vPlantFade.x;
+  // A spray seen edge on is a torn ribbon, not leaves: it goes just before that.
+  vec3 flatOn = cross(dFdx(vViewPosition), dFdy(vViewPosition));
+  float edgeOn = abs(dot(flatOn, normalize(vViewPosition))) / max(length(flatOn), 1e-9);
+  diffuseColor.a = firmed(leaf.a, vMapUv, vec2(2048.0, 1536.0)) * vPlantFade.x * smoothstep(0.03, 0.24, edgeOn);
 }`)
       // A leaf's lit by the crown it's in, whichever side of its card you see.
       .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;'))
