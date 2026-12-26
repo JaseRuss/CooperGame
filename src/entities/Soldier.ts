@@ -1,19 +1,16 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { surfaceHeightAt } from '../world/Terrain';
 import { plastic } from '../utils/plastic';
 import type { Faction } from './Tank';
-import {
-  v3, box, ball, limb, jointed, boot, stand, standingFigure, kneelingFigure, cheeringFigure, chargingFigure, plainly, AA_AIM_PITCH, HIPS, MUZZLE_HEIGHT,
-} from './armyMen';
+import { standingFigure, kneelingFigure, cheeringFigure, chargingFigure, plainly, HIPS, MUZZLE_HEIGHT } from './armyMen';
+import { kneelingKnight, standingKnight } from './knights';
+import { zombieFigure } from './zombies';
 import { createJammedTag, createMuzzleGlob } from '../combat/JamCannon';
 import { KNIGHTS, SIEGE } from '../core/config';
 import { AA_ROCKET_SPEED, AA_TROOPER_RANGE, leadPoint } from '../combat/AntiAir';
-import { CHRISTMAS } from '../core/season';
 import { costume, type Head } from '../look/costumes';
 import { viewDistance } from '../look/viewers';
-import { put, santaHat } from '../look/festive';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const ENGAGE_RANGE = 120;
@@ -96,7 +93,7 @@ const ZOMBIE_REACH = 2.8;
 const ZOMBIE_ATTACK_TIME = 1.1;
 
 // ---------- figure geometry (built once, shared by every soldier) ----------
-// The army men themselves are in armyMen.ts. The knights and the zombies are built here, from the same parts.
+// They're sculpted in armyMen.ts, knights.ts and zombies.ts.
 
 /** The glossy dark visor on a space helmet (a second material, so it's its own mesh), for a figure whose hips are at height `hips`. */
 const visorGeometries = new Map<number, THREE.BufferGeometry>();
@@ -109,186 +106,6 @@ function visorGeometry(hips: number): THREE.BufferGeometry {
   return g;
 }
 const visorMaterial = new THREE.MeshPhysicalMaterial({ color: 0x1b2a52, emissive: 0x0b1530, roughness: 0.08, metalness: 0.5, clearcoat: 1, clearcoatRoughness: 0.03 });
-
-/** A crossbow at the shoulder pointing -Z: stock, bow arms swept back, string, a bolt and the stirrup. */
-function crossbow(x: number, y: number, z: number): THREE.BufferGeometry[] {
-  return [
-    box(0.08, 0.11, 0.85, x, y - 0.01, z - 0.3), // stock
-    box(0.07, 0.15, 0.2, x, y - 0.09, z + 0.03), // butt
-    box(0.6, 0.05, 0.05, x - 0.29, y + 0.03, z - 0.64, 0, 0.38), // bow arms
-    box(0.6, 0.05, 0.05, x + 0.29, y + 0.03, z - 0.64, 0, -0.38),
-    box(1.02, 0.015, 0.015, x, y + 0.04, z - 0.44), // string
-    new THREE.CylinderGeometry(0.016, 0.016, 0.55, 4).rotateX(Math.PI / 2).translate(x, y + 0.07, z - 0.55), // bolt
-    new THREE.TorusGeometry(0.06, 0.014, 4, 8).translate(x, y - 0.02, z - 0.8), // stirrup
-  ];
-}
-
-/**
- * A toy knight from the hips up (hips at height y): mail shirt under a tabard, a great helm with a
- * crest, a sword at the hip, a kite shield slung on the back and a crossbow at the shoulder.
- */
-function knightUpperBody(y: number, longbow = false, handsUp = false): THREE.BufferGeometry[] {
-  const v = (x: number, yy: number, z: number) => v3(x, y + yy, z);
-  return [
-    box(0.4, 0.18, 0.25, 0, y, 0), // hips
-    box(0.44, 0.52, 0.27, 0, y + 0.33, 0, -0.08), // mail shirt
-    box(0.47, 0.6, 0.31, 0, y + 0.22, 0, -0.08), // tabard
-    new THREE.CylinderGeometry(0.25, 0.31, 0.34, 12).scale(1, 1, 0.72).translate(0, y - 0.1, 0), // tabard skirt
-    box(0.49, 0.07, 0.34, 0, y + 0.06, 0), // belt
-    box(0.05, 0.08, 0.72, -0.27, y - 0.08, 0.14, 0.95), // scabbard
-    box(0.22, 0.04, 0.05, -0.27, y + 0.13, -0.12), // crossguard
-    ball(0.035, v(-0.27, 0.2, -0.16)), // pommel
-    // Kite shield on the back: boss and a raised cross.
-    box(0.42, 0.52, 0.05, 0, y + 0.34, 0.2, 0.08),
-    box(0.06, 0.46, 0.03, 0, y + 0.34, 0.236, 0.08),
-    box(0.36, 0.06, 0.03, 0, y + 0.44, 0.23, 0.08),
-    ball(0.06, v(0, 0.34, 0.245)),
-    ball(0.11, v(-0.25, 0.54, 0.01), 1.1, 0.75, 1.1), // pauldrons
-    ball(0.11, v(0.25, 0.54, 0.01), 1.1, 0.75, 1.1),
-    // Great helm: a flat-topped pot with an eye-slit brow, a nasal, breathing holes and a crest.
-    new THREE.CylinderGeometry(0.06, 0.07, 0.1, 8).translate(0, y + 0.6, 0),
-    new THREE.CylinderGeometry(0.15, 0.165, 0.32, 14).translate(0, y + 0.72, 0),
-    new THREE.CylinderGeometry(0.157, 0.157, 0.03, 14).translate(0, y + 0.885, 0),
-    box(0.3, 0.035, 0.05, 0, y + 0.76, -0.15),
-    box(0.035, 0.2, 0.04, 0, y + 0.66, -0.165),
-    ball(0.02, v(-0.07, 0.63, -0.16)),
-    ball(0.02, v(0.07, 0.63, -0.16)),
-    box(0.045, 0.15, 0.36, 0, y + 0.96, 0.02), // crest
-    ...(handsUp ? surrenderArms(y) : longbow ? longbowArms(y) : [
-      // Arms bent to hold the crossbow.
-      ...jointed(v(0.25, 0.53, 0.01), v(0.33, 0.36, -0.05), v(0.14, 0.44, -0.2), 0.065),
-      ...jointed(v(-0.25, 0.53, 0.01), v(-0.18, 0.37, -0.34), v(0.1, 0.46, -0.58), 0.065),
-      ball(0.065, v(0.14, 0.44, -0.2)),
-      ball(0.065, v(0.1, 0.46, -0.58)),
-      ...crossbow(0.12, y + 0.52, 0),
-    ]),
-  ];
-}
-
-/** Both arms thrown up, empty hands open: "we surrender!" */
-function surrenderArms(y: number): THREE.BufferGeometry[] {
-  const v = (x: number, yy: number, z: number) => v3(x, y + yy, z);
-  return [
-    ...jointed(v(0.25, 0.53, 0.01), v(0.42, 0.82, -0.06), v(0.38, 1.12, -0.1), 0.065),
-    ...jointed(v(-0.25, 0.53, 0.01), v(-0.42, 0.82, -0.06), v(-0.38, 1.12, -0.1), 0.065),
-    ball(0.075, v(0.38, 1.16, -0.1)),
-    ball(0.075, v(-0.38, 1.16, -0.1)),
-  ];
-}
-
-/**
- * A longbow held out in the left hand, off to the side of the helm, drawn and aimed up at the
- * sky: the knights' answer to choppers (fire arrows).
- */
-function longbowArms(y: number): THREE.BufferGeometry[] {
-  const v = (x: number, yy: number, z: number) => v3(x, y + yy, z);
-  const d = v3(0, Math.sin(AA_AIM_PITCH), -Math.cos(AA_AIM_PITCH)); // along the arrow
-  const n = v3(0, Math.cos(AA_AIM_PITCH), Math.sin(AA_AIM_PITCH)); // up the bow
-  const radius = 0.7;
-  const halfArc = 1;
-  const grip = v(-0.2, 0.53, 0.01).addScaledVector(d, 0.62);
-  const nock = grip.clone().addScaledVector(d, -0.55);
-  const tipBack = radius * (1 - Math.cos(halfArc));
-  const tips = [1, -1].map((s) => grip.clone().addScaledVector(d, -tipBack).addScaledVector(n, s * radius * Math.sin(halfArc)));
-  const centre = grip.clone().addScaledVector(d, -radius);
-  const point = grip.clone().addScaledVector(d, 0.2);
-  // The bow: an arc of a ring, bellied toward the sky, in the upright plane of the shot.
-  const bow = new THREE.TorusGeometry(radius, 0.025, 4, 18, halfArc * 2).rotateZ(-halfArc).rotateY(Math.PI / 2).rotateX(AA_AIM_PITCH);
-  bow.translate(centre.x, centre.y, centre.z);
-  return [
-    bow,
-    ...tips.map((t) => limb(t, nock, 0.009, 1)), // drawn string
-    limb(nock, grip.clone().addScaledVector(d, 0.15), 0.016, 1), // arrow
-    new THREE.ConeGeometry(0.04, 0.1, 5).rotateX(AA_AIM_PITCH - Math.PI / 2).translate(point.x, point.y, point.z), // arrowhead
-    ...jointed(v(-0.25, 0.53, 0.01), v(-0.26, 0.72, -0.24), grip, 0.065),
-    ...jointed(v(0.25, 0.53, 0.01), v(0.3, 0.62, 0.12), nock, 0.065),
-    ball(0.065, grip),
-    ball(0.065, nock),
-  ];
-}
-
-function standingKnight(longbow = false, handsUp = false): THREE.BufferGeometry {
-  const frontAnkle = v3(-0.12, 0.13, -0.24);
-  const backAnkle = v3(0.12, 0.13, 0.22);
-  return mergeGeometries([
-    stand(),
-    ...boot(frontAnkle),
-    ...boot(backAnkle),
-    ...jointed(frontAnkle, v3(-0.12, 0.52, -0.15), v3(-0.1, 0.93, -0.02), 0.095),
-    ...jointed(backAnkle, v3(0.11, 0.53, 0.14), v3(0.1, 0.93, 0.02), 0.095),
-    ball(0.115, v3(-0.12, 0.52, -0.18), 1, 1.1, 0.8), // knee pads
-    ball(0.115, v3(0.11, 0.53, 0.11), 1, 1.1, 0.8),
-    ball(0.1, v3(-0.12, 0.52, -0.17), 1, 0.8, 1), // knee cops
-    ball(0.1, v3(0.11, 0.53, 0.12), 1, 0.8, 1),
-    ...knightUpperBody(0.95, longbow, handsUp),
-    // A surrendering knight has dropped his crossbow on the ground beside him.
-    ...(handsUp ? crossbow(0.68, 0.07, 0.15).map((g) => g.rotateY(0.5)) : []),
-  ]);
-}
-
-function kneelingKnight(): THREE.BufferGeometry {
-  const frontAnkle = v3(-0.12, 0.13, -0.32);
-  return mergeGeometries([
-    stand(),
-    ...boot(frontAnkle),
-    ...jointed(frontAnkle, v3(-0.12, 0.52, -0.3), v3(-0.1, 0.58, 0.04), 0.095),
-    limb(v3(0.12, 0.1, 0.05), v3(0.1, 0.58, 0.05), 0.095),
-    ball(0.09, v3(0.12, 0.1, 0.05)),
-    limb(v3(0.12, 0.1, 0.05), v3(0.12, 0.12, 0.42), 0.085),
-    box(0.14, 0.1, 0.24, 0.12, 0.11, 0.55, -1.2),
-    ...knightUpperBody(0.6),
-  ]);
-}
-
-/**
- * A toy zombie on its stand: hunched forward in a torn uniform, head lolling, one boot lost and
- * the bare foot dragging, both arms held straight out in front. `lurch` leans it right over with
- * one arm clawing up high.
- */
-function zombieFigure(lurch: boolean): THREE.BufferGeometry {
-  const hip = v3(0, 0.9, 0);
-  const lean = lurch ? 0.5 : 0.26;
-  const bend = new THREE.Matrix4()
-    .makeTranslation(hip.x, hip.y, hip.z)
-    .multiply(new THREE.Matrix4().makeRotationX(-lean))
-    .multiply(new THREE.Matrix4().makeTranslation(-hip.x, -hip.y, -hip.z));
-  const v = (x: number, y: number, z: number) => v3(x, hip.y + y, z);
-  const upper: THREE.BufferGeometry[] = [
-    box(0.4, 0.18, 0.25, 0, hip.y, 0),
-    box(0.43, 0.5, 0.26, 0, hip.y + 0.33, 0),
-    box(0.46, 0.07, 0.3, 0, hip.y + 0.06, 0), // belt
-    ...[-0.16, -0.05, 0.07, 0.17].map((x, i) => new THREE.ConeGeometry(0.06, 0.16 + (i % 2) * 0.08, 4).rotateX(Math.PI).translate(x, hip.y - 0.12, -0.12)), // torn shirt tails
-    box(0.12, 0.1, 0.03, 0.1, hip.y + 0.4, -0.14), // flapping pocket
-    new THREE.CylinderGeometry(0.06, 0.07, 0.12, 8).translate(0.02, hip.y + 0.6, 0),
-    ball(0.14, v(0.05, 0.72, -0.02), 1, 1.1, 1), // head, lolling to one side
-    ball(0.075, v(-0.03, 0.84, 0.02), 1.3, 0.7, 1), // lumpy brain bump
-    box(0.14, 0.05, 0.1, 0.05, hip.y + 0.6, -0.12), // hanging jaw
-    box(0.12, 0.03, 0.04, 0.05, hip.y + 0.76, -0.13), // heavy brow
-    ball(0.03, v(0.18, 0.71, -0.01)), // one ear left
-    // At Christmas they're elves, gone wrong.
-    ...(CHRISTMAS ? put(santaHat(0.15, 'green', 'red'), 0.05, hip.y + 0.81, -0.01, 0.5) : []),
-    // Arms straight out, reaching.
-    ...jointed(v(0.25, 0.53, 0), v(0.24, 0.52, -0.3), lurch ? v(0.2, 0.98, -0.42) : v(0.2, 0.5, -0.64), 0.065),
-    ...jointed(v(-0.25, 0.53, 0), v(-0.24, 0.55, -0.3), v(-0.19, 0.56, -0.66), 0.065),
-    ball(0.06, lurch ? v(0.2, 0.98, -0.42) : v(0.2, 0.5, -0.64)),
-    ball(0.06, v(-0.19, 0.56, -0.66)),
-    ...[-0.04, 0, 0.04].flatMap((d) => [
-      limb(v(-0.19 + d, 0.56, -0.68), v(-0.19 + d * 1.4, 0.52, -0.8), 0.018),
-      limb(lurch ? v(0.2 + d, 1.0, -0.45) : v(0.2 + d, 0.5, -0.66), lurch ? v(0.2 + d * 1.4, 1.1, -0.55) : v(0.2 + d * 1.4, 0.46, -0.78), 0.018),
-    ]),
-  ].map((g) => g.applyMatrix4(bend));
-  const bootAnkle = v3(-0.12, 0.13, -0.16);
-  const bareAnkle = v3(0.14, 0.12, 0.42);
-  return mergeGeometries([
-    stand(),
-    ...boot(bootAnkle),
-    ball(0.08, v3(0.14, 0.07, 0.5), 1, 0.6, 1.6), // bare foot, dragged
-    ...jointed(bootAnkle, v3(-0.13, 0.5, -0.06), v3(-0.1, 0.9, 0), 0.095),
-    ...jointed(bareAnkle, v3(0.13, 0.45, 0.26), v3(0.1, 0.9, 0.02), 0.09),
-    box(0.2, 0.06, 0.2, 0.13, 0.62, 0.2, 0.4), // torn trouser leg
-    ...upper,
-  ]);
-}
 
 /** A figure's twin: the plain one of a detailed one, and the other way about. */
 const twins = new Map<THREE.BufferGeometry, { other: THREE.BufferGeometry; near: boolean }>();
@@ -324,10 +141,11 @@ export function showDetail(mesh: THREE.Mesh, at: THREE.Vector3): void {
 
 const FIGURES = [figure(() => standingFigure()), figure(() => kneelingFigure())];
 /** The knights mission's enemy crossbowmen, standing and kneeling. */
-const KNIGHT_FIGURES = KNIGHTS ? [standingKnight(), kneelingKnight()] : FIGURES;
-const ZOMBIE_FIGURES = [zombieFigure(false), zombieFigure(true)];
+const KNIGHT_FIGURES = KNIGHTS ? [figure(() => standingKnight()), figure(kneelingKnight)] : FIGURES;
+const ZOMBIE_FIGURES = [figure(() => zombieFigure(false)), figure(() => zombieFigure(true))];
 /** A knight with his hands up and his crossbow on the floor (built the first time a siege knight gives up). */
 let surrenderFigure: THREE.BufferGeometry | null = null;
+const surrendering = () => (surrenderFigure ??= figure(() => standingKnight('handsUp')));
 /**
  * The enemy's anti-aircraft troopers: a bazooka man, or a longbowman with fire arrows on the
  * knights mission. They only ever stand, and their rockets leave from about this high.
@@ -347,17 +165,18 @@ export function createFigureMesh(pose: 0 | 1, color: number): THREE.Mesh {
 
 
 let archerFigure: THREE.BufferGeometry | null = null;
+const archer = () => (archerFigure ??= figure(() => standingKnight('longbow')));
 
 /** A knight drawing a longbow (the same figure as the fire-arrow troopers), in the given plastic colour: an archer on a tower (siege level). */
 export function createArcherMesh(color: number): THREE.Mesh {
-  const mesh = new THREE.Mesh(costume((archerFigure ??= standingKnight(true)), color, HIPS[0], 'greatHelm'), plastic(color));
+  const mesh = new THREE.Mesh(dressed(archer(), color, HIPS[0], 'kettleHat'), plastic(color));
   mesh.castShadow = true;
   return mesh;
 }
 
 /** A knight with his hands up and his crossbow at his feet, in the given plastic colour: a prisoner (siege level). */
 export function createSurrenderedKnightMesh(color: number): THREE.Mesh {
-  const mesh = new THREE.Mesh(costume((surrenderFigure ??= standingKnight(false, true)), color, HIPS[0], 'greatHelm'), plastic(color));
+  const mesh = new THREE.Mesh(dressed(surrendering(), color, HIPS[0], 'greatHelm'), plastic(color));
   mesh.castShadow = true;
   return mesh;
 }
@@ -491,8 +310,8 @@ export class Soldier {
     this.pose = zombie ? (zombie === 'walker' ? (rng() < 0.3 ? 1 : 0) : 1) : rng() < 0.35 && !antiAir ? 1 : 0;
     const figures = zombie ? ZOMBIE_FIGURES : faction === 'enemy' ? KNIGHT_FIGURES : FIGURES;
     this.baseMaterial = zombie ? zombiePlastic(color) : plastic(color);
-    const cast = antiAir ? (antiAirFigure ??= KNIGHTS ? standingKnight(true) : figure(() => standingFigure('launcher'))) : figures[this.pose];
-    const head = KNIGHTS && (antiAir || faction === 'enemy') ? 'greatHelm' : 'helmet';
+    const cast = antiAir ? (antiAirFigure ??= KNIGHTS ? archer() : figure(() => standingFigure('launcher'))) : figures[this.pose];
+    const head = KNIGHTS && antiAir ? 'kettleHat' : KNIGHTS && faction === 'enemy' ? 'greatHelm' : 'helmet';
     this.mesh = new THREE.Mesh(zombie ? cast : dressed(cast, color, HIPS[this.pose], head), this.baseMaterial);
     this.mesh.castShadow = true;
     if (zombie) {
@@ -618,7 +437,7 @@ export class Soldier {
     this.jamTime = 0;
     this.clearGunJam();
     this.state = 'surrendered';
-    this.mesh.geometry = surrenderFigure ??= standingKnight(false, true);
+    this.mesh.geometry = surrendering();
     this.mesh.material = this.baseMaterial;
     this.tipAngle = 0;
     this.tag = createJammedTag(2.8, 'WE SURRENDER!');

@@ -23,7 +23,7 @@ export interface SkyLook {
   clouds?: number;
   /** Strength of the light and reflections that come from the whole sky, rather than the sun. */
   reflections?: number;
-  /** What colour the ground throws back up. */
+  /** What colour the ground throws back up (snow's, at Christmas). */
   ground?: number;
   /** No air (the Moon): only the reflections and the film, no sky. */
   airless?: boolean;
@@ -260,7 +260,7 @@ export class Atmosphere {
       new THREE.ShaderMaterial({
         side: THREE.BackSide,
         depthWrite: false,
-        uniforms: { ...this.uniforms, ground: { value: new THREE.Color(this.look.ground ?? 0x6b7a4a) }, air: { value: this.look.airless ? 0 : 1 } },
+        uniforms: { ...this.uniforms, ground: { value: new THREE.Color(CHRISTMAS && !this.look.airless ? 0x9ca5b2 : (this.look.ground ?? 0x6c6a50)) }, air: { value: this.look.airless ? 0 : 1 } },
         vertexShader: 'varying vec3 vAt; void main() { vAt = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
         fragmentShader: SURROUNDINGS,
       }),

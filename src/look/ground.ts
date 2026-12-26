@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CHRISTMAS } from '../core/season';
 import { plastic, snowPlastic } from '../utils/plastic';
-import { type Roof, groundDetail, lineDetail, pavedDetail, roadDetail, shoreDetail, snowy } from './shader';
+import { type Roof, dusted, groundDetail, lineDetail, pavedDetail, roadDetail, shoreDetail, snowy } from './shader';
 
 /** What fresh snow and trodden, muddy snow are painted. */
 export const SNOW = 0xd3dee9;
@@ -10,11 +10,12 @@ export const SLUSH = 0xa9a7a0;
 /**
  * A big, flat piece of ground in one colour, with some texture to it: `grass`, `mud`, `grit` (dry
  * earth, sand, a track) or `litter` (a jungle's floor). At Christmas grass and litter are deep
- * snow, and the others are slush that the colour shows through.
+ * snow, grit has it trodden in patches, and mud's a slush that the colour shows through.
  */
 export function groundMaterial(kind: 'grass' | 'mud' | 'grit' | 'litter', params: THREE.MeshStandardMaterialParameters, wet?: number): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ roughness: 1, ...params });
   if (!CHRISTMAS) return groundDetail(mat, kind, wet);
+  if (kind === 'grit') return dusted(groundDetail(mat, kind, wet));
   if (kind === 'grass' || kind === 'litter') mat.color.set(SNOW);
   else mat.color.lerp(new THREE.Color(SLUSH), 0.45);
   return groundDetail(mat, kind === 'grass' || kind === 'litter' ? 'snow' : 'mud', wet);

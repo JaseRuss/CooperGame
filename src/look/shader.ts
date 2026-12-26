@@ -574,6 +574,17 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
       roughnessFactor = mix(mix(roughnessFactor, 0.72, TOY_GROUND_WET * (1.0 - over) * 0.7), 0.06, damp);
       toySlope *= 1.0 - damp;
       diffuseColor.rgb *= 1.0 - damp * 0.45;
+      #ifdef TOY_DUSTED
+      {
+        // Snow that's been walked on all day: deep in the drifts and filling the hollows between the stones, worn through to the earth elsewhere.
+        float lying = wide.x * 0.55 + patchy.x * 0.3 + mid.x * 0.15 + (0.5 - earth.a) * 0.3 * (0.35 + 0.65 * toyNear) + (toyNoise(at * 2.3).x - 0.5) * 0.14 * midFade;
+        lying = smoothstep(0.4, 0.56, lying);
+        float churned = toyNoise(at * 4.3 + 7.0).x;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.78, 0.86) * (0.88 + 0.2 * churned), lying * 0.94);
+        toySlope = mix(toySlope, (shape.xy - 0.5) * 0.5 + (toyNoise(at * 2.3).yz + mid.yz) * 0.13 * midFade, lying);
+        roughnessFactor = mix(roughnessFactor, 0.85, lying);
+      }
+      #endif
       #ifdef TOY_PAVED
       {
         // Slabs, each a little different; small ones are laid like bricks.
@@ -796,6 +807,12 @@ export type Ground = 'grass' | 'mud' | 'grit' | 'litter' | 'snow';
 export function groundDetail<T extends THREE.Material>(mat: T, kind: Ground, wet = 0.25): T {
   if (kind === 'snow') define(mat, { TOY_GROUND_SNOW: '' });
   else define(mat, { TOY_GROUND_EARTH: `${SOILS.indexOf(kind === 'grass' ? 'grit' : kind)}.0`, TOY_GROUND_WET: wet.toFixed(3) });
+  return mat;
+}
+
+/** Trodden snow over ground that has `groundDetail` already, with the earth showing where it's worn through. */
+export function dusted<T extends THREE.Material>(mat: T): T {
+  define(mat, { TOY_DUSTED: '' });
   return mat;
 }
 

@@ -614,6 +614,7 @@ export class Game {
     this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, {
       ...(JUNGLE ? { zenith: 0x7fa8a8, clouds: 0.7, hills: { tall: 0.1, jagged: 1.6, color: 0x2f4a2a } } : { zenith: 0x2f6fc4, clouds: 0.42, hills: { tall: 0.055, jagged: 0.9 }, plain: { color: 0x858b42, haze: 0.36 } }),
       shadows: { near: 55, far: 420 },
+      ...(KNIGHTS ? { ground: 0x7d6c4e } : {}), // the light coming up off the castles' bare yards
       reflections: 1,
       santa: HAS_NIGHT_SKY ? () => this.darkSkies() : undefined,
     });
