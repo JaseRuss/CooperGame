@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
+import { flyingChunk, rubbleHeap } from './rubble';
 import type { HitRegistry } from '../combat/HitRegistry';
 import type { Faction } from '../entities/Tank';
 
@@ -164,7 +165,6 @@ export class Building {
   private body: RAPIER.RigidBody | null;
   private collider: RAPIER.Collider | null;
   private readonly debris: Debris[] = [];
-  private readonly debrisMaterial: THREE.MeshStandardMaterial;
 
   constructor(
     private readonly world: RAPIER.World,
@@ -174,11 +174,10 @@ export class Building {
     readonly halfExtents: THREE.Vector3,
     readonly center: THREE.Vector3,
     maxHealth: number,
-    debrisColor: number,
+    private readonly debrisColor: number,
   ) {
     this.maxHealth = maxHealth;
     this.health = maxHealth;
-    this.debrisMaterial = new THREE.MeshStandardMaterial({ color: debrisColor, roughness: 0.85 });
 
     const bodyDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(center.x, center.y, center.z);
     this.body = world.createRigidBody(bodyDesc);
@@ -466,28 +465,11 @@ export class Building {
     }
   }
 
-  /** A low, permanent heap of broken blocks left where the building stood. */
+  /** A low, permanent heap of what it was made of, left where it stood. */
   private spawnRubblePile(): void {
-    const groundY = this.center.y - this.halfExtents.y;
-    const pile = new THREE.Group();
-    const darker = this.debrisMaterial.clone();
-    darker.color.multiplyScalar(0.6);
-    for (let i = 0; i < 9; i++) {
-      const w = this.halfExtents.x * (0.4 + Math.random() * 0.6);
-      const d = this.halfExtents.z * (0.4 + Math.random() * 0.6);
-      const h = 0.6 + Math.random() * Math.min(3, this.halfExtents.y * 0.5);
-      const block = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), i % 3 === 0 ? darker : this.debrisMaterial);
-      block.position.set(
-        this.center.x + (Math.random() - 0.5) * this.halfExtents.x,
-        groundY + h * 0.35,
-        this.center.z + (Math.random() - 0.5) * this.halfExtents.z,
-      );
-      block.rotation.set((Math.random() - 0.5) * 0.5, Math.random() * Math.PI, (Math.random() - 0.5) * 0.5);
-      block.castShadow = true;
-      block.receiveShadow = true;
-      pile.add(block);
-    }
-    this.scene.add(pile);
+    const heap = rubbleHeap(this.debrisColor, this.halfExtents.x, this.halfExtents.z, this.halfExtents.y, Math.round(this.center.x * 31 + this.center.z * 17));
+    heap.position.set(this.center.x, this.center.y - this.halfExtents.y, this.center.z);
+    this.scene.add(heap);
   }
 
   /** Point on the ground at the middle of the footprint, where smoke should rise from. */
@@ -498,9 +480,7 @@ export class Building {
   private spawnDebris(): void {
     for (let i = 0; i < DEBRIS_COUNT; i++) {
       const size = 0.6 + Math.random() * 1.1;
-      const geo = new THREE.BoxGeometry(size, size, size);
-      const mesh = new THREE.Mesh(geo, this.debrisMaterial);
-      mesh.castShadow = true;
+      const mesh = flyingChunk(this.debrisColor, size);
       const offset = new THREE.Vector3(
         (Math.random() - 0.5) * this.halfExtents.x * 1.6,
         this.halfExtents.y * (0.3 + Math.random() * 0.8),

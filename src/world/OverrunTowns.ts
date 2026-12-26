@@ -44,7 +44,7 @@ export class OverrunTowns {
       if (rng() > OVERRUN_SHARE) continue;
       this.centres.push(new THREE.Vector2(town.cx, town.cz));
       const houses = buildings.filter((b) => !b.destroyed && distanceToTown(town, b.center.x, b.center.z) === 0);
-      for (const b of houses) if (rng() < WRECKED_SHARE) b.takeDamage(b.health + 1);
+      for (const b of houses) if (rng() < WRECKED_SHARE) b.ruin();
       this.lightTown(town, houses, rng);
     }
   }
@@ -61,7 +61,7 @@ export class OverrunTowns {
       this.fires.push(this.makeFire(x, y, z, size, roof ? b : null, rng));
     }
     // A flickering orange glow over the middle of the town.
-    const light = new THREE.PointLight(0xff7a2a, 0, 110, 1.2);
+    const light = new THREE.PointLight(0xff8a3c, 0, 100, 1.45);
     light.position.set(town.cx, footingAt(town.cx, town.cz) + 14, town.cz);
     this.scene.add(light);
     this.glows.push({ light, base: 260, phase: rng() * 10 });
