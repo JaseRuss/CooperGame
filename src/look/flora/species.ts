@@ -186,11 +186,11 @@ function spruce(g: Grower, o: { seed: number; tall: number; wide: number; whorls
       const around = at(Math.max(0, t - 0.13));
       const roll = g.r(-0.35, 0.35);
       const face = v3(-Math.sin(a) * roll, 1, Math.cos(a) * roll);
-      g.card(from, way, face, long, long * (0.66 + t * 0.4), 'spruce', { segments: near ? 3 : 1, droop: near ? 0.1 - t * 0.12 : 0, fold: near ? -0.16 : 0, shade: (0.62 + 0.38 * t) * g.r(0.84, 1.12), around, own: 0.34, flutter: 0.6 });
+      g.card(from, way, face, long, long * (0.66 + t * 0.4), 'spruce', { segments: near ? 3 : 1, droop: near ? 0.1 - t * 0.12 : 0, fold: near ? -0.16 : 0, shade: (0.86 + 0.36 * t) * g.r(0.84, 1.12), around, own: 0.34, flutter: 0.6 });
       // A second spray hanging under it, so that it has some depth from the side.
       if (near || k % 2 === 0) {
         const down = out.clone().multiplyScalar(0.92).add(v3(0, Math.sin(tilt) - 0.42, 0));
-        g.card(from, down, v3(-Math.sin(a), 0.3, Math.cos(a)), long * 0.82, long * 0.7, 'spruce', { segments: 1, shade: (0.42 + 0.3 * t) * g.r(0.84, 1.12), around, own: 0.2, flutter: 0.6 });
+        g.card(from, down, v3(-Math.sin(a), 0.3, Math.cos(a)), long * 0.82, long * 0.7, 'spruce', { segments: 1, shade: (0.62 + 0.34 * t) * g.r(0.84, 1.12), around, own: 0.2, flutter: 0.6 });
       }
     }
   }

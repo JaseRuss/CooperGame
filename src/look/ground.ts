@@ -24,9 +24,11 @@ export function groundMaterial(kind: 'grass' | 'mud' | 'grit' | 'litter', params
 /**
  * Concrete or paving, in slabs `slab` metres across. With `under`, the material's colour is worn
  * paint on concrete of that colour. There's no snow under a `roof`.
+ * An `edge` (how many metres inside the paving `p` is, in GLSL) is broken, with earth over it, so
+ * what's underneath has to be drawn first.
  */
-export function pavedMaterial(slab: number, params: THREE.MeshStandardMaterialParameters, under?: number, roof?: Roof): THREE.MeshStandardMaterial {
-  return pavedDetail(groundDetail(new THREE.MeshStandardMaterial({ roughness: 0.9, ...params }), 'grit', 0.1), slab, under, CHRISTMAS, roof);
+export function pavedMaterial(slab: number, params: THREE.MeshStandardMaterialParameters, under?: number, roof?: Roof, edge?: string): THREE.MeshStandardMaterial {
+  return pavedDetail(groundDetail(new THREE.MeshStandardMaterial({ roughness: 0.9, ...params }), 'grit', 0.1), slab, under, CHRISTMAS, roof, edge);
 }
 
 /** Paint on the ground: lines, numbers and arrows, a hair above whatever they're on. */
@@ -67,13 +69,17 @@ export function wornAt(places: Worn[], x: number, z: number): number {
   return best;
 }
 
-/** A yard of bare earth, `w` by `d` metres and lying flat, that the grass is coming in over the edges of. */
-export function yardGround(w: number, d: number, dirt: number, offset = -2): THREE.Mesh {
+/**
+ * A yard of bare earth, `w` by `d` metres and lying flat, that the grass is coming in over the edges
+ * of. If there's something `laid` on it whose own edges are broken, it has to be drawn before that:
+ * give it a `renderOrder` between the grass's and that's.
+ */
+export function yardGround(w: number, d: number, dirt: number, offset = -2, laid = false): THREE.Mesh {
   const HALF = 6;
   const g = new THREE.PlaneGeometry(w, d, Math.ceil(w / 3), Math.ceil(d / 3)).rotateX(-Math.PI / 2);
   const at = g.attributes.position;
   for (let i = 0; i < at.count; i++) g.attributes.uv.setXY(i, Math.max(0, HALF - Math.min(w / 2 - Math.abs(at.getX(i)), d / 2 - Math.abs(at.getZ(i)))), 0);
-  const mesh = new THREE.Mesh(g, roadMaterial(HALF * 2, { dirt, ragged: 1.1, trodden: true, yard: true }, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: offset * 0.15, polygonOffsetUnits: offset }));
+  const mesh = new THREE.Mesh(g, roadMaterial(HALF * 2, { dirt, ragged: 1.1, trodden: true, yard: true }, { ...(laid ? {} : { transparent: true, depthWrite: false }), polygonOffset: true, polygonOffsetFactor: offset * 0.15, polygonOffsetUnits: offset }));
   mesh.receiveShadow = true;
   return mesh;
 }

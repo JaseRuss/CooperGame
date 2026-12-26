@@ -950,6 +950,14 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
           #endif
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.8, 0.88), drift * 0.9);
         #endif
+        #ifdef TOY_PAVED_EDGE
+          // Slabs have gone here and there along the edge, and earth's been trodden over the outer ones.
+          vec2 slabAt = (floor(g) + 0.5) * TOY_PAVED - vec2(g.x * TOY_PAVED - at.x, 0.0);
+          float loose = toyHash(floor(g) + 91.0);
+          if (TOY_PAVED_EDGE(slabAt) < loose * loose * loose * 2.2) discard;
+          float silt = TOY_PAVED_EDGE(at) - (toyNoise(at * 0.7 + 8.0).x * 0.6 + toyNoise(at * 2.6 + 40.0).x * 0.4) * 3.0 + 0.55;
+          diffuseColor.a *= smoothstep(-0.35, 0.5, silt + (speck - 0.5) * 0.9 * toyNear - joint * 0.5);
+        #endif
       }
       #endif
       #ifdef TOY_LINE
@@ -1301,8 +1309,9 @@ export function dusted<T extends THREE.Material>(mat: T): T {
  * concrete yard, 1 or so for flagstones, a third for setts. With `under` (the colour of the
  * concrete) the material's own colour is worn paint on top of it.
  */
-export function pavedDetail<T extends THREE.Material>(mat: T, slab: number, under?: number, snow = false, roof?: Roof): T {
-  define(mat, { TOY_PAVED: slab.toFixed(3), ...(under === undefined ? {} : { TOY_PAVED_UNDER: glsl(under) }), ...(snow ? { TOY_PAVED_SNOW: '' } : {}), ...(snow && roof ? { TOY_PAVED_ROOF: '' } : {}) });
+export function pavedDetail<T extends THREE.Material>(mat: T, slab: number, under?: number, snow = false, roof?: Roof, edge?: string): T {
+  define(mat, { TOY_PAVED: slab.toFixed(3), ...(under === undefined ? {} : { TOY_PAVED_UNDER: glsl(under) }), ...(snow ? { TOY_PAVED_SNOW: '' } : {}), ...(snow && roof ? { TOY_PAVED_ROOF: '' } : {}), ...(edge ? { 'TOY_PAVED_EDGE(p)': edge } : {}) });
+  if (edge) feathered(mat);
   if (snow && roof) {
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.toyRoofAt = { value: new THREE.Vector2(roof.x, roof.z) };

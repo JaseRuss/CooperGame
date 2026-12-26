@@ -20,7 +20,7 @@ import {
 import type { GuardPost } from '../prison/Facility';
 import { CHRISTMAS } from '../core/season';
 import { christmasTree, festiveMesh, lightString, put, snowman, v3, wreath, type Parts } from '../look/festive';
-import { frost, groundMaterial, pavedMaterial } from '../look/ground';
+import { frost, groundMaterial, pavedMaterial, yardGround } from '../look/ground';
 import { addShelter } from '../look/Snowfall';
 import { ironwork, masonry, straw, thatch, timber } from '../look/aged';
 import { flame } from '../look/fire';
@@ -51,7 +51,7 @@ const GLOOM = 0x25211c;
 const IRON = 0x4a4d52;
 const GROUND = 0x6e6a58;
 const PAVING = 0x8a8473;
-export const DUNGEON_GRASS = 0x56783a;
+export const DUNGEON_GRASS = 0x4d5638;
 
 export interface DungeonCell {
   index: number;
@@ -236,11 +236,11 @@ export class Dungeon {
     grass.receiveShadow = true;
     // (It stops short of the wall's middle line: that's exactly where the camera starts, and an edge right
     // in its plane can be clipped so badly that the ground covers the players. The lane outside is the same.)
-    const dirt = new THREE.Mesh(new THREE.PlaneGeometry(WALL_X * 2, WALL_Z * 2 - 0.9).rotateX(-Math.PI / 2), groundMaterial('grit', { color: GROUND }));
-    dirt.position.y = 0;
-    dirt.receiveShadow = true;
+    grass.renderOrder = -2;
+    const dirt = yardGround(WALL_X * 2, WALL_Z * 2 - 0.9, GROUND, 0, true);
+    dirt.renderOrder = -1;
     // A paved apron in front of the cells and a road from the gate up to it.
-    const paving = pavedMaterial(1.1, { color: PAVING });
+    const paving = pavedMaterial(1.1, { color: PAVING }, undefined, undefined, `max(min(4.5 - abs(p.x), min(41.0 - p.y, p.y + 15.0)), min(26.0 - abs(p.x), 4.5 - abs(p.y + 15.5)))`);
     const apron = new THREE.Mesh(new THREE.PlaneGeometry(52, 9).rotateX(-Math.PI / 2), paving);
     apron.position.set(0, 0.02, -15.5);
     apron.receiveShadow = true;
