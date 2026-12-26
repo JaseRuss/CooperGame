@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { GraphicsQuality } from '../../core/Settings';
+import type { Trimmings } from '../dressModels';
 import { leafSheet } from './leaves';
 import { plantDepthMaterial, plantMaterial, plantView, type PlantUniforms } from './plantMaterial';
 import { portraitCard, portraitMaterial, takePortrait } from './portrait';
@@ -73,7 +74,7 @@ export class Grove extends THREE.Group {
   constructor(
     readonly species: Species,
     private readonly castsShadow = species.shadow,
-    private readonly decoration: { geometry: THREE.BufferGeometry; material: THREE.Material } | null = null,
+    private readonly decoration: Trimmings | null = null,
   ) {
     super();
     this.name = `grove of ${species.name}`;
@@ -134,15 +135,15 @@ export class Grove extends THREE.Group {
       this.add(m);
       return m;
     };
-    this.near = mesh(this.model.near, plantMaterial(this.uniforms(this.fades.near)), n, true);
-    this.mid = mesh(this.model.mid, plantMaterial(this.uniforms(this.fades.mid)), n, true);
+    this.near = mesh(this.model.near, plantMaterial(this.uniforms(this.fades.near), this.species.snow), n, true);
+    this.mid = mesh(this.model.mid, plantMaterial(this.uniforms(this.fades.mid), this.species.snow), n, true);
     if (this.species.solid) {
       this.far = null;
       this.shadows(mesh, n);
       return;
     }
     const portrait = portraitOf(renderer, this.species, this.model);
-    this.far = mesh(CARD, portraitMaterial(portrait, this.uniforms(this.fades.far)), n, true);
+    this.far = mesh(CARD, portraitMaterial(portrait, this.uniforms(this.fades.far), this.species.snow), n, true);
     this.far.receiveShadow = false; // it stands right in the middle of its own tree's shadow
     this.shadows(mesh, n);
   }
@@ -163,7 +164,7 @@ export class Grove extends THREE.Group {
       this.shadowNear = shade(this.model.mid, false);
       this.shadowFar = shade(this.model.shade, true);
     }
-    if (this.decoration) for (let k = 0; k < 2; k++) this.trims.push(mesh(this.decoration.geometry, this.decoration.material, n, false));
+    if (this.decoration) for (const g of [this.decoration.near, this.decoration.mid]) this.trims.push(mesh(g, this.decoration.material, n, false));
   }
 
   /** Sorts out which of them this view needs, and how. `sharp` and `wide` are how far the two shadow maps reach. */
@@ -299,7 +300,7 @@ export function tendGroves(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
 }
 
 /** The grove of this kind of plant under `parent`, made if there isn't one: every one of a kind is drawn together. */
-export function groveIn(parent: THREE.Object3D, species: Species, castsShadow?: boolean, decoration: { geometry: THREE.BufferGeometry; material: THREE.Material } | null = null): Grove {
+export function groveIn(parent: THREE.Object3D, species: Species, castsShadow?: boolean, decoration: Trimmings | null = null): Grove {
   const there = parent.children.find((o): o is Grove => o instanceof Grove && o.species === species);
   if (there) return there;
   const grove = new Grove(species, castsShadow, decoration);

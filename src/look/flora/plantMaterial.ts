@@ -78,7 +78,7 @@ void RE_Direct_Leaf(const in IncidentLight directLight, const in vec3 geometryPo
 `;
 
 /** The leaves and wood of plants seen close to: one material for both. */
-export function plantMaterial(uniforms: PlantUniforms): THREE.MeshStandardMaterial {
+export function plantMaterial(uniforms: PlantUniforms, snow = 0.9): THREE.MeshStandardMaterial {
   const leaves = leafSheet();
   const bark = barkTextures();
   const mat = new THREE.MeshStandardMaterial({
@@ -145,7 +145,7 @@ if (!isBark) material.specularF90 = 0.12; // a crowd of little leaves has no she
   };
   mat.customProgramCacheKey = () => 'plant';
   // Leaves slope more than roofs do, so they hold snow at a steeper angle.
-  return CHRISTMAS ? snowy(mat, 0.9, 0.43) : mat;
+  return CHRISTMAS ? snowy(mat, snow, 0.43) : mat;
 }
 
 /** What draws those plants into a shadow map, so that the light comes through the gaps between the leaves. */

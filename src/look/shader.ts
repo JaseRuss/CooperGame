@@ -670,7 +670,14 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
         diffuseColor.rgb *= mix(1.0, 0.4, wetness);
         roughnessFactor = mix(roughnessFactor, 0.32, wetness);
         toySlope *= 1.0 - wetness * 0.5;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.15, 0.055) * turf.rgb * 2.5, smoothstep(0.9, 0.0, left) * 0.75);
+        #ifdef TOY_WINTER
+          float edging = smoothstep(1.5, 0.35, left + (toyNoise(at * 3.7 + 4.0).x - 0.5) * 1.3);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.79, 0.86), edging * 0.95);
+          roughnessFactor = mix(roughnessFactor, 0.85, edging);
+          toySlope *= 1.0 - edging * 0.8;
+        #else
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.15, 0.055) * turf.rgb * 2.5, smoothstep(0.9, 0.0, left) * 0.75);
+        #endif
       }
       #endif
       #ifdef TOY_ROAD
@@ -706,13 +713,28 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
           diffuseColor.rgb = mix(tar, vec3(0.2, 0.165, 0.115) * earth.rgb * 2.5, gritty);
           roughnessFactor = mix(0.86 - tyres * 0.14, 0.97, gritty);
           toySlope = mix((shape.xy - 0.5) * 0.7, toySlope, gritty);
+          #ifdef TOY_WINTER
+            // Banked up along the sides, and a thin crust left where no tyres go.
+            float crust = smoothstep(1.5, 0.1, inside + (worn - 0.5) * 1.6) + smoothstep(0.45, 0.75, toyNoise(at * 0.33 + 71.0).x * 0.7 + worn * 0.3 - tyres * 0.28) * 0.55;
+            crust = min(crust, 1.0);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.79, 0.86) * (0.86 + 0.22 * worn), crust * 0.92);
+            roughnessFactor = mix(mix(roughnessFactor, 0.4, tyres * 0.7), 0.85, crust);
+            toySlope *= 1.0 - crust * 0.7;
+          #endif
         #else
           // Two ruts, damp at the bottom, with a crown between them that's drier and has weeds on it.
           float rut = smoothstep(0.62, 0.1, abs(abs(vRoad.x + (toyNoise(at * 0.21).x - 0.5) * 0.7) - 0.92));
           float weeds = smoothstep(0.55, 0.0, abs(vRoad.x) - 0.1) + smoothstep(1.1, 0.0, inside);
           weeds *= smoothstep(0.42, 0.62, worn + lush * 0.35 - 0.1);
           diffuseColor.rgb *= mix(1.08, 0.62, rut);
-          diffuseColor.rgb = mix(diffuseColor.rgb, TOY_ROAD_WEEDS * turf.rgb * 2.5, min(weeds, 1.0) * 0.8);
+          #ifdef TOY_WINTER
+            float lying = smoothstep(0.3, 0.75, weeds * 1.2 - rut * 0.6 + (worn - 0.5) * 0.9 * toyNear);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.79, 0.86) * (0.88 + 0.2 * worn), lying * 0.94);
+            roughnessFactor = mix(roughnessFactor, 0.85, lying);
+            toySlope *= 1.0 - lying * 0.8;
+          #else
+            diffuseColor.rgb = mix(diffuseColor.rgb, TOY_ROAD_WEEDS * turf.rgb * 2.5, min(weeds, 1.0) * 0.8);
+          #endif
           float wetRut = rut * smoothstep(0.5, 0.75, toyNoise(at * 0.16 + 60.0).x) * TOY_GROUND_WET * 1.6;
           roughnessFactor = mix(roughnessFactor, 0.07, min(wetRut, 1.0));
           toySlope *= 1.0 - min(wetRut, 1.0) * 0.95;
@@ -866,10 +888,12 @@ export function lineDetail<T extends THREE.Material>(mat: T): T {
  * Makes ground into a road. Its geometry's `uv` must be metres: across from the middle, and along.
  * With `tarmac` (its colour) it's a surfaced one with a line down the middle (`line` is half as
  * wide as that is; 0 for none) and, unless `edges` is false, one along each side, and otherwise a
- * rutted track with `weeds` of that colour on its crown. `half` is half its width.
+ * rutted track with `weeds` of that colour on its crown. `half` is half its width. `snow` lies along the
+ * sides and wherever wheels don't go.
  */
-export function roadDetail<T extends THREE.Material>(mat: T, half: number, look: { tarmac?: number; weeds?: number; line?: number; edges?: boolean; ragged?: number }): T {
+export function roadDetail<T extends THREE.Material>(mat: T, half: number, look: { tarmac?: number; weeds?: number; line?: number; edges?: boolean; ragged?: number; snow?: boolean }): T {
   define(mat, {
+    ...(look.snow ? { TOY_WINTER: '' } : {}),
     TOY_ROAD: half.toFixed(3),
     TOY_ROAD_RAGGED: (look.ragged ?? 0.5).toFixed(3),
     TOY_ROAD_LINE: (look.line ?? 0.09).toFixed(3),
@@ -884,8 +908,8 @@ export function roadDetail<T extends THREE.Material>(mat: T, half: number, look:
  * Makes ground into the bank of a river or a pond. Its geometry's `uv` must be metres: from the
  * water's edge (below 0 is under it), and along. `reach` is about how far the bare part goes.
  */
-export function shoreDetail<T extends THREE.Material>(mat: T, reach: number): T {
-  define(mat, { TOY_SHORE: reach.toFixed(3) });
+export function shoreDetail<T extends THREE.Material>(mat: T, reach: number, snow = false): T {
+  define(mat, { TOY_SHORE: reach.toFixed(3), ...(snow ? { TOY_WINTER: '' } : {}) });
   return mat;
 }
 

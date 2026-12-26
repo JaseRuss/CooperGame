@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { PartBuilder } from '../utils/modelKit';
 import { plastic } from '../utils/plastic';
 import { mulberry32 } from '../utils/rng';
@@ -130,6 +131,16 @@ export function bauble(r: number, at: THREE.Vector3, color: PaintColor, glow = 0
   (g.attributes.normal as THREE.BufferAttribute).copy(g.attributes.position as THREE.BufferAttribute);
   g.normalizeNormals();
   return paint(g, color, glow).translate(at.x, at.y, at.z);
+}
+
+/** A round glass bauble with its cap on, hanging from `at`, for where you can get close to it. */
+export function glassBall(r: number, at: THREE.Vector3, color: PaintColor): THREE.BufferGeometry {
+  const globe = new THREE.IcosahedronGeometry(r, 2);
+  (globe.attributes.normal as THREE.BufferAttribute).copy(globe.attributes.position as THREE.BufferAttribute);
+  globe.normalizeNormals();
+  const cap = new THREE.CylinderGeometry(r * 0.24, r * 0.28, r * 0.3, 7).toNonIndexed().translate(0, r * 1.06, 0);
+  const out = mergeGeometries([paint(globe, color, 0.04), paint(cap, 'gold', 0.04)]) as THREE.BufferGeometry;
+  return out.translate(at.x, at.y - r * 1.2, at.z);
 }
 
 /** A bulb on every point, in turn through the colours, twinkling. */

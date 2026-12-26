@@ -20,8 +20,10 @@ export interface Species {
   sway: number;
   /** Has no picture of itself for the distance (a hedge: it'd turn to face you). Something solid of the same shape should stand in it. */
   solid?: boolean;
-  /** Gets baubles at Christmas, with a star on top or not. */
-  trim?: 'star' | 'baubles';
+  /** Gets baubles at Christmas: with a star on top, all over, or in a bunch under the crown, like coconuts. */
+  trim?: 'star' | 'baubles' | 'bunch';
+  /** How much snow it holds in winter, up to 1 (0.9 if it isn't said). */
+  snow?: number;
 }
 
 const TREE_REACH: [number, number, number] = [4.6, 11, 400];
@@ -338,7 +340,7 @@ export const WOODLAND: Species[] = [
 export const JUNGLE_TREES: Species[] = [
   species('palm-tall', 1.4, 1, (g, d) => palm(g, { seed: 1, tall: 10, radius: 0.2, bend: 1.2, fronds: 21, frond: 4.1, skirt: 4 }, d), { sway: 0.016 }),
   species('palm-bent', 1.35, 2, (g, d) => palm(g, { seed: 2, tall: 8.6, radius: 0.21, bend: 2.9, fronds: 19, frond: 4, skirt: 3 }, d), { sway: 0.016 }),
-  species('palm-stout', 1.2, 4, (g, d) => palm(g, { seed: 4, tall: 5.6, radius: 0.34, bend: 0.5, fronds: 27, frond: 3.9, skirt: 9 }, d), { trim: 'baubles' }),
+  species('palm-stout', 1.2, 4, (g, d) => palm(g, { seed: 4, tall: 5.6, radius: 0.34, bend: 0.5, fronds: 27, frond: 3.9, skirt: 9 }, d), { trim: 'bunch' }),
   broad('kapok', 1.45, { seed: 21, tall: 13, crown: { width: 7.6, depth: 4.6 }, trunk: { radius: 0.34, bark: 'jungle', lean: 0.04, flare: 1.6 }, spray: 'jungle', clumps: 15, clump: 2.7, cards: 14, card: 1.65, flat: 1, rise: 0.12 }),
   broad('mahogany', 1.4, { seed: 23, tall: 12, crown: { width: 6.6, depth: 7.4 }, trunk: { radius: 0.27, bark: 'jungle', lean: 0.07, flare: 1 }, spray: 'jungle', clumps: 17, clump: 2.5, cards: 14, card: 1.55, flat: 0.5, tint: 0xe6f0d0 }, { trim: 'baubles' }),
   broad('fig', 1.2, { seed: 27, tall: 10, crown: { width: 8, depth: 5.8 }, trunk: { radius: 0.46, bark: 'jungle', lean: 0.06, flare: 1.8 }, spray: 'jungle', clumps: 17, clump: 2.8, cards: 15, card: 1.6, flat: 0.8, tint: 0xffffe0 }),
@@ -357,8 +359,8 @@ export const UNDERGROWTH: Species[] = [
 /** Hedgerow and garden bushes, reeds and rough grass, for open country. */
 export const HEDGEROW: Species[] = [
   broad('hawthorn', 1, { seed: 61, tall: 2.6, crown: { width: 2.9, depth: 2.5 }, trunk: { radius: 0.05, bark: 'oak' }, spray: 'birch', clumps: 12, clump: 1.1, cards: 10, card: 0.8, flat: 0.8, bush: true, tint: 0xb8d090 }, { reach: PLANT_REACH, sway: 0.012 }),
-  species('reeds', 1, 63, (g, d) => tuft(g, { seed: 1, tall: 1.8, wide: 1.1, cards: 6, spray: 'reed' }, d), { reach: PLANT_REACH, shadow: false, sway: 0.05 }),
-  species('tussock', 1, 65, (g, d) => tuft(g, { seed: 2, tall: 0.6, wide: 0.8, cards: 5, spray: 'meadow' }, d), { reach: [16, 40, 120], shadow: false, sway: 0.06 }),
+  species('reeds', 1, 63, (g, d) => tuft(g, { seed: 1, tall: 1.8, wide: 1.1, cards: 6, spray: 'reed' }, d), { snow: 0.3, reach: PLANT_REACH, shadow: false, sway: 0.05 }),
+  species('tussock', 1, 65, (g, d) => tuft(g, { seed: 2, tall: 0.6, wide: 0.8, cards: 5, spray: 'meadow' }, d), { snow: 0.4, reach: [16, 40, 120], shadow: false, sway: 0.06 }),
 ];
 
 /** A length of garden or farm hedge, `HEDGE.long` metres of it (stretch it to fit). */

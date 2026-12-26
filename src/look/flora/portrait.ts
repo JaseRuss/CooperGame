@@ -111,7 +111,7 @@ export function portraitCard(): THREE.BufferGeometry {
 }
 
 /** Draws the pictures: whichever two are nearest to the side it's seen from, mixed, and lit where they stand. */
-export function portraitMaterial(portrait: Portrait, uniforms: PlantUniforms): THREE.MeshStandardMaterial {
+export function portraitMaterial(portrait: Portrait, uniforms: PlantUniforms, snow = 0.9): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, map: portrait.map, alphaTest: 0.4, alphaToCoverage: true });
   const size = portrait.map.image as { width: number; height: number };
   mat.onBeforeCompile = (shader) => {
@@ -195,5 +195,5 @@ ${THROUGH_LEAVES('0.8')}`)
 material.specularF90 = 0.12;`);
   };
   mat.customProgramCacheKey = () => 'portrait';
-  return CHRISTMAS ? snowy(mat, 0.9, 0.43) : mat;
+  return CHRISTMAS ? snowy(mat, snow, 0.43) : mat;
 }

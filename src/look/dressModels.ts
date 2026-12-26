@@ -1,18 +1,7 @@
 import * as THREE from 'three';
-import { bauble, bulbs, festiveMesh, put, star, v3, type Parts } from './festive';
+import { bauble, bulbs, festiveMesh, festivePlastic, glassBall, put, star, v3, type Parts } from './festive';
 import { snowy, type PaintColor } from './shader';
 import { mulberry32 } from '../utils/rng';
-
-/** Every mesh under `root` with its place in the model's own space. */
-function meshesOf(root: THREE.Object3D): { mesh: THREE.Mesh; matrix: THREE.Matrix4 }[] {
-  root.updateWorldMatrix(false, true);
-  const inverse = root.matrixWorld.clone().invert();
-  const out: { mesh: THREE.Mesh; matrix: THREE.Matrix4 }[] = [];
-  root.traverse((o) => {
-    if (o instanceof THREE.Mesh) out.push({ mesh: o, matrix: inverse.clone().multiply(o.matrixWorld) });
-  });
-  return out;
-}
 
 /**
  * Adds decorations to a loaded model. They're left out of its bounds, which the game measures
@@ -42,47 +31,65 @@ export function snowModel(root: THREE.Object3D, from?: number): void {
   });
 }
 
-/** Baubles over the outside of a tree model (spread out over its branches), and a star on top. */
-export function trimTree(root: THREE.Object3D, count = 16, withStar = true, seed = 4): void {
+/** What a kind of plant is hung with at Christmas, seen close to and from further off. */
+export interface Trimmings {
+  near: THREE.BufferGeometry;
+  mid: THREE.BufferGeometry;
+  material: THREE.Material;
+}
+
+/**
+ * Glass baubles hung among the outer leaves of a kind of plant, spread out over it, and a star on
+ * top, or in a bunch round the heart of a palm. They go where a leaf is, a little way in, and not at the corners of the cards the leaves are
+ * drawn on, which can be some way out in the empty air.
+ */
+export function trimmings(leaves: THREE.BufferGeometry, height: number, count: number, how: 'star' | 'baubles' | 'bunch', seed: number): Trimmings | null {
   const rng = mulberry32(seed);
-  const bounds = new THREE.Box3().setFromObject(root);
+  leaves.computeBoundingBox();
+  const bounds = leaves.boundingBox as THREE.Box3;
   const size = bounds.getSize(v3(0, 0, 0));
-  const middle = bounds.getCenter(v3(0, 0, 0));
+  const { position: pos, plant } = leaves.attributes;
+  const index = leaves.index as THREE.BufferAttribute;
   const spots: THREE.Vector3[] = [];
-  const normal = v3(0, 0, 0);
-  for (const { mesh, matrix } of meshesOf(root)) {
-    const pos = mesh.geometry.attributes.position;
-    const nor = mesh.geometry.attributes.normal;
-    const turn = new THREE.Matrix3().getNormalMatrix(matrix);
-    for (let i = 0; i < pos.count; i++) {
-      const p = v3(0, 0, 0).fromBufferAttribute(pos, i).applyMatrix4(matrix);
-      normal.fromBufferAttribute(nor, i).applyMatrix3(turn).normalize();
-      const out = v3(p.x - middle.x, 0, p.z - middle.z);
-      // Out on the branches: above the trunk, facing outwards, and not on top where the snow is.
-      if (p.y < bounds.min.y + size.y * 0.24 || normal.y > 0.75 || out.length() < size.x * 0.1) continue;
-      if (normal.dot(out.normalize()) > 0.2) spots.push(p);
-    }
+  for (let i = 0; i < index.count; i += 6) {
+    if (plant.getW(index.getX(i)) > 0.5) continue; // wood
+    const p = v3(0, 0, 0);
+    for (let k = 0; k < 6; k++) p.add(v3(0, 0, 0).fromBufferAttribute(pos, index.getX(i + k)));
+    p.divideScalar(6);
+    const out = Math.hypot(p.x, p.z);
+    if (p.y < height * 0.24 || p.y > height * 0.93 || out < size.x * 0.1) continue;
+    spots.push(p.setX(p.x * 0.95).setZ(p.z * 0.95));
   }
-  if (!spots.length) return;
-  // Each new bauble goes on the spot furthest from the rest.
-  const chosen = [spots[Math.floor(rng() * spots.length)]];
-  const apart = spots.map((s) => s.distanceTo(chosen[0]));
+  if (!spots.length) return null;
+  // Each new one goes on the spot furthest from the rest, of those that are well out from the trunk.
+  const reach = Math.max(...spots.map((s) => Math.hypot(s.x, s.z)));
+  const outer = spots.filter((s) => {
+    const out = Math.hypot(s.x, s.z) / reach;
+    return how === 'bunch' ? out < 0.38 : out > 0.8 - 0.62 * (s.y / height);
+  });
+  const from = outer.length > count ? outer : spots;
+  const chosen = [from[Math.floor(rng() * from.length)]];
+  const apart = from.map((s) => s.distanceTo(chosen[0]));
   while (chosen.length < count) {
     let best = 0;
-    for (let i = 1; i < spots.length; i++) if (apart[i] > apart[best]) best = i;
-    if (apart[best] < size.y * 0.05) break;
-    chosen.push(spots[best]);
-    for (let i = 0; i < spots.length; i++) apart[i] = Math.min(apart[i], spots[i].distanceTo(spots[best]));
+    for (let i = 1; i < from.length; i++) if (apart[i] > apart[best]) best = i;
+    if (apart[best] < height * 0.05) break;
+    chosen.push(from[best]);
+    for (let i = 0; i < from.length; i++) apart[i] = Math.min(apart[i], from[i].distanceTo(from[best]));
   }
-  const r = size.y * 0.026;
   const colors: PaintColor[] = ['red', 'gold', 'blue', 'silver', 'pink'];
-  const parts: Parts = chosen.map((p, i) =>
-    i % 3 === 2
-      ? bulbs([p], r * 0.8, [colors[i % colors.length]])[0]
-      : bauble(r, p, colors[i % colors.length]),
-  );
-  if (withStar) parts.push(...put(star(size.y * 0.075), middle.x, bounds.max.y + size.y * 0.05, middle.z, seed));
-  attach(root, parts, bounds);
+  const r = height * 0.0165;
+  const make = (close: boolean): THREE.BufferGeometry => {
+    const parts: Parts = [];
+    chosen.forEach((p, i) => {
+      const big = r * (0.8 + 0.4 * ((i * 0.618) % 1));
+      if (close) parts.push(glassBall(big, p, colors[i % colors.length]));
+      else parts.push(bauble(big * 1.08, p, colors[i % colors.length], 0.06));
+    });
+    if (how === 'star') parts.push(...put(star(height * 0.06), 0, height * 1.02, 0, seed));
+    return festiveMesh(parts, false).geometry;
+  };
+  return { near: make(true), mid: make(false), material: festivePlastic() };
 }
 
 /**

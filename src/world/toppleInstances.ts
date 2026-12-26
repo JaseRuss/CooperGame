@@ -22,7 +22,7 @@ export function toppleInstances(
   const species = speciesOf(source);
   if (species) {
     // Something that grows: its grove draws it, near or far, and is told when one goes over.
-    const grove = groveIn(scene, species, undefined, source.userData.decoration);
+    const grove = groveIn(scene, species, undefined, source.userData.trimmings);
     return placements.map((p) => {
       let index = -1;
       const write = (transform: THREE.Matrix4) => {

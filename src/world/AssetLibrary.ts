@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { JUNGLE } from '../core/config';
 import { CHRISTMAS } from '../core/season';
-import { snowModel, stringLights, trimTree } from '../look/dressModels';
+import { snowModel, stringLights, trimmings } from '../look/dressModels';
 import { plantTemplate } from '../look/flora/Grove';
 import { JUNGLE_TREES, UNDERGROWTH, WOODLAND, type Species } from '../look/flora/species';
 
@@ -138,14 +138,7 @@ function dressForChristmas(group: AssetGroup, name: string, model: THREE.Object3
 /** A plant for the game to measure and place. At Christmas some kinds have baubles, which each of them carries. */
 export function grown(species: Species): THREE.Object3D {
   const template = plantTemplate(species);
-  if (CHRISTMAS && species.trim) {
-    trimTree(template, 13, species.trim === 'star', species.name.length);
-    const trimmings = template.getObjectByName('decorations');
-    if (trimmings instanceof THREE.Mesh) {
-      trimmings.removeFromParent();
-      template.userData.decoration = { geometry: trimmings.geometry, material: trimmings.material as THREE.Material };
-    }
-  }
+  if (CHRISTMAS && species.trim) template.userData.trimmings = trimmings(species.build('mid'), species.height, 13, species.trim, species.name.length);
   return template;
 }
 
