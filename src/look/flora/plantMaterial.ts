@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CHRISTMAS } from '../../core/season';
 import { lookTime, snowy } from '../shader';
-import { barkTextures } from './bark';
+import { barkTextures, GRAIN_LAYER } from './bark';
 import { leafSheet } from './leaves';
 
 /** The same for every plant: how far the view's zoomed in (a sniper's scope brings everything closer) and the wind. */
@@ -126,9 +126,13 @@ varying float vBark;
 varying vec2 vPlantFade;
 ${FIRM}`)
       .replace('#include <map_fragment>', `bool isBark = vBark > 0.5;
+vec4 barkGrain = vec4(0.5, 0.5, 1.0, 0.5);
 if (isBark) {
   ${FADE_FRAGMENT}
   diffuseColor.rgb *= texture(barkMap, vec3(vMapUv, floor(vBark - 0.5))).rgb;
+  // Close to, there's more to see: the grain, which its smaller versions even out to nothing further off.
+  barkGrain = texture(barkNormal, vec3(vMapUv * vec2(4.0, 4.0) + 0.37, ${GRAIN_LAYER}.0));
+  diffuseColor.rgb *= 0.4 + 1.2 * barkGrain.a;
 } else {
   vec4 leaf = texture2D(map, vMapUv);
   diffuseColor.rgb *= leaf.rgb;
@@ -140,7 +144,7 @@ if (isBark) {
       // A leaf's lit by the crown it's in, whichever side of its card you see.
       .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;'))
       .replace('#include <normal_fragment_maps>', `vec3 mapN = (isBark ? texture(barkNormal, vec3(vNormalMapUv, floor(vBark - 0.5))).xyz : texture2D(normalMap, vNormalMapUv).xyz) * 2.0 - 1.0;
-mapN.xy *= normalScale;
+mapN.xy = mapN.xy * normalScale + (isBark ? barkGrain.xy * 2.0 - 1.0 : vec2(0.0));
 normal = normalize(tbn * mapN);
 if (!isBark && dot(normal, normalize(vViewPosition)) < -0.3) normal = normalize(normal + normalize(vViewPosition) * 0.35);`)
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
