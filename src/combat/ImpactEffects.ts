@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Scorch } from './Scorch';
 import { Specks, WIND, type Speck, type SpeckKind } from '../look/smoke';
 import { viewer } from '../look/viewers';
 
@@ -88,6 +89,7 @@ export class ImpactEffects {
   private readonly smokeSources: SmokeSource[] = [];
   private readonly papers: Paper[] = [];
   private readonly specks: Specks;
+  private readonly scorch: Scorch;
   private readonly shown: Speck[] = [];
 
   /** The colours of the earth that's thrown up: damp and dark, and the dust it dries to. */
@@ -104,6 +106,7 @@ export class ImpactEffects {
       this.flashes.push({ light, age: 1, life: 1, peak: 0 });
     }
     this.specks = new Specks(scene);
+    this.scorch = new Scorch(scene, ground);
   }
 
   /** Keeps a column of dark smoke rising from `position` for `duration` seconds. */
@@ -191,6 +194,7 @@ export class ImpactEffects {
     }
     const ground = this.ground(point.x, point.z);
     const near = 1 - THREE.MathUtils.smoothstep(point.y - ground, 0.8 * size, 2.4 * size + 0.6);
+    if (near > 0.4) this.scorch.mark(point, size * 2.3 * (0.8 + Math.random() * 0.4));
     if (near > 0.1) this.earth(new THREE.Vector3(point.x, Math.max(point.y - 0.5 * size, ground), point.z), size * (0.55 + 0.45 * near));
     // Dust driven out low along the ground.
     const dust = near > 0.1 ? Math.round(6 + size * 3) : 0;

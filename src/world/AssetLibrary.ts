@@ -76,7 +76,6 @@ const MANIFEST: Record<Exclude<AssetGroup, PlantGroup>, { dir: string; names: st
       'construction-fence',
       'construction-light',
       'dumpster',
-      'electricity-pole',
       'sign-highway',
     ],
   },

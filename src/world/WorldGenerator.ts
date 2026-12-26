@@ -18,6 +18,7 @@ import { SITES, isInLandmark, siteToWorld, siteLocalHalf, enemyArmyAt, type Site
 import type { SquadSpawn } from '../entities/TroopManager';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { streetLight } from '../look/lights';
+import { ironwork, timber } from '../look/aged';
 import { crossingDetail } from '../look/shader';
 import { mulberry32 } from '../utils/rng';
 import { randRange } from '../utils/math';
@@ -89,7 +90,6 @@ const SCATTER_CHANCE = JUNGLE ? 0.55 : 0.12;
 const FOREST_AREA_PER_TREE = JUNGLE ? 75 : 90;
 
 // Kenney road props and cars are authored at different scales than the houses.
-const PROP_SCALE = 12;
 const LIGHT_SCALE = 12;
 const CAR_SCALE = 1.7;
 const PARKED_CAR_CHANCE = 0.22;
@@ -113,7 +113,7 @@ export function generateWorld(
   placeRoads(scene, highways);
   setSurfaceRoads(highways);
   scene.add(buildHighwayMeshes(highways));
-  if (!JUNGLE && !KNIGHTS) placePowerLines(scene, assets, highways);
+  if (!JUNGLE && !KNIGHTS) placePowerLines(scene, highways);
   const landmarks = new LandmarkSet(world, scene, hitRegistry, assets);
   const town = dressTowns(world, scene, hitRegistry, assets);
   const enemyBases = SITES.filter((s) => s.kind === 'enemyBase').map((s) => new EnemyBase(world, scene, hitRegistry, assets, s));
@@ -402,22 +402,38 @@ function dressTowns(world: RAPIER.World, scene: THREE.Scene, hitRegistry: HitReg
   return { cars, lamps };
 }
 
+/** A tarred wooden power pole, with where on it the wires hang from. It stands at the origin, with its crossarm along X. */
+function powerPole(): { pole: THREE.Group; attach: THREE.Vector3[] } {
+  const p = new PartBuilder();
+  const wood = timber(0x5c4630);
+  const iron = ironwork(0x565a5c, 0.7);
+  const china = plastic(0x4a2a1c);
+  // (It goes on down, as it may stand on a slope.)
+  p.add(new THREE.CylinderGeometry(0.12, 0.17, 9.4, 12), wood, 0, 3.9, 0);
+  p.add(new THREE.ConeGeometry(0.15, 0.09, 12), iron, 0, 8.64, 0);
+  p.add(new THREE.BoxGeometry(2.7, 0.15, 0.12), wood, 0, 8.05, 0.16);
+  for (const s of [-1, 1]) p.beam(new THREE.Vector3(s * 0.85, 8.02, 0.2), new THREE.Vector3(0, 7.35, 0.17), 0.045, iron);
+  p.add(new THREE.CylinderGeometry(0.02, 0.02, 0.42, 6), iron, 0, 8.05, 0.1, Math.PI / 2);
+  const attach = [new THREE.Vector3(-1.2, 8.36, 0.16), new THREE.Vector3(1.2, 8.36, 0.16), new THREE.Vector3(0.42, 8.36, 0.16)];
+  for (const at of attach) {
+    p.add(new THREE.CylinderGeometry(0.018, 0.018, 0.2, 6), iron, at.x, at.y - 0.18, at.z);
+    p.add(new THREE.CylinderGeometry(0.035, 0.065, 0.1, 10), china, at.x, at.y - 0.09, at.z);
+    p.add(new THREE.CylinderGeometry(0.045, 0.05, 0.06, 10), china, at.x, at.y - 0.02, at.z);
+  }
+  // Climbing irons, and the plate with its number on.
+  for (let i = 0; i < 9; i++) p.add(new THREE.CylinderGeometry(0.014, 0.014, 0.42, 5), iron, 0, 2.6 + i * 0.5, 0, 0, i % 2 ? 0.5 : -0.5, Math.PI / 2);
+  p.add(new THREE.BoxGeometry(0.16, 0.22, 0.02), plastic(0xd9b53a), 0, 1.7, 0.17);
+  const pole = new THREE.Group();
+  p.buildInto(pole);
+  return { pole, attach };
+}
+
 /**
  * Wooden power poles marching along the highways, with sagging wires strung between the ends of
  * their crossarms. Where a pole is left out (a town, a landmark) the line breaks.
  */
-function placePowerLines(scene: THREE.Scene, assets: AssetLibrary, highways: Polyline[]): void {
-  const template = assets.template('prop', 'electricity-pole');
-  // Attachment points in the model's own units: both ends of the crossarm and the top.
-  const box = new THREE.Box3().setFromObject(template);
-  const size = box.getSize(new THREE.Vector3());
-  const armAlongX = size.x >= size.z;
-  const reach = (armAlongX ? size.x : size.z) * 0.44;
-  const top = box.max.y - size.y * 0.04;
-  const cx = (box.min.x + box.max.x) / 2;
-  const cz = (box.min.z + box.max.z) / 2;
-  const attach = [-1, 1].map((s) => new THREE.Vector3(cx + (armAlongX ? s * reach : 0), top, cz + (armAlongX ? 0 : s * reach)));
-  attach.push(new THREE.Vector3(cx, box.max.y + size.y * 0.02, cz));
+function placePowerLines(scene: THREE.Scene, highways: Polyline[]): void {
+  const { pole: template, attach } = powerPole();
 
   const poles: THREE.Matrix4[] = [];
   const wires = new PartBuilder();
@@ -432,7 +448,7 @@ function placePowerLines(scene: THREE.Scene, assets: AssetLibrary, highways: Pol
         const t = k / 10;
         pts.push(from.clone().lerp(to, t).setY(from.y + (to.y - from.y) * t - sag * 4 * t * (1 - t)));
       }
-      wires.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.05, 4), wireMat);
+      wires.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.022, 4), wireMat);
     }
   };
 
@@ -450,7 +466,7 @@ function placePowerLines(scene: THREE.Scene, assets: AssetLibrary, highways: Pol
         last = null; // break the line here
         continue;
       }
-      const m = placement(x, surfaceHeightAt(x, z), z, Math.atan2(-t.x, -t.y), PROP_SCALE);
+      const m = placement(x, surfaceHeightAt(x, z), z, Math.atan2(-t.x, -t.y), 1);
       poles.push(m);
       if (last) string(last, m);
       last = m;
