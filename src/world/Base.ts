@@ -14,7 +14,7 @@ import { frost, pavedMaterial } from '../look/ground';
 import type { Roof } from '../look/shader';
 import { addShelter } from '../look/Snowfall';
 import { canvasCloth, ironwork, masonry, sacking, timber, windowGlass } from '../look/aged';
-import { beamMaterial, shining } from '../look/lights';
+import { beamMaterial, lampGlow, shining } from '../look/lights';
 
 const WALL_RADIUS = BASE_RADIUS + 5;
 const GATE_HALF_WIDTH = 9;
@@ -825,13 +825,12 @@ export class HomeBase {
     const archPoint = (t: number, z: number, inset = 0) =>
       v(-Math.cos(t * Math.PI) * (HALF_W - inset), EAVE + Math.sin(t * Math.PI) * (RISE - inset), z);
 
-    // Portal frames: posts, an arched rafter in segments, and a tie beam.
+    // Portal frames: posts, and an arched rafter in segments (with nothing across, as the camera follows you in under them).
     for (let i = 0; i <= 4; i++) {
       const z = -HALF_L + i * 4;
       // (The posts themselves are built with the side walls below, so they fade with them.)
       for (const s of [-1, 1]) this.solid(...this.bayToBase(yaw, s * HALF_W, EAVE / 2, z), 0.3, EAVE / 2, 0.3, yaw);
       for (let k = 0; k < 10; k++) b.beam(archPoint(k / 10, z), archPoint((k + 1) / 10, z), 0.35, green);
-      b.add(new THREE.BoxGeometry(HALF_W * 2, 0.25, 0.25), dark, 0, EAVE, z);
     }
     // Roof purlins running the length of the bay.
     for (const t of [0.12, 0.3, 0.5, 0.7, 0.88]) {
@@ -855,10 +854,14 @@ export class HomeBase {
 
     // Work lamps hanging from the roof between the frames, kept high so the chase cam sees over them.
     const lamps = new PartBuilder();
+    const bulb = shining(0xffe9b8, 2.6);
     for (const z of [-6, -2, 2, 6]) {
       lamps.add(new THREE.CylinderGeometry(0.02, 0.02, 0.8, 4), black, 0, EAVE + RISE - 0.6, z);
       lamps.add(new THREE.ConeGeometry(0.5, 0.4, 12, 1, true), dark, 0, EAVE + RISE - 1.1, z);
-      lamps.add(new THREE.SphereGeometry(0.16, 8, 6), plastic(0xfff3c0), 0, EAVE + RISE - 1.25, z);
+      lamps.add(new THREE.SphereGeometry(0.17, 12, 8), bulb, 0, EAVE + RISE - 1.25, z);
+      const glow = lampGlow(1.5, 0xffd890, 0.55);
+      glow.position.set(0, EAVE + RISE - 1.3, z);
+      bay.add(glow);
     }
     lamps.buildInto(bay);
 
