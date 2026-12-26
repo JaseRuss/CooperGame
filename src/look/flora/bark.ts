@@ -27,6 +27,34 @@ function noise(u: number, v: number, px: number, py: number, s: number): number 
   const b = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * sx;
   return a + (b - a) * sy;
 }
+/**
+ * Plates, like a crocodile's back, that join up with themselves after `px` by `py` of them: how far
+ * in from the nearest edge a place is (0 at the edge), how upright that edge is (0 to 1), and a
+ * number from 0 to 1 for the plate it's in.
+ */
+function plate(u: number, v: number, px: number, py: number, s: number): { in: number; up: number; id: number } {
+  const x = u * px;
+  const y = v * py;
+  const x0 = Math.floor(x);
+  const y0 = Math.floor(y);
+  let [near, next, id] = [9, 9, 0];
+  let [nx, ny, mx, my] = [0, 0, 0, 0];
+  for (let j = y0 - 1; j <= y0 + 1; j++) {
+    for (let i = x0 - 1; i <= x0 + 1; i++) {
+      const [wi, wj] = [((i % px) + px) % px, ((j % py) + py) % py];
+      const cx = i + 0.05 + 0.9 * hash(wi, wj, s);
+      const cy = j + 0.05 + 0.9 * hash(wi, wj, s + 50);
+      const d = Math.hypot(cx - x, cy - y);
+      if (d < near) {
+        [next, mx, my] = [near, nx, ny];
+        [near, nx, ny] = [d, cx, cy];
+        id = hash(wi, wj, s + 90);
+      } else if (d < next) [next, mx, my] = [d, cx, cy];
+    }
+  }
+  const [dx, dy] = [Math.abs(mx - nx), Math.abs(my - ny)];
+  return { in: next - near, up: dx / (dx + dy + 0.001), id };
+}
 const step = (a: number, b: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -37,13 +65,17 @@ const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] 
 /** Each bark's height (0 to 1) and colour (sRGB, 0 to 255) at a place on the stem: u goes round it, v up it. */
 const KINDS: Record<Bark, (u: number, v: number) => { h: number; c: Rgb }> = {
   oak: (u, v) => {
-    const warp = (noise(u, v, 4, 6, 3) - 0.5) * 0.16;
-    const ridge = Math.abs(noise(u + warp, v, 11, 5, 1) * 2 - 1);
-    const cross = Math.abs(noise(u + warp, v, 9, 26, 2) * 2 - 1);
-    const fine = noise(u, v, 60, 80, 4);
-    const h = Math.min(1, step(0.02, 0.42, ridge) * 0.75 + step(0, 0.3, cross) * 0.2 + fine * 0.18);
+    // Long ridges that split and join, cracked across, with furrows between them.
+    const wu = (noise(u, v, 5, 5, 3) - 0.5) * 0.12 + (noise(u, v, 13, 14, 5) - 0.5) * 0.05 + (noise(u, v, 34, 40, 15) - 0.5) * 0.024;
+    const wv = (noise(u, v, 9, 9, 6) - 0.5) * 0.08;
+    const ridge = plate(u + wu, v + wv, 15, 5, 1);
+    const chip = plate(u + wu * 0.7, v, 24, 30, 2);
+    const fine = noise(u, v, 60, 40, 4) * 0.5 + noise(u, v, 128, 100, 7) * 0.5;
+    const open = (0.08 + 0.75 * noise(u, v, 8, 9, 8) ** 1.6) * (0.2 + 0.8 * ridge.up);
+    const deep = step(-0.05, open, ridge.in);
+    const h = Math.min(1, deep * 0.62 + 0.2 * step(-0.1, 0.3, chip.in) * chip.id + fine * 0.3);
     const moss = step(0.55, 0.8, noise(u, v, 3, 4, 9)) * 0.35;
-    return { h, c: mix(mix([48, 40, 33], [132, 119, 102], h * (0.8 + fine * 0.3)), [92, 104, 60], moss) };
+    return { h, c: mix(mix([62, 54, 46], [136, 124, 108], h * (0.7 + fine * 0.44)), [92, 104, 60], moss * (0.4 + 0.6 * deep)) };
   },
   birch: (u, v) => {
     const line = noise(u, v, 5, 70, 1);
@@ -54,11 +86,17 @@ const KINDS: Record<Bark, (u: number, v: number) => { h: number; c: Rgb }> = {
     return { h: 0.7 - dark * 0.45 + noise(u, v, 40, 90, 6) * 0.1, c: mix(mix([206, 202, 192], [232, 228, 218], grey), [52, 46, 42], dark * 0.92) };
   },
   pine: (u, v) => {
-    const warp = (noise(u, v, 5, 7, 3) - 0.5) * 0.12;
-    const plates = Math.min(Math.abs(noise(u + warp, v, 8, 7, 1) * 2 - 1), Math.abs(noise(u, v + warp, 7, 15, 2) * 2 - 1) * 1.3);
-    const fine = noise(u, v, 50, 110, 4);
-    const h = step(0.02, 0.24, plates) * 0.8 + fine * 0.2;
-    return { h, c: mix([52, 40, 32], mix([128, 96, 74], [146, 124, 104], noise(u, v, 7, 12, 8)), h * (0.78 + fine * 0.3)) };
+    // Scaly plates longer than they're wide, each built up of flakes, and greyer than the reddish cracks between them.
+    const wu = (noise(u, v, 6, 6, 3) - 0.5) * 0.11 + (noise(u, v, 21, 24, 5) - 0.5) * 0.05 + (noise(u, v, 48, 60, 13) - 0.5) * 0.02;
+    const wv = (noise(u, v, 8, 9, 6) - 0.5) * 0.07 + (noise(u, v, 26, 30, 7) - 0.5) * 0.025;
+    const big = plate(u + wu, v + wv, 13, 6, 1);
+    const flake = plate(u + wu * 1.4, v + wv * 1.4, 23, 22, 2);
+    const fine = noise(u, v, 60, 70, 4) * 0.5 + noise(u, v, 128, 128, 11) * 0.5;
+    const open = (0.05 + 0.62 * noise(u, v, 9, 12, 9) ** 1.5) * (0.3 + 0.7 * big.up);
+    const deep = step(-0.04, open, big.in);
+    const h = Math.min(1, deep * (0.5 + 0.14 * big.id) + 0.24 * step(-0.05, 0.22, flake.in) * flake.id + fine * 0.22);
+    const plateColor = mix([128, 102, 84], [154, 138, 122], big.id * 0.4 + flake.id * 0.6);
+    return { h, c: mix([88, 63, 50], plateColor, Math.min(1, h * (0.8 + fine * 0.4))) };
   },
   palm: (u, v) => {
     const rings = 15;

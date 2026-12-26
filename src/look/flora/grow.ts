@@ -78,21 +78,25 @@ export class Grower {
       if (side.lengthSq() < 1e-4) side.set(0, 0, 1).addScaledVector(along, -along.z);
       side.normalize();
       const other = along.clone().cross(side);
-      const first = this.pos.length / 3;
-      for (let k = 0; k <= sides; k++) {
-        const a = (k / sides) * Math.PI * 2;
-        n.copy(side).multiplyScalar(Math.cos(a)).addScaledVector(other, Math.sin(a));
-        // Roots spread where the trunk meets the ground.
-        const flare = 1 + (options.flare ?? 0) * Math.pow(1 - t, 9) * (1 + 0.5 * Math.sin(a * 4 + 1.3));
-        const r = radius(t) * flare;
-        this.point(at.clone().addScaledVector(n, r), n.clone(), (k / sides) * (options.round ?? 1), (t * length) / repeat, tint, options.shade?.(t) ?? 1, 0, 0, layer);
+      // A trunk goes on down into the ground, so that no side of it stands clear of a slope.
+      const rows = i === 0 && options.flare ? [0.55, 0] : [0];
+      for (const under of rows) {
+        const first = this.pos.length / 3;
+        for (let k = 0; k <= sides; k++) {
+          const a = (k / sides) * Math.PI * 2;
+          n.copy(side).multiplyScalar(Math.cos(a)).addScaledVector(other, Math.sin(a));
+          // Roots spread where the trunk meets the ground.
+          const flare = 1 + (options.flare ?? 0) * Math.pow(1 - t, 9) * (1 + 0.5 * Math.sin(a * 4 + 1.3));
+          const r = radius(t) * flare;
+          this.point(at.clone().addScaledVector(n, r).addScaledVector(along, -under), n.clone(), (k / sides) * (options.round ?? 1), (t * length - under) / repeat, tint, options.shade?.(t) ?? 1, 0, 0, layer);
+        }
+        if (before >= 0) for (let k = 0; k < sides; k++) {
+          const a = before + k;
+          const b = first + k;
+          this.index.push(a, a + 1, b, b, a + 1, b + 1);
+        }
+        before = first;
       }
-      if (before >= 0) for (let k = 0; k < sides; k++) {
-        const a = before + k;
-        const b = first + k;
-        this.index.push(a, a + 1, b, b, a + 1, b + 1);
-      }
-      before = first;
     }
   }
 
