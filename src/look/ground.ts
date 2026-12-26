@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CHRISTMAS } from '../core/season';
 import { plastic, snowPlastic } from '../utils/plastic';
-import { groundDetail, roadDetail, snowy } from './shader';
+import { groundDetail, pavedDetail, roadDetail, snowy } from './shader';
 
 /** What fresh snow and trodden, muddy snow are painted. */
 export const SNOW = 0xd3dee9;
@@ -18,6 +18,14 @@ export function groundMaterial(kind: 'grass' | 'mud' | 'grit' | 'litter', params
   if (kind === 'grass' || kind === 'litter') mat.color.set(SNOW);
   else mat.color.lerp(new THREE.Color(SLUSH), 0.45);
   return groundDetail(mat, kind === 'grass' || kind === 'litter' ? 'snow' : 'mud', wet);
+}
+
+/**
+ * Concrete or paving, in slabs `slab` metres across. With `under`, the material's colour is worn
+ * paint on concrete of that colour.
+ */
+export function pavedMaterial(slab: number, params: THREE.MeshStandardMaterialParameters, under?: number): THREE.MeshStandardMaterial {
+  return pavedDetail(groundDetail(new THREE.MeshStandardMaterial({ roughness: 0.9, ...params }), 'grit', 0.1), slab, under, CHRISTMAS);
 }
 
 /** A road or a track `width` metres wide: see `roadDetail` for how its geometry's `uv` should run. */

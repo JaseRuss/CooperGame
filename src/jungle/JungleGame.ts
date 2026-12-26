@@ -35,7 +35,7 @@ import { CHRISTMAS } from '../core/season';
 
 /** The jungle is a square this many metres either side of the middle. */
 /** Leaf mould with a green cast: the ground's half litter and half low growth. */
-const FLOOR_COLOR = 0x5a6138;
+const FLOOR_COLOR = 0x4d5a30;
 const HALF = 230;
 /** He starts a few steps off the road, facing across it (yaw -90 degrees: east). */
 const START = { x: -10, z: 205, yaw: -Math.PI / 2 };
@@ -265,14 +265,14 @@ export class JungleGame {
     this.loadingLabel.textContent = 'Loading jungle…';
     container.appendChild(this.loadingLabel);
 
-    this.fog = new THREE.Fog(0x9fbfa4, 28, 235);
+    this.fog = new THREE.Fog(0xb3c8c4, 28, 235);
     this.scene.fog = this.fog;
-    this.hemi = new THREE.HemisphereLight(0xcfe4cc, 0x2c3420, 0.35);
+    this.hemi = new THREE.HemisphereLight(0xd2e2ea, 0x2f3622, 0.4);
     this.scene.add(this.hemi);
-    this.sun = new THREE.DirectionalLight(0xfff0cc, 4.2);
+    this.sun = new THREE.DirectionalLight(0xfff1d8, 4.2);
     this.sun.castShadow = true;
     this.scene.add(this.sun, this.sun.target);
-    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x5f93ac, clouds: 0.6, shadows: { near: 24, far: 130 }, reflections: 1 });
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x4f8ec4, clouds: 0.6, shadows: { near: 24, far: 130 }, reflections: 1 });
 
     window.addEventListener('resize', () => this.onResize());
     void this.init();

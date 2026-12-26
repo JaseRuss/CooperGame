@@ -17,7 +17,7 @@ export interface FilmLook {
   vignette?: number;
 }
 
-export const FILM_DEFAULTS: Required<FilmLook> = { exposure: 1, contrast: 1.18, saturation: 1.16, shadows: 0xffffff, lights: 0xffffff, vignette: 0.22 };
+export const FILM_DEFAULTS: Required<FilmLook> = { exposure: 1.7, contrast: 1.6, saturation: 1.38, shadows: 0xffffff, lights: 0xffffff, vignette: 0.22 };
 
 /** Shared by everything that develops a picture. A plain object: three.js leaves it shared (see `mist` in Mist.ts). */
 export const film = {
@@ -48,7 +48,7 @@ vec3 develop(vec3 light, Film stock) {
   // The grade: contrast, then colour, then what the ends lean towards.
   c = pow(max(c, vec3(0.0)), vec3(stock.contrast));
   float grey = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = grey + (c - grey) * stock.saturation;
+  c = grey + (c - grey) * mix(1.0, stock.saturation, smoothstep(0.0, 0.3, grey)); // (what's dark is strong enough already)
   c *= mix(stock.shadows, stock.lights, smoothstep(0.0, 0.8, grey));
   return clamp(back * c, 0.0, 1.0);
 }

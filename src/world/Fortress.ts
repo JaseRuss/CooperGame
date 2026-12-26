@@ -28,7 +28,7 @@ import {
   GOLD,
 } from './StirlingCastle';
 import { buildKeep, buildGreatHall, buildPowderStore, buildBombard, buildWizardTower, buildHayCart, STONE, STONE_DARK, WOOD } from './Medieval';
-import { groundMaterial } from '../look/ground';
+import { groundMaterial, pavedMaterial } from '../look/ground';
 
 const WALL = 100; // wall line, local
 const WALL_HEIGHT = 7;
@@ -427,10 +427,11 @@ export class Fortress {
     g.position.set(this.site.cx, ground, this.site.cz);
     g.rotation.y = yaw;
     this.scene.add(g);
+    const under = (offset: number) => ({ polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset });
     const flat = (w: number, d: number, color: number, x: number, z: number, offset: number) => {
       const m = new THREE.Mesh(
         new THREE.PlaneGeometry(w, d),
-        groundMaterial('mud', { color, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset }),
+        KNIGHTS ? groundMaterial('grit', { color, ...under(offset) }) : pavedMaterial(4, { color, ...under(offset) }, offset < -3 ? 0x45484d : undefined),
       );
       m.rotation.x = -Math.PI / 2;
       m.position.set(x, 0.05, z);
@@ -438,8 +439,8 @@ export class Fortress {
       g.add(m);
     };
     // Tan and blue halves of the parade ground, and the road between the two gates.
-    flat(WALL, WALL * 2, 0xb8a47c, -WALL / 2, 0, -2);
-    flat(WALL, WALL * 2, 0x8e9ab4, WALL / 2, 0, -2);
+    flat(WALL, WALL * 2, KNIGHTS ? 0xa08c66 : 0x9c8d70, -WALL / 2, 0, -2);
+    flat(WALL, WALL * 2, KNIGHTS ? 0x8c8674 : 0x7c8596, WALL / 2, 0, -2);
     flat(16, WALL * 2 + 40, KNIGHTS ? 0x9a7c52 : 0x45484d, 0, 0, -3);
     if (!KNIGHTS) for (let z = -WALL; z < WALL; z += 10) flat(0.4, 5, 0xe8d36a, 0, z + 2.5, -4);
   }

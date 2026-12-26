@@ -109,7 +109,7 @@ export function buildDepot(parent: THREE.Object3D, world: RAPIER.World, ground: 
   // The yard.
   const dirt = new THREE.Mesh(
     new THREE.CircleGeometry(11, 28).rotateX(-Math.PI / 2),
-    groundMaterial('mud', { color: 0x7d6a4e, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
+    groundMaterial('grit', { color: 0x7d6a4e, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
   );
   dirt.position.set(at.x, ground(at.x, at.z) + 0.06, at.z);
   dirt.receiveShadow = true;

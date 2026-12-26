@@ -170,7 +170,7 @@ export class Terrain {
       m.receiveShadow = true;
       this.scene.add(m);
     };
-    ribbon(2.4, 0.03, groundMaterial('mud', { color: SAND, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    ribbon(2.4, 0.03, groundMaterial('grit', { color: SAND, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     ribbon(0, 0.06, new THREE.MeshStandardMaterial({ color: WATER, roughness: 0.15, transparent: true, opacity: 0.86, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
 
     // The wall in the water: boxes along the river, with a gap at each bridge.
@@ -218,7 +218,7 @@ export class Terrain {
       this.box(b.x + off.x, 1, b.z + off.y, L / 2, 1, 0.12, yaw, true);
     }
     // A dirt track either side of the bridge.
-    const path = new THREE.Mesh(new THREE.PlaneGeometry(5, 68).rotateX(-Math.PI / 2), groundMaterial('mud', { color: 0x7a6a48, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    const path = new THREE.Mesh(new THREE.PlaneGeometry(5, 68).rotateX(-Math.PI / 2), groundMaterial('grit', { color: 0x7a6a48, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
     path.position.set(b.x, 0.02, b.z);
     path.receiveShadow = true;
     this.scene.add(path);
@@ -227,7 +227,7 @@ export class Terrain {
   // ---------- ponds ----------
 
   private pond(p: Zone): void {
-    const shore = new THREE.Mesh(new THREE.CircleGeometry(p.r + 2.2, 32).rotateX(-Math.PI / 2), groundMaterial('mud', { color: SAND, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    const shore = new THREE.Mesh(new THREE.CircleGeometry(p.r + 2.2, 32).rotateX(-Math.PI / 2), groundMaterial('grit', { color: SAND, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     shore.position.set(p.x, 0.03, p.z);
     const water = new THREE.Mesh(new THREE.CircleGeometry(p.r, 32).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: WATER, roughness: 0.15, transparent: true, opacity: 0.86, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
     water.position.set(p.x, 0.06, p.z);

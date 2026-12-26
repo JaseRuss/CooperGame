@@ -154,7 +154,7 @@ export class Outside {
     const beachEnd = SHORE.waterZ - 44;
     const grass = new THREE.Mesh(new THREE.PlaneGeometry(gw, beachEnd - g.minZ).rotateX(-Math.PI / 2), groundMaterial('grass', { color: 0x55703a }));
     grass.position.set(0, -0.03, (beachEnd + g.minZ) / 2);
-    const sandMaterial = groundMaterial('mud', { color: 0xc2b080 });
+    const sandMaterial = groundMaterial('grit', { color: 0xc2b080 });
     const sand = new THREE.Mesh(new THREE.PlaneGeometry(gw, g.maxZ - beachEnd).rotateX(-Math.PI / 2), sandMaterial);
     sand.position.set(0, -0.03, (beachEnd + g.maxZ) / 2);
     const shelf = new THREE.Mesh(new THREE.PlaneGeometry(gw, 16).rotateX(-Math.PI / 2 + 0.07), sandMaterial);

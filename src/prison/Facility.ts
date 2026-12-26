@@ -5,7 +5,7 @@ import { plastic } from '../utils/plastic';
 import { mulberry32 } from '../utils/rng';
 import { CHRISTMAS } from '../core/season';
 import { candyCane, christmasTree, festiveMesh, lightString, put, snowman, v3, wreath, type Parts } from '../look/festive';
-import { frost, groundMaterial } from '../look/ground';
+import { frost, groundMaterial, pavedMaterial } from '../look/ground';
 import { addShelter } from '../look/Snowfall';
 
 const CONCRETE = 0x9c988c;
@@ -494,27 +494,9 @@ export class Facility {
    * the edge.
    */
   private buildGround(): void {
-    const c = document.createElement('canvas');
-    c.width = c.height = 256;
-    const ctx = c.getContext('2d') as CanvasRenderingContext2D;
-    ctx.fillStyle = '#857f70';
-    ctx.fillRect(0, 0, 256, 256);
-    // Paving slabs, each a slightly different shade, with dark joints.
-    for (let y = 0; y < 4; y++) {
-      for (let x = 0; x < 4; x++) {
-        const v = 118 + Math.floor(Math.random() * 18);
-        ctx.fillStyle = `rgb(${v + 8},${v + 4},${v - 8})`;
-        ctx.fillRect(x * 64 + 2, y * 64 + 2, 60, 60);
-      }
-    }
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     const w = COMPOUND.maxX - COMPOUND.minX + 6;
     const d = COMPOUND.maxZ - COMPOUND.minZ + 6;
-    tex.repeat.set(w / 8, d / 8);
-    tex.anisotropy = 4;
-    const paving = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), groundMaterial('mud', { map: tex, roughness: 0.95 }));
+    const paving = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), pavedMaterial(2, { color: 0x86837a }));
     paving.position.set((COMPOUND.minX + COMPOUND.maxX) / 2, 0, (COMPOUND.minZ + COMPOUND.maxZ) / 2);
     paving.receiveShadow = true;
     this.group.add(paving);
@@ -526,7 +508,7 @@ export class Facility {
     const grass = new THREE.Mesh(new THREE.PlaneGeometry(gw, g.maxZ - edge).rotateX(-Math.PI / 2), groundMaterial('grass', { color: 0x4f6a36 }));
     grass.position.set((g.minX + g.maxX) / 2, -0.03, (edge + g.maxZ) / 2);
     grass.receiveShadow = true;
-    const sandMaterial = groundMaterial('mud', { color: 0xc2b080 });
+    const sandMaterial = groundMaterial('grit', { color: 0xc2b080 });
     const sand = new THREE.Mesh(new THREE.PlaneGeometry(gw, edge - g.minZ).rotateX(-Math.PI / 2), sandMaterial);
     sand.position.set((g.minX + g.maxX) / 2, -0.03, (edge + g.minZ) / 2);
     sand.receiveShadow = true;

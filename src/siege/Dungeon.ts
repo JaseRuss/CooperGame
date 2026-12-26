@@ -20,7 +20,7 @@ import {
 import type { GuardPost } from '../prison/Facility';
 import { CHRISTMAS } from '../core/season';
 import { christmasTree, festiveMesh, lightString, put, snowman, v3, wreath, type Parts } from '../look/festive';
-import { frost, groundMaterial } from '../look/ground';
+import { frost, groundMaterial, pavedMaterial } from '../look/ground';
 import { addShelter } from '../look/Snowfall';
 
 /** The courtyard: inside the walls it runs from -YARD_X to YARD_X across and -YARD_Z to YARD_Z deep. */
@@ -228,11 +228,11 @@ export class Dungeon {
     grass.receiveShadow = true;
     // (It stops short of the wall's middle line: that's exactly where the camera starts, and an edge right
     // in its plane can be clipped so badly that the ground covers the players. The lane outside is the same.)
-    const dirt = new THREE.Mesh(new THREE.PlaneGeometry(WALL_X * 2, WALL_Z * 2 - 0.9).rotateX(-Math.PI / 2), groundMaterial('mud', { color: GROUND }));
+    const dirt = new THREE.Mesh(new THREE.PlaneGeometry(WALL_X * 2, WALL_Z * 2 - 0.9).rotateX(-Math.PI / 2), groundMaterial('grit', { color: GROUND }));
     dirt.position.y = 0;
     dirt.receiveShadow = true;
     // A paved apron in front of the cells and a road from the gate up to it.
-    const paving = groundMaterial('mud', { color: PAVING, roughness: 0.95 });
+    const paving = pavedMaterial(1.1, { color: PAVING });
     const apron = new THREE.Mesh(new THREE.PlaneGeometry(52, 9).rotateX(-Math.PI / 2), paving);
     apron.position.set(0, 0.02, -15.5);
     apron.receiveShadow = true;
@@ -240,7 +240,7 @@ export class Dungeon {
     road.position.set(0, 0.02, 13);
     road.receiveShadow = true;
     // The road carries on out through the gate.
-    const lane = new THREE.Mesh(new THREE.PlaneGeometry(9, 80).rotateX(-Math.PI / 2), groundMaterial('mud', { color: 0x7a6a4a }));
+    const lane = new THREE.Mesh(new THREE.PlaneGeometry(9, 80).rotateX(-Math.PI / 2), groundMaterial('grit', { color: 0x7a6a4a }));
     lane.position.set(0, 0.015, WALL_Z + 39.4);
     lane.receiveShadow = true;
     this.group.add(grass, dirt, apron, road, lane);

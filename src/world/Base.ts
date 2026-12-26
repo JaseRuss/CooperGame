@@ -9,13 +9,13 @@ import { PartBuilder, loftGeometry, sandbagGeometry, tubeX, tubeZ, type LoftSect
 import { buildJeep, buildTruck } from './Vehicles';
 import { CHRISTMAS } from '../core/season';
 import { bulbs, candyCane, christmasTree, festiveMesh, lightString, presents, put, reindeer, snowman, v3, wreath, type Parts } from '../look/festive';
-import { frost } from '../look/ground';
+import { frost, pavedMaterial } from '../look/ground';
 import { addShelter } from '../look/Snowfall';
 
 const WALL_RADIUS = BASE_RADIUS + 5;
 const GATE_HALF_WIDTH = 9;
 const SANDBAG = 0x8a8f55;
-const CONCRETE = 0x7c8378;
+const CONCRETE = 0x85857c;
 const WOOD = 0x9a7a4a;
 const UP = new THREE.Vector3(0, 1, 0);
 /** Height of the concrete pad's top above the (flat) base ground. */
@@ -532,9 +532,9 @@ export class HomeBase {
     // The ground here is dead level; the pad is sunk so its top sits just proud of it and tanks
     // drive across it rather than through it.
     const padR = BASE_RADIUS * 0.9;
-    this.mesh(new THREE.CylinderGeometry(padR, padR + 1, 0.3, 48), plastic(CONCRETE), this.root, 0, PAD_TOP - 0.15, 0);
+    this.mesh(new THREE.CylinderGeometry(padR, padR + 1, 0.3, 48), pavedMaterial(4, { color: CONCRETE }), this.root, 0, PAD_TOP - 0.15, 0);
 
-    const white = new THREE.MeshStandardMaterial({ color: 0xf4f1e4, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 });
+    const white = pavedMaterial(4, { color: 0xc4c2b6, polygonOffset: true, polygonOffsetFactor: -2 }, CONCRETE);
     const star = new THREE.Mesh(new THREE.ShapeGeometry(starShape(11, 4.4)), white);
     star.rotation.x = -Math.PI / 2;
     star.rotation.z = -this.gateAngle - Math.PI / 2; // point the star at the gate
@@ -934,7 +934,7 @@ export class HomeBase {
     kit.add(new THREE.BoxGeometry(0.9, 0.2, 0.6), dark, 4.6, 0.12, -out);
     for (let i = 0; i < 4; i++) kit.add(new THREE.CylinderGeometry(0.6, 0.6, 0.3, 16), dark, -4.4, 0.15 + i * 0.32, -out, 0, i * 0.4);
     // Floor paint: bay edges, entrance chevrons.
-    const paint = new THREE.MeshStandardMaterial({ color: 0xffcc33, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    const paint = pavedMaterial(4, { color: 0xe0ac2a, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }, CONCRETE);
     for (const s of [-1, 1]) kit.add(new THREE.PlaneGeometry(0.35, HALF_L * 2 + 6).rotateX(-Math.PI / 2), paint, s * (HALF_W - 1.8), 0.08, 0);
     for (const e of [-1, 1]) {
       for (let c = 0; c < 3; c++) {

@@ -190,6 +190,7 @@ ${TOY_NOISE}
       // Close up it's the photographed soils (see soil.ts), each at two sizes and angles, so that it never repeats;
       // further off, drifts of lighter and darker. Where the ground's own colour is green it's turf, and elsewhere earth.
       vec2 at = toyAt.xz;
+      vec3 plain = diffuseColor.rgb;
       float lush = toyLush(at);
       vec3 patchy = toyNoise(at * 0.29 + 5.0);
       float ragged = (patchy.x - 0.5) * 0.5 + (toyNoise(at * 1.7).x - 0.5) * 0.3 * toyNear;
@@ -223,6 +224,40 @@ ${TOY_NOISE}
       roughnessFactor = mix(mix(roughnessFactor, 0.72, TOY_GROUND_WET * (1.0 - over) * 0.7), 0.06, damp);
       toySlope *= 1.0 - damp;
       diffuseColor.rgb *= 1.0 - damp * 0.45;
+      #ifdef TOY_PAVED
+      {
+        // Slabs, each a little different; small ones are laid like bricks.
+        vec2 g = at / TOY_PAVED;
+        if (TOY_PAVED < 2.0) g.x += 0.5 * mod(floor(g.y), 2.0) + (toyHash(vec2(floor(g.y), 3.0)) - 0.5) * 0.3;
+        vec2 rim = min(fract(g), 1.0 - fract(g)) * TOY_PAVED;
+        float px = toyFar * 0.0016;
+        float joint = (1.0 - smoothstep(0.012, 0.03 + px, min(rim.x, rim.y) + (toyNoise(at * 9.0).x - 0.5) * 0.014)) / (1.0 + px * 30.0);
+        float cloudy = toyNoise(at * 0.33 + 20.0).x * 0.6 + toyNoise(at * 1.3 + 4.0).x * 0.4;
+        float oily = smoothstep(0.66, 0.84, toyNoise(at * 0.5 + 70.0).x) * smoothstep(0.35, 0.6, cloudy);
+        float speck = toyNoise(at * 7.0).x * 0.5 + toyNoise(at * 23.0).x * 0.5;
+        #ifdef TOY_PAVED_UNDER
+          vec3 slab = TOY_PAVED_UNDER;
+        #else
+          vec3 slab = plain;
+        #endif
+        slab *= (0.86 + 0.24 * toyHash(floor(g))) * (0.78 + 0.44 * cloudy) * mix(1.0, 0.8 + speck * 0.4, toyNear);
+        float hair = abs(toyNoise(at * 0.7 + toyNoise(at * 1.1).yz * 0.4 + 90.0).x - 0.5);
+        slab *= mix(0.62, 1.0, smoothstep(0.0, 0.005 + 0.0008 * toyFar, hair + step(toyNoise(at * 0.09 + 6.0).x, 0.52)));
+        slab *= 1.0 - oily * 0.38;
+        slab = mix(slab, plain * vec3(0.34, 0.33, 0.28), joint * 0.85);
+        #ifdef TOY_PAVED_UNDER
+          // Painted long ago, and driven over since.
+          slab = mix(slab, plain * (0.86 + 0.2 * cloudy) * (1.0 - oily * 0.3), smoothstep(0.36, 0.52, speck * 0.55 + cloudy * 0.45 + 0.06) * 0.92 * (1.0 - joint * 0.7));
+        #endif
+        diffuseColor.rgb = slab;
+        roughnessFactor = mix(0.88, 0.55, oily);
+        toySlope = (shape.xy - 0.5) * 0.35 + joint * 0.25 * (step(rim.x, rim.y) * vec2(sign(fract(g.x) - 0.5), 0.0) + step(rim.y, rim.x) * vec2(0.0, sign(fract(g.y) - 0.5))) * toyNear;
+        #ifdef TOY_PAVED_SNOW
+          float drift = smoothstep(0.42, 0.7, wide.x * 0.35 + mid.x * 0.4 + speck * 0.25 + joint * 0.12);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.8, 0.88), drift * 0.9);
+        #endif
+      }
+      #endif
       #ifdef TOY_ROAD
       {
         // Its edge is wherever the verge has got to, not a ruled line.
@@ -347,6 +382,16 @@ export type Ground = 'grass' | 'mud' | 'grit' | 'litter' | 'snow';
 export function groundDetail<T extends THREE.Material>(mat: T, kind: Ground, wet = 0.25): T {
   if (kind === 'snow') define(mat, { TOY_GROUND_SNOW: '' });
   else define(mat, { TOY_GROUND_EARTH: `${SOILS.indexOf(kind === 'grass' ? 'grit' : kind)}.0`, TOY_GROUND_WET: wet.toFixed(3) });
+  return mat;
+}
+
+/**
+ * Paves ground (that has `groundDetail` already) with slabs this many metres across: 4 for a
+ * concrete yard, 1 or so for flagstones, a third for setts. With `under` (the colour of the
+ * concrete) the material's own colour is worn paint on top of it.
+ */
+export function pavedDetail<T extends THREE.Material>(mat: T, slab: number, under?: number, snow = false): T {
+  define(mat, { TOY_PAVED: slab.toFixed(3), ...(under === undefined ? {} : { TOY_PAVED_UNDER: glsl(under) }), ...(snow ? { TOY_PAVED_SNOW: '' } : {}) });
   return mat;
 }
 

@@ -31,7 +31,7 @@ import {
   WOOD,
   WOOD_DARK,
 } from './Medieval';
-import { groundMaterial } from '../look/ground';
+import { pavedMaterial } from '../look/ground';
 
 export interface Objective {
   label: string;
@@ -383,15 +383,15 @@ export class EnemyBase {
     const flat = (w: number, d: number, color: number, x: number, z: number, offset: number) => {
       const m = new THREE.Mesh(
         new THREE.PlaneGeometry(w, d),
-        groundMaterial('mud', { color, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset }),
+        pavedMaterial(offset < -2 ? 0.42 : 1.3, { color, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset }),
       );
       m.rotation.x = -Math.PI / 2;
       m.position.set(x, 0.05, z);
       m.receiveShadow = true;
       g.add(m);
     };
-    flat(FENCE_INSET * 2, FENCE_INSET * 2, 0xa9a58c, 0, 0, -2); // trodden courtyard
-    flat(14, ENEMY_BASE_HALF + 8, 0x9b8a6c, 0, ENEMY_BASE_HALF / 2, -3); // cobbled road in through the gate
+    flat(FENCE_INSET * 2, FENCE_INSET * 2, 0x8d897a, 0, 0, -2); // trodden courtyard
+    flat(14, ENEMY_BASE_HALF + 8, 0x857a68, 0, ENEMY_BASE_HALF / 2, -3); // cobbled road in through the gate
   }
 
   private buildGround(yaw: number, ground: number): void {

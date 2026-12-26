@@ -33,7 +33,7 @@ export class Weather {
   private thunderIn = -1;
   private readonly rain: THREE.LineSegments;
   private readonly offsets = new Float32Array(RAIN_DROPS * 3);
-  private readonly calmSky = new THREE.Color(0x9fbfa4);
+  private readonly calmSky = new THREE.Color(CHRISTMAS ? 0xb4c6d2 : 0xb3c8c4);
   private readonly stormSky = new THREE.Color(CHRISTMAS ? 0x7d8890 : 0x46524f);
   private readonly sky = new THREE.Color();
   private readonly baseHemi: number;
