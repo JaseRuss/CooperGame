@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
+import { frost } from '../look/ground';
 import { flyingChunk, rubbleHeap } from './rubble';
 import type { HitRegistry } from '../combat/HitRegistry';
 import type { Faction } from '../entities/Tank';
@@ -458,17 +459,18 @@ export class Building {
       this.collider = null;
     }
     if (!quiet) this.spawnDebris();
-    this.spawnRubblePile();
+    this.spawnRubblePile(quiet);
     if (quiet) {
       this.collapseT = COLLAPSE_DURATION;
       this.mesh.removeFromParent();
     }
   }
 
-  /** A low, permanent heap of what it was made of, left where it stood. */
-  private spawnRubblePile(): void {
+  /** A low, permanent heap of what it was made of, left where it stood; if it's `old`, there's been time for snow to settle on it. */
+  private spawnRubblePile(old: boolean): void {
     const heap = rubbleHeap(this.debrisColor, this.halfExtents.x, this.halfExtents.z, this.halfExtents.y, Math.round(this.center.x * 31 + this.center.z * 17));
     heap.position.set(this.center.x, this.center.y - this.halfExtents.y, this.center.z);
+    if (old) frost(heap);
     this.scene.add(heap);
   }
 

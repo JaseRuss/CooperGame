@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PartBuilder } from '../utils/modelKit';
 import { plastic, shade } from '../utils/plastic';
 import { timber } from '../look/aged';
+import { frost } from '../look/ground';
 import { SITES } from './Landmarks';
 import { MOAT_LEVEL } from './Terrain';
 import { CAUSEWAY_HALF, MOAT_INNER, MOAT_OUTER, MOAT_OUTER_CORE, inMoat } from './MoatShape';
@@ -238,7 +239,7 @@ export class Moat {
       }
     }
     const rails = new THREE.Group();
-    b.buildInto(rails);
+    for (const mesh of b.buildInto(rails)) frost(mesh);
     this.scene.add(rails);
   }
 

@@ -3,6 +3,7 @@ import { EDGE_WALL } from '../core/config';
 import { PartBuilder } from '../utils/modelKit';
 import { plastic } from '../utils/plastic';
 import { surfaceHeightAt, waterDepthAt } from './Terrain';
+import { frost } from '../look/ground';
 import { litByNight } from '../look/lights';
 
 /** Each block of the barrier: yellow and black in turn, like a toy road-works barricade. */
@@ -53,7 +54,7 @@ export function buildEdgeBarrier(): THREE.Group {
   }
   const group = new THREE.Group();
   group.name = 'edge-barrier';
-  p.buildInto(group, false, true);
+  for (const mesh of p.buildInto(group, false, true)) frost(mesh);
   for (const mesh of lamps.buildInto(group, false, false)) litByNight(mesh, LAMP);
   return group;
 }

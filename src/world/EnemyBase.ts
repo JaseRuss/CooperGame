@@ -34,7 +34,7 @@ import {
   WOOD,
   WOOD_DARK,
 } from './Medieval';
-import { yardGround, pavedMaterial } from '../look/ground';
+import { frost, yardGround, pavedMaterial } from '../look/ground';
 import { canvasCloth, masonry, thatch, timber } from '../look/aged';
 import { flyingFlag } from '../look/flag';
 
@@ -224,7 +224,7 @@ export class EnemyBase {
       }
       equipmentHut(mast, 3.2, 0, 0, 2.3, 2.05, 1.75, tan, dark);
       mast.add(new THREE.CylinderGeometry(0.03, 0.05, 3, 6), dark, 4.2, 3.8, -0.7);
-      mast.buildInto(radar);
+      for (const m of mast.buildInto(radar)) frost(m);
 
       const dish = new THREE.Group();
       this.radarDish = dish;

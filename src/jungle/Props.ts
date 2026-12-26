@@ -234,7 +234,7 @@ function flag(scene: THREE.Scene, x: number, z: number, color: number): THREE.Me
   // The halyard, and the cleat it's tied to.
   p.beam(new THREE.Vector3(x + 0.1, 1.2, z), new THREE.Vector3(x + 0.075, 8.95, z), 0.012, canvasCloth(0xcfc6a8));
   p.add(new THREE.BoxGeometry(0.05, 0.2, 0.05), paint, x + 0.11, 1.2, z);
-  p.buildInto(scene as unknown as THREE.Object3D);
+  for (const m of p.buildInto(scene as unknown as THREE.Object3D)) frost(m);
   const material = streaming(new THREE.MeshStandardMaterial({ color, roughness: 0.8 }), 3);
   const cloth = new THREE.Mesh(flagCloth(3, 1.9), material);
   cloth.position.set(x + 0.07, 7.95, z);
@@ -365,7 +365,7 @@ export function buildAirbase(scene: THREE.Scene, solids: Solids, x: number, z: n
     jet.scale.setScalar(0.56);
     jet.position.set(x + dx, 0.03, z + 4.5);
     jet.rotation.y = Math.PI + (i - 1) * 0.12;
-    scene.add(jet);
+    scene.add(frost(jet));
     const c = solids.box(x + dx, 1.5, z + 4.5, 4.4, 1.5, 4.2);
     jets.push(new Target(`jet ${i + 1}`, jet, new THREE.Vector3(x + dx, 1.6, z + 4.5), 5, 3, [c], solids));
   });

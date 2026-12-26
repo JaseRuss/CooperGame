@@ -368,6 +368,6 @@ export class Terrain {
       }
       this.clearings.push({ x, z, r: r + 1.5 });
     }
-    b.buildInto(this.scene as unknown as THREE.Object3D, true, true);
+    for (const mesh of b.buildInto(this.scene as unknown as THREE.Object3D, true, true)) frost(mesh);
   }
 }

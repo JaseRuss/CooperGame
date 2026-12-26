@@ -1004,7 +1004,7 @@ export class Buildings {
     dp.add(new THREE.BoxGeometry(0.12, 0.14, 0.06), plastic(0xb08d2a), GATE * 2 - 0.1, 1.15, 0.07);
     dp.add(new THREE.TorusGeometry(0.045, 0.012, 4, 10, Math.PI), plastic(0x9a9ea2), GATE * 2 - 0.1, 1.22, 0.07);
     for (let j = 0; j < 5; j++) dp.add(new THREE.TorusGeometry(0.035, 0.01, 4, 8), plastic(0x9a9ea2), GATE * 2 - 0.02, 1.0 + j * 0.06, 0.04, 0, j % 2 ? Math.PI / 2 : 0);
-    dp.buildInto(door);
+    for (const mesh of dp.buildInto(door)) frost(mesh);
     door.position.copy(W(-GATE, H, 0));
     door.rotation.y = yaw;
     this.group.add(door);
@@ -1124,7 +1124,7 @@ export class Buildings {
     put(new THREE.BoxGeometry(0.08, 1.7, 0.08), wood, -GATE - 2.5, H + 0.5, 0.85);
     const fq = P(H + 0.8, -H);
     p.add(new THREE.CylinderGeometry(0.06, 0.06, 4.5, 8), timber(0x6b4a2e), fq.x, G(H + 0.8, -H) + 2.25, fq.z);
-    p.buildInto(this.group);
+    for (const mesh of p.buildInto(this.group)) frost(mesh);
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.6), new THREE.MeshStandardMaterial({ map: penSign(), roughness: 0.8 }));
     sign.position.copy(W(-GATE - 1.9, H + 0.55, 1.35));
     sign.rotation.y = yaw + Math.PI;
@@ -1380,7 +1380,7 @@ export class Buildings {
       head.setMatrixAt(i, m);
     });
     const lamps: THREE.InstancedMesh[] = [pole, head];
-    for (const im of lamps) im.castShadow = true;
+    for (const im of lamps) frost(im).castShadow = true;
     if (CHRISTMAS) {
       // A lit star and a wreath up every lamp post, and the post striped like a candy cane.
       const trim = festiveMesh([
