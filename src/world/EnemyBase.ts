@@ -419,7 +419,7 @@ export class EnemyBase {
     g.add(underfoot(road));
   }
 
-  /** Construction-fence panels around the edge, with a gap for the gate. */
+  /** Chain-link fence around the edge, its barbed wire leaning outward, with a gap for the gate. */
   private buildFence(assets: AssetLibrary, yaw: number): void {
     const panel = 0.38 * PROP_SCALE;
     const placements: THREE.Matrix4[] = [];
@@ -428,12 +428,12 @@ export class EnemyBase {
       placements.push(placement(p.x, heightAt(p.x, p.z), p.z, yaw + turn, PROP_SCALE));
     };
     for (let s = -FENCE_INSET; s <= FENCE_INSET; s += panel) {
-      add(-FENCE_INSET, s, 0);
+      add(-FENCE_INSET, s, Math.PI);
       add(FENCE_INSET, s, 0);
       add(s, -FENCE_INSET, Math.PI / 2);
-      if (Math.abs(s) > GATE_HALF) add(s, FENCE_INSET, Math.PI / 2);
+      if (Math.abs(s) > GATE_HALF) add(s, FENCE_INSET, -Math.PI / 2);
     }
-    this.scene.add(instanceTemplate(assets.template('prop', 'construction-fence'), placements));
+    this.scene.add(instanceTemplate(assets.template('prop', 'security-fence'), placements));
   }
 
   /** Checkpoint: barriers, warning lights, cones and a warning sign at the gate. */

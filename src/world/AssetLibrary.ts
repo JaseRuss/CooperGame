@@ -5,6 +5,7 @@ import { CHRISTMAS } from '../core/season';
 import { snowModel, stringLights, trimmings } from '../look/dressModels';
 import { glaze } from '../look/windows';
 import { plantTemplate } from '../look/flora/Grove';
+import { brickChimney, fuelTank, securityFence, shippingContainer, waterTower } from './yard';
 import { JUNGLE_TREES, UNDERGROWTH, WOODLAND, type Species } from '../look/flora/species';
 
 /**
@@ -19,6 +20,18 @@ type PlantGroup = 'tree' | 'jungleTree' | 'undergrowth';
 const PLANTS: Record<PlantGroup, Species[]> = { tree: WOODLAND, jungleTree: JUNGLE_TREES, undergrowth: UNDERGROWTH };
 const isPlant = (group: AssetGroup): group is PlantGroup => group in PLANTS;
 
+/** Models built here that go with a kit's. */
+const BUILT: Partial<Record<AssetGroup, Record<string, () => THREE.Object3D>>> = {
+  industrial: {
+    'chimney-large': brickChimney,
+    'detail-tank-large': fuelTank,
+    'water-tower': waterTower,
+    'shipping-container-a': () => shippingContainer(0x7d3020, 0),
+    'shipping-container-b': () => shippingContainer(0x2b4a6b, 1),
+    'shipping-container-c': () => shippingContainer(0x47603f, 2),
+  },
+  prop: { 'security-fence': securityFence },
+};
 
 const letters = (s: string) => s.split('');
 const BUILD_SHA = import.meta.env.VITE_BUILD_SHA as string | undefined;
@@ -51,15 +64,6 @@ const MANIFEST: Record<Exclude<AssetGroup, PlantGroup>, { dir: string; names: st
     dir: 'industrial',
     names: [
       ...letters('abcdefghijklmnopqrst').map((l) => `building-${l}`),
-      'chimney-large',
-      'chimney-medium',
-      'detail-tank-large',
-      'detail-tank',
-      'shipping-container-a',
-      'shipping-container-b',
-      'shipping-container-c',
-      'water-tower',
-      'windmill',
     ],
   },
   prop: {
@@ -73,7 +77,6 @@ const MANIFEST: Record<Exclude<AssetGroup, PlantGroup>, { dir: string; names: st
       'road-sign-warning',
       'construction-barrier',
       'construction-cone',
-      'construction-fence',
       'construction-light',
       'dumpster',
       'sign-highway',
@@ -156,6 +159,14 @@ export class AssetLibrary {
     const jobs = wanted.filter((g): g is Exclude<AssetGroup, PlantGroup> => !isPlant(g)).flatMap((group) =>
       MANIFEST[group].names.map((name) => ({ group, name, url: `${import.meta.env.BASE_URL}models/${MANIFEST[group].dir}/${name}.glb` })),
     );
+    for (const group of wanted) {
+      for (const [name, build] of Object.entries(BUILT[group] ?? {})) {
+        const model = build();
+        enableShadows(model);
+        if (CHRISTMAS) snowModel(model);
+        this.models.set(`${group}/${name}`, model);
+      }
+    }
     let loaded = 0;
     const total = jobs.length;
 
@@ -189,7 +200,6 @@ export class AssetLibrary {
   clone(group: AssetGroup, name: string): THREE.Object3D {
     return this.template(group, name).clone(true);
   }
-
 
   random(group: AssetGroup, rng: () => number, filter?: (name: string) => boolean): string {
     const pool = filter ? this.names(group).filter(filter) : this.names(group);

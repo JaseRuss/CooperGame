@@ -93,7 +93,7 @@ function tint(model: THREE.Object3D, color: number): THREE.Object3D {
     if (!mesh.isMesh) return;
     const mats = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map((m) => {
       const c = (m as THREE.MeshStandardMaterial).clone();
-      c.color.setHex(color);
+      c.color.multiply(new THREE.Color(color));
       return c;
     });
     mesh.material = Array.isArray(mesh.material) ? mats : mats[0];
