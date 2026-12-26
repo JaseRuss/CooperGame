@@ -518,11 +518,18 @@ export class Dungeon {
     const dark = plastic(GLOOM);
     const house = (x: number, z: number, yaw: number) => {
       const g = new PartBuilder();
-      g.add(new THREE.CylinderGeometry(4.3, 4.6, 3, 16), rubble, 0, 1.5, 0);
-      g.add(new THREE.CylinderGeometry(5.6, 5.6, 0.3, 16), timber(0x7a5a3a), 0, 3.1, 0);
-      g.add(new THREE.ConeGeometry(5.8, 4.8, 16), thatched, 0, 5.4, 0);
-      g.add(new THREE.CylinderGeometry(0.5, 0.7, 0.8, 8), dark, 0, 8, 0);
-      for (let i = 0; i < 9; i++) g.add(new THREE.BoxGeometry(0.1, 3.2, 0.1), thatch(0xb89a50), Math.cos(i) * 2.2, 4.8, Math.sin(i) * 2.2 + 1);
+      g.add(new THREE.CylinderGeometry(4.3, 4.6, 3, 28), rubble, 0, 1.5, 0);
+      // The ends of the rafters, showing under the eaves.
+      for (let i = 0; i < 22; i++) {
+        const a = (i / 22) * Math.PI * 2;
+        g.add(new THREE.BoxGeometry(0.14, 0.16, 1.7), timber(0x7a5a3a), Math.sin(a) * 4.7, 3.02, Math.cos(a) * 4.7, 0.4, a, 0);
+      }
+      // Thick thatch, trimmed at the eaves and dipping a little on its way up to the ridge, which is capped with more.
+      const slope: [number, number][] = [[4.3, 3.28], [5.55, 2.78], [5.8, 2.86], [5.8, 3.12], [5.62, 3.3], [4.5, 4.12], [3.3, 5.06], [2.1, 6.06], [1.1, 6.98]];
+      g.add(new THREE.LatheGeometry(slope.map(([r, y]) => new THREE.Vector2(r, y)), 32), thatched, 0, 0, 0);
+      const cap: [number, number][] = [[1.0, 6.9], [1.42, 6.78], [1.46, 6.92], [1.0, 7.36], [0.5, 7.82], [0.001, 7.95]];
+      g.add(new THREE.LatheGeometry(cap.map(([r, y]) => new THREE.Vector2(r, y)), 24), thatch(0xb08a48), 0, 0, 0);
+      g.add(new THREE.CylinderGeometry(0.05, 0.05, 1.2, 6), timber(WOOD_DARK), 0, 7.8, 0);
       g.add(new THREE.BoxGeometry(1.5, 2.2, 0.3), timber(WOOD_DARK), 0, 1.1, 4.5);
       g.add(new THREE.BoxGeometry(0.9, 0.9, 0.2), dark, 2.4, 1.7, 3.6, 0, 0.6);
       const grp = new THREE.Group();

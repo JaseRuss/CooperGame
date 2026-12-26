@@ -226,6 +226,7 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
 {
   vec3 toyAt = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz;
   vec3 toyUp = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+  vec3 toySmooth = toyUp; // before anything roughens it up
   float toyFar = length(vViewPosition);
   float toyNear = 1.0 - smoothstep(18.0, 70.0, toyFar); // fine detail fades out before it can shimmer
   vec2 toySlope = vec2(0.0);
@@ -296,7 +297,9 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
       c *= mix(1.0, 0.8 + speck * 0.4, close) * (0.74 + 0.5 * cloudy);
       // Rain has run down it, and carried the dirt with it.
       float upright = 1.0 - smoothstep(0.4, 0.75, side.y);
-      float runs = smoothstep(0.42, 0.78, toyNoise(vec2(on.x * 1.7, on.y * 0.16)).x * 0.6 + toyNoise(vec2(on.x * 6.5, on.y * 0.35) + 4.0).x * 0.4);
+      // (Each streak starts and stops at its own height, and wanders: the noise's own grid would show otherwise.)
+      float stray = on.x + (toyNoise(on * vec2(2.3, 0.9) + 17.0).x - 0.5) * 0.45;
+      float runs = smoothstep(0.42, 0.78, toyNoise(vec2(stray * 1.7, on.y * 0.16 + toyNoise(vec2(on.x * 0.83, 3.0)).x * 5.0)).x * 0.6 + toyNoise(vec2(stray * 6.5, on.y * 0.35 + toyNoise(vec2(on.x * 2.9, 8.0)).x * 6.0) + 4.0).x * 0.4);
       c *= 1.0 - runs * 0.24 * upright;
       #ifdef TOY_MASONRY_FOOT
         // Splashed with mud at the bottom, and green where it stays damp.
@@ -437,7 +440,7 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
     vec3 broad = toyNoise(toyAt.xz * 0.8 + toyAt.y * 0.35);
     vec3 fine = toyNoise(toyAt.xz * 3.1 - toyAt.y * 0.6);
     float ragged = (broad.x - 0.5) * 0.3 + (fine.x - 0.5) * 0.16 * toyNear;
-    toySnowCover = TOY_SNOW * smoothstep(TOY_SNOW_FROM, TOY_SNOW_FROM + 0.16, toyUp.y + ragged);
+    toySnowCover = TOY_SNOW * smoothstep(TOY_SNOW_FROM, TOY_SNOW_FROM + 0.16, mix(toySmooth.y, toyUp.y, 0.25 * toyNear) + ragged);
     #ifdef TOY_SNOW_ABOVE
       toySnowCover *= step(TOY_SNOW_ABOVE, toyAt.y);
     #endif
@@ -445,6 +448,7 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
       if (vPaint.a > -0.5) toySnowCover *= 0.25; // decorations are hung on top of the snow
     #endif
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.86, 0.95) * (0.93 + 0.12 * broad.x), toySnowCover);
+    toyUp = normalize(mix(toyUp, toySmooth, toySnowCover * 0.9)); // it fills in what it lies on
     roughnessFactor = mix(roughnessFactor, 0.82, toySnowCover);
     totalEmissiveRadiance *= 1.0 - toySnowCover;
     toySlope = (broad.yz * 0.16 + fine.yz * 0.1 * toyNear) * toySnowCover;

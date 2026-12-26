@@ -125,16 +125,6 @@ export function buildWallSegment(length: number): THREE.Group {
     p.add(box(length, 0.35, T + 0.5), stoneDark(), 0, H + 0.1, 0); // walkway
     p.add(box(length, 0.9, 0.5), stone(), 0, H + 0.7, -T / 2 + 0.1); // inner parapet
     merlons(p, stone(), -length / 2 + 0.6, T / 2 - 0.2, length / 2 - 0.6, T / 2 - 0.2, H + 0.25, 1.4, 2.6);
-    // Mortar courses and staggered joints on both faces, so it reads as big stone blocks.
-    for (const face of [-1, 1]) {
-      for (let row = 1; row <= 5; row++) {
-        const y = 1 + row * 1.2;
-        p.add(box(length, 0.08, 0.06), stoneDark(), 0, y, face * (T / 2 + 0.01));
-        for (let x = -length / 2 + (row % 2) * 1.3 + 1.3; x < length / 2 - 0.4; x += 2.6) {
-          p.add(box(0.08, 1.2, 0.06), stoneDark(), x, y - 0.6, face * (T / 2 + 0.01));
-        }
-      }
-    }
     for (let x = -length / 2 + 6; x < length / 2 - 3; x += 9) archedOpening(p, 0.45, 1.6, x, 5, T / 2 + 0.02);
     for (let x = -length / 2 + 10; x < length / 2 - 5; x += 16) p.add(box(1.6, H - 1, 1.2), stoneDark(), x, (H - 1) / 2, -T / 2 - 0.5); // buttresses
   });
@@ -145,7 +135,7 @@ export function buildRoundTower(color: number, radius = 6, height = 13): THREE.G
   return model(`tower-${color}-${radius}-${height}`, (p) => {
     p.add(new THREE.CylinderGeometry(radius, radius + 0.6, height, 22), stone(), 0, height / 2, 0);
     p.add(new THREE.CylinderGeometry(radius + 0.9, radius + 0.9, 1, 22), stoneDark(), 0, 0.5, 0);
-    for (let y = 2.2; y < height - 1; y += 2.2) p.add(new THREE.CylinderGeometry(radius + 0.62 - (y / height) * 0.6, radius + 0.62 - (y / height) * 0.6, 0.1, 22), stoneDark(), 0, y, 0);
+    p.add(new THREE.CylinderGeometry(radius + 0.5, radius + 0.56, 0.3, 22), stoneDark(), 0, height * 0.42, 0); // string course
     p.add(new THREE.CylinderGeometry(radius + 0.6, radius + 0.3, 0.9, 22), stoneDark(), 0, height + 0.2, 0); // corbelled rim
     merlonRing(p, stone(), radius + 0.2, height + 0.6, 14, 1.3);
     for (let i = 0; i < 5; i++) {
@@ -170,7 +160,7 @@ export function buildGateTower(color: number): THREE.Group {
     for (const [ax, az, bx, bz] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) {
       merlons(p, stone(), (ax * w) / 2, (az * w) / 2, (bx * w) / 2, (bz * w) / 2, h + 0.3, 1.3, 2.2);
     }
-    for (let row = 1; row <= 4; row++) p.add(box(w + 0.04, 0.08, w + 0.04), stoneDark(), 0, row * 2.4, 0);
+    p.add(box(w + 0.36, 0.3, w + 0.36), stoneDark(), 0, 6.4, 0); // string course
     archedOpening(p, 0.5, 1.8, 0, 8.5, w / 2 + 0.02);
     // Hanging banner: the army's colour with a golden stripe and a dark roundel.
     p.add(box(2.6, 5, 0.12), plastic(color), 0, 5.2, w / 2 + 0.1);
