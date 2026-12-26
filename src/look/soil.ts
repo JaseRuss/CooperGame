@@ -5,8 +5,10 @@ import { mulberry32 } from '../utils/rng';
  * Close-up ground, photographed from straight above: turf (thousands of blades of grass), mud
  * (clods and hollows), grit (earth with stones in it) and litter (a jungle floor's dead leaves).
  * Each is modelled and drawn once as the level starts, and every ground is textured with them.
+ * The last is a rough pasture from higher up, some twenty metres of it: tussocks, the dark between
+ * them, and drifts of dry stalks, for grass too far off to see the blades of.
  */
-export const SOILS = ['turf', 'mud', 'grit', 'litter'] as const;
+export const SOILS = ['turf', 'mud', 'grit', 'litter', 'sward'] as const;
 export type Soil = (typeof SOILS)[number];
 const SIZE = 1024;
 
@@ -68,6 +70,11 @@ const BEDS: Record<Soil, string> = {
     float tuft = lump(uv, 150.0);
     color = mix(mix(vec3(0.05, 0.036, 0.022), vec3(0.11, 0.08, 0.05), h + tuft * 0.2), vec3(0.075, 0.105, 0.03) * (0.7 + tuft * 0.7), moss);
     height += moss * (0.1 + tuft * 0.08);`,
+  sward: `
+    float h = fbm(uv, 24.0);
+    float close = lump(uv, 160.0) * 0.6 + lump(uv, 300.0) * 0.4;
+    color = mix(vec3(0.062, 0.082, 0.022), vec3(0.115, 0.145, 0.04), h * 0.7 + close * 0.45);
+    height = h * 0.08 + close * 0.03;`,
 };
 
 /** Lots of one little thing, scattered over the tile. */
@@ -141,6 +148,39 @@ function leaf(): THREE.BufferGeometry {
   g.setIndex(index);
   return g;
 }
+
+/** A tussock from above: blades spilling out all round from a dark heart. About 1 across. */
+function tussock(blades: number, seed: number): THREE.BufferGeometry {
+  const rng = mulberry32(seed);
+  const pos: number[] = [];
+  const shade: number[] = [];
+  const index: number[] = [];
+  for (let b = 0; b < blades; b++) {
+    const a = rng() * Math.PI * 2;
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    const from = rng() * 0.16;
+    const long = 0.24 + rng() * 0.26;
+    const wide = 0.022 + rng() * 0.02;
+    const tall = 0.75 + rng() * 0.5;
+    const tone = 0.75 + rng() * 0.55;
+    const first = pos.length / 3;
+    for (const [t, w, z] of [[0, 0.7, 0.55], [0.5, 1, 1], [1, 0, 0.62]]) {
+      const r = from + long * t;
+      for (const k of w ? [-1, 1] : [0]) {
+        pos.push(c * r - s * w * wide * k, s * r + c * w * wide * k, z * tall);
+        shade.push(tone * (0.42 + 0.75 * t));
+      }
+    }
+    index.push(first, first + 1, first + 2, first + 2, first + 1, first + 3, first + 2, first + 3, first + 4);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('shade', new THREE.Float32BufferAttribute(shade, 1));
+  g.setIndex(index);
+  return g;
+}
+/** Where things gather in drifts on a tile that joins up with itself: about -1 to 1. */
+const drift = (x: number, y: number, k: number): number => Math.sin((x + 0.13 * Math.sin(y * Math.PI * 4 + k)) * Math.PI * 4 + k) * Math.sin((y + 0.11 * Math.sin(x * Math.PI * 6 + k * 2)) * Math.PI * 4 + k * 3) * 0.6 + Math.sin(x * Math.PI * 10 + k * 5 + Math.sin(y * Math.PI * 6)) * Math.sin(y * Math.PI * 12 + k) * 0.4;
 
 const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
@@ -226,6 +266,27 @@ const SCATTER: Partial<Record<Soil, () => Scatter[]>> = {
     },
   ],
 };
+
+/** Tussocks of one kind on the pasture's tile: how many, how big (in tiles), and their colour. */
+const tufts = (count: number, blades: number, from: number, to: number, where: (x: number, y: number) => number, tint: (rng: () => number, c: THREE.Color) => void): Scatter => ({
+  geometry: tussock(blades, count),
+  count,
+  place(m, c, rng) {
+    let [x, y] = [rng(), rng()];
+    // Kept where they like it (they'd rather be somewhere wrong than nowhere, after a few goes).
+    for (let go = 0; go < 6 && rng() > where(x, y); go++) [x, y] = [rng(), rng()];
+    const r = from + (to - from) * rng() ** 2;
+    _e.set(0, 0, rng() * 6.3);
+    m.compose(_p.set(x, y, 0), _q.setFromEuler(_e), _s.set(r * (0.8 + rng() * 0.5), r, r * 0.5));
+    tint(rng, c);
+  },
+});
+SCATTER.sward = () => [
+  tufts(9000, 11, 0.012, 0.024, () => 1, (rng, c) => c.setHSL(0.2 + rng() * 0.06, 0.52 + rng() * 0.14, 0.15 + rng() * 0.09)),
+  // The rank ones that nothing grazes, and the drifts of bleached stalks.
+  tufts(1500, 22, 0.02, 0.05, (x, y) => (drift(x, y, 1) > 0.12 ? 1 : 0.12), (rng, c) => c.setHSL(0.2 + rng() * 0.07, 0.46, 0.12 + rng() * 0.09)),
+  tufts(2600, 9, 0.014, 0.034, (x, y) => (drift(x, y, 2.4) > 0.2 ? 1 : 0.06), (rng, c) => c.setHSL(0.125 + rng() * 0.04, 0.36, 0.26 + rng() * 0.16)),
+];
 
 const TRIANGLE = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
 const FLAT = 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.9999, 1.0); }';

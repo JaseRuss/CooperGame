@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
+import { fieldMap, fieldTint } from './Fields';
 import { createNoise2D } from 'simplex-noise';
 import { mulberry32 } from '../utils/rng';
 import { PRISON } from '../core/config';
@@ -249,10 +250,10 @@ function clamp01(v: number): number {
 const pick = (day: string, jungle: string, knights: string, zombies: string, snow: string) => new THREE.Color(CHRISTMAS ? snow : JUNGLE ? jungle : KNIGHTS ? knights : ZOMBIES ? zombies : day);
 // Olive, as grass is, and lighter than the army-green plastic. The jungle's is deeper and muddier,
 // the knights' meadows are lush, and on the zombie mission it's gone dull and dry.
-const grass = pick('#768c47', '#62793a', '#718f43', '#74804f', '#dbe5ee');
-const grassHigh = pick('#8f9655', '#79863f', '#8a9a4e', '#878a5c', '#eaf0f5');
-const grassLow = pick('#66803f', '#546f35', '#628439', '#667449', '#c3d2e2');
-const dirt = pick('#97835d', '#7d6440', '#92805a', '#857658', '#f2f5f8');
+const grass = pick('#76894d', '#62793a', '#728c4a', '#737e52', '#dbe5ee');
+const grassHigh = pick('#858f56', '#79863f', '#83924f', '#7e855a', '#eaf0f5');
+const grassLow = pick('#677d45', '#546f35', '#658042', '#66724c', '#c3d2e2');
+const high = pick('#8f8f5a', '#7d6440', '#8c9054', '#82835c', '#f2f5f8');
 const sand = pick('#c8b88b', '#ab966a', '#c4b588', '#ada07e', '#c9d2d8');
 const lakeBed = pick('#5c5a3f', '#48452a', '#5a5b3e', '#4f4b3f', '#7f9098');
 /** The colour of open ground by its height: about half of it is below 0 m, so the hollows get their own shade. */
@@ -260,7 +261,7 @@ const STOPS: [number, THREE.Color][] = [
   [-TERRAIN_HEIGHT * 0.65, grassLow],
   [0, grass],
   [TERRAIN_HEIGHT * 0.45, grassHigh],
-  [TERRAIN_HEIGHT * 0.9, dirt],
+  [TERRAIN_HEIGHT * 0.9, high],
 ];
 
 function groundColor(h: number, shore: number, out: THREE.Color): THREE.Color {
@@ -278,6 +279,7 @@ export function layTurf(x: number, z: number, out: Spot): void {
   const shore = shoreKind(x, z);
   out.grow = shore || LAKES.some((l) => Math.hypot(x - l.cx, z - l.cz) < lakeReach(l, Math.atan2(z - l.cz, x - l.cx)) + 1.2) ? 0 : 1;
   groundColor(out.y, shore, out.color);
+  if (!JUNGLE) fieldTint(x, z, out.color);
 }
 
 export function buildTerrain(): TerrainBuild {
@@ -309,11 +311,16 @@ export function buildTerrain(): TerrainBuild {
     roughness: 1,
     metalness: 0,
   });
+  if (!JUNGLE && !CHRISTMAS) {
+    material.map = fieldMap();
+    material.color.setScalar(255 / 127);
+  }
   groundDetail(material, CHRISTMAS ? 'snow' : 'grass');
 
   const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
   mesh.name = 'terrain';
+  mesh.renderOrder = -1; // (roads and banks fade into it at their edges)
 
   // Rapier heightfield: centered on the origin, column-major, rows run along Z and columns along X.
   const rows = segments;

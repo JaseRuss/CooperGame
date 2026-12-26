@@ -104,6 +104,7 @@ export class TownTerrain {
     this.survey = pen.getImageData(0, 0, SURVEY, SURVEY).data;
     this.mesh = new THREE.Mesh(geo, groundDetail(new THREE.MeshStandardMaterial({ map, roughness: 0.95 }), CHRISTMAS ? 'snow' : 'grass'));
     this.mesh.receiveShadow = true;
+    this.mesh.renderOrder = -1; // (roads fade into it at their edges)
     scene.add(this.mesh);
     this.water(scene);
 

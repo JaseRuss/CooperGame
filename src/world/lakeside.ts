@@ -30,7 +30,7 @@ export function buildLakeside(scene: THREE.Scene, lake: Lake, level: number): TH
   // How the edge wanders in and out, going round, besides the lake's own bays.
   const wander = (a: number) => (Math.sin(a * 13 + turns[0]) + Math.sin(a * 21 + turns[1]) * 0.8 + Math.sin(a * 37 + turns[2]) * 0.5 + Math.sin(a * 71 + turns[3]) * 0.3) / 2.6;
   // And how wide the bare earth is: trodden down to the water in places, and grass to the edge in others.
-  const width = (a: number) => 0.45 + 1.5 * Math.max(0, 0.5 + 0.35 * Math.sin(a * 5 + turns[2]) + 0.4 * Math.sin(a * 11 + turns[0])) ** 1.6;
+  const width = (a: number) => 0.24 + 1.45 * Math.max(0, 0.5 + 0.35 * Math.sin(a * 5 + turns[2]) + 0.4 * Math.sin(a * 11 + turns[0])) ** 1.6;
   const smooth = THREE.MathUtils.smoothstep;
   const bankAt = (a: number, d: number, reach: number) => {
     const x = cx + Math.cos(a) * d;
@@ -58,11 +58,18 @@ export function buildLakeside(scene: THREE.Scene, lake: Lake, level: number): TH
       else high = mid;
     }
     edge.push(low);
+    // Up out of the water it comes down onto the ground again, so that its far edge has nothing under it.
+    const settle = Math.min(1.6, BARE * width(a) * 0.75);
+    const height = (d: number) => {
+      const y = bankAt(a, d, reach);
+      const flush = surfaceHeightAt(cx + Math.cos(a) * d, cz + Math.sin(a) * d) + 0.03;
+      return y > flush ? flush + (y - flush) * (1 - smooth(d - low, 0.15, 0.15 + settle)) : y;
+    };
     for (let j = 0; j <= RINGS; j++) {
       // Closer together by the water.
       const t = (j / RINGS) * 2 - 1;
       const d = reach - 2 + (REACH - 0.2 + (t < 0 ? -1.8 : 1.8)) * Math.sign(t) * Math.abs(t) ** 1.5;
-      pos.push(Math.cos(a) * d, bankAt(a, d, reach) - level, Math.sin(a) * d);
+      pos.push(Math.cos(a) * d, height(d) - level, Math.sin(a) * d);
       uv.push((d - low) / (d > low ? width(a) : 1), (i / around) * radius * Math.PI * 2);
       if (i < around && j < RINGS) {
         const at = i * (RINGS + 1) + j;

@@ -32,7 +32,7 @@ import {
   WOOD,
   WOOD_DARK,
 } from './Medieval';
-import { groundMaterial, pavedMaterial } from '../look/ground';
+import { yardGround, pavedMaterial } from '../look/ground';
 import { canvasCloth, masonry, thatch, timber } from '../look/aged';
 import { flyingFlag } from '../look/flag';
 
@@ -401,13 +401,8 @@ export class EnemyBase {
     g.position.set(this.site.cx, ground, this.site.cz);
     g.rotation.y = yaw;
     this.scene.add(g);
-    const pad = new THREE.Mesh(
-      new THREE.PlaneGeometry(ENEMY_BASE_HALF * 2 - 4, ENEMY_BASE_HALF * 2 - 4),
-      groundMaterial('grit', { color: 0x9c8f70, polygonOffset: true, polygonOffsetFactor: -0.3, polygonOffsetUnits: -2 }),
-    );
-    pad.rotation.x = -Math.PI / 2;
+    const pad = yardGround(ENEMY_BASE_HALF * 2 - 1, ENEMY_BASE_HALF * 2 - 1, 0x9c8f70);
     pad.position.y = 0.05;
-    pad.receiveShadow = true;
     g.add(underfoot(pad));
     const road = new THREE.Mesh(
       new THREE.PlaneGeometry(12, ENEMY_BASE_HALF),

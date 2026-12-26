@@ -29,6 +29,14 @@ export class Tree {
   private collider: RAPIER.Collider | null;
   private readonly yaw: number;
   onFall: (() => void) | null = null;
+  /** Where it's rooted. */
+  get at(): THREE.Vector3 {
+    return this.pivot.position;
+  }
+  /** Whether it's a tree at all, or a lamp post. */
+  get grows(): boolean {
+    return this.size === TREE_SIZE;
+  }
 
   constructor(
     private readonly world: RAPIER.World,

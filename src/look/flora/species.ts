@@ -333,7 +333,7 @@ export const WOODLAND: Species[] = [
   broad('oak-old', 0.76, { seed: 11, tall: 10.5, crown: { width: 11.6, depth: 8.2 }, trunk: { radius: 0.5, bark: 'oak', lean: 0.05 }, spray: 'oak', clumps: 25, clump: 3, cards: 16, card: 1.8, flat: 0.5, rise: 0.16, tint: 0xf2f0d8 }),
   broad('birch', 0.86, { seed: 7, tall: 12, crown: { width: 5.6, depth: 9.4 }, trunk: { radius: 0.2, bark: 'birch', lean: 0.05, flare: 0.4 }, spray: 'birch', clumps: 18, clump: 2.1, cards: 14, card: 1.35, flat: 0.2, rise: 0.12 }),
   species('spruce', 0.96, 5, (g, d) => spruce(g, { seed: 5, tall: 14, wide: 6.2, whorls: 21, bare: 0.07 }, d), { trim: 'star', sway: 0.009, snow: 0.62 }),
-  broad('pine', 0.92, { seed: 9, tall: 13, crown: { width: 6.6, depth: 6 }, trunk: { radius: 0.3, bark: 'pine', lean: 0.05, flare: 0.35 }, spray: 'pine', clumps: 14, clump: 2.5, cards: 13, card: 1.5, flat: 0.7, rise: 0.1 }, { sway: 0.01 }),
+  broad('pine', 0.92, { seed: 9, tall: 13, crown: { width: 6.2, depth: 9 }, trunk: { radius: 0.28, bark: 'pine', lean: 0.04, flare: 0.35 }, spray: 'pine', clumps: 19, clump: 2.3, cards: 12, card: 1.45, flat: 0.35, rise: 0.1 }, { sway: 0.01 }),
 ];
 
 /** The jungle's trees. */
@@ -359,6 +359,10 @@ export const UNDERGROWTH: Species[] = [
 /** Hedgerow and garden bushes, reeds and rough grass, for open country. */
 export const HEDGEROW: Species[] = [
   broad('hawthorn', 1, { seed: 61, tall: 2.6, crown: { width: 2.9, depth: 2.5 }, trunk: { radius: 0.05, bark: 'oak' }, spray: 'birch', clumps: 12, clump: 1.1, cards: 10, card: 0.8, flat: 0.8, bush: true, tint: 0xb8d090 }, { reach: PLANT_REACH, sway: 0.012 }),
+  // A stretch of field hedge, three metres of it along X: they stand in lines (see Fields.ts), and are seen from a long way off.
+  species('hedgerow', 1, 67, (g, d) => {
+    for (const [i, x] of [-1.05, 0, 1.05].entries()) g.at(x, 0, 0, () => leafy(g, { seed: 67 + i, tall: i === 1 ? 2 : 1.85, crown: { width: 2.2, depth: 2.3 }, trunk: { radius: 0.04, bark: 'oak' }, spray: 'birch', clumps: 9, clump: 1, cards: 8, card: 0.78, flat: 0.45, bush: true, tint: 0xa3bd7c }, d));
+  }, { reach: [9, 22, 900], sway: 0.01 }),
   species('reeds', 1, 63, (g, d) => tuft(g, { seed: 1, tall: 1.8, wide: 1.1, cards: 6, spray: 'reed' }, d), { snow: 0.3, reach: PLANT_REACH, shadow: false, sway: 0.05 }),
   species('tussock', 1, 65, (g, d) => tuft(g, { seed: 2, tall: 0.6, wide: 0.8, cards: 5, spray: 'meadow' }, d), { snow: 0.4, reach: [16, 40, 120], shadow: false, sway: 0.06 }),
 ];

@@ -19,7 +19,7 @@ export interface FilmLook {
   night?: number;
 }
 
-export const FILM_DEFAULTS: Required<FilmLook> = { exposure: 1.7, contrast: 1.6, saturation: 1.38, shadows: 0xffffff, lights: 0xffffff, vignette: 0.22, night: 2.1 };
+export const FILM_DEFAULTS: Required<FilmLook> = { exposure: 1.7, contrast: 1.6, saturation: 1.1, shadows: 0xffffff, lights: 0xffffff, vignette: 0.22, night: 2.1 };
 
 /** Shared by everything that develops a picture. A plain object: three.js leaves it shared (see `mist` in Mist.ts). */
 export const film = {
@@ -27,7 +27,12 @@ export const film = {
   saturation: FILM_DEFAULTS.saturation,
   shadows: new THREE.Color(FILM_DEFAULTS.shadows),
   lights: new THREE.Color(FILM_DEFAULTS.lights),
+  /** What counts as black and as white: haze and film both leave a picture milky, and a print is made to use all of the paper. */
+  levels: new THREE.Vector2(),
 };
+/** ...by day and by night. */
+const DAY_LEVELS = [0.07, 0.885];
+const NIGHT_LEVELS = [0.03, 0.93];
 
 /**
  * What to dim a mark drawn in light by (a guard's line of sight, the column over a pick-up), so
@@ -46,6 +51,7 @@ export const nightfall = { dark: 0 };
 export function filmFor(look: Required<FilmLook>, day: number, evening = 0): number {
   film.contrast = THREE.MathUtils.lerp(Math.min(look.contrast, 1.22), look.contrast, day);
   film.saturation = THREE.MathUtils.lerp(Math.min(look.saturation, 0.95), look.saturation, day);
+  film.levels.set(THREE.MathUtils.lerp(NIGHT_LEVELS[0], DAY_LEVELS[0], day), THREE.MathUtils.lerp(NIGHT_LEVELS[1], DAY_LEVELS[1], day));
   const exposure = look.exposure * look.night ** (1 - day);
   glare.value = FILM_DEFAULTS.exposure / exposure;
   nightfall.dark = Math.max(1 - day, evening * 0.62);
@@ -58,7 +64,7 @@ export function filmFor(look: Required<FilmLook>, day: number, evening = 0): num
  * Takes linear light and gives back what the screen shows (already gamma-encoded).
  */
 export const FILM_GLSL = /* glsl */ `
-struct Film { float contrast; float saturation; vec3 shadows; vec3 lights; };
+struct Film { float contrast; float saturation; vec3 shadows; vec3 lights; vec2 levels; };
 vec3 filmCurve(vec3 x) {
   vec3 x2 = x * x;
   vec3 x4 = x2 * x2;
@@ -75,7 +81,11 @@ vec3 develop(vec3 light, Film stock) {
   float grey = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = grey + (c - grey) * mix(1.0, stock.saturation, smoothstep(0.0, 0.3, grey)); // (what's dark is strong enough already)
   c *= mix(stock.shadows, stock.lights, smoothstep(0.0, 0.8, grey));
-  return clamp(back * c, 0.0, 1.0);
+  c = back * c;
+  // The levels: eased into the black, so that nothing's crushed.
+  c = (c - stock.levels.x) / (stock.levels.y - stock.levels.x);
+  c = 0.5 * (c + sqrt(c * c + 0.0012));
+  return clamp(c, 0.0, 1.0);
 }
 `;
 
@@ -90,6 +100,7 @@ export function installFilm(look: Required<FilmLook>): void {
   film.saturation = look.saturation;
   film.shadows.set(look.shadows);
   film.lights.set(look.lights);
+  film.levels.fromArray(DAY_LEVELS);
   if (installed) return;
   installed = true;
   const chunk = THREE.ShaderChunk as unknown as Record<string, string>;
@@ -97,7 +108,7 @@ export function installFilm(look: Required<FilmLook>): void {
     'vec3 CustomToneMapping( vec3 color ) { return color; }',
     `${FILM_GLSL}
 vec3 CustomToneMapping( vec3 color ) {
-  Film stock = Film(${look.contrast.toFixed(3)}, ${look.saturation.toFixed(3)}, ${vec3(film.shadows)}, ${vec3(film.lights)});
+  Film stock = Film(${look.contrast.toFixed(3)}, ${look.saturation.toFixed(3)}, ${vec3(film.shadows)}, ${vec3(film.lights)}, vec2(${film.levels.x}, ${film.levels.y}));
   return pow(develop(color * toneMappingExposure, stock), vec3(2.2));
 }`,
   );

@@ -149,7 +149,7 @@ export class LandmarkSet {
 
   private buildLake(lake: Lake, level: number, rng: () => number): void {
     const { cx, cz, radius } = lake;
-    const water = waterMesh(buildLakeside(this.scene, lake, level + 0.02), waterMaterial({ foam: 0.12 }));
+    const water = waterMesh(buildLakeside(this.scene, lake, level + 0.02), waterMaterial({ chop: 0.42, clear: 1.1 }));
     water.position.set(cx, level + 0.02, cz);
     this.scene.add(water);
 

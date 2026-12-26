@@ -214,7 +214,7 @@ export class Moat {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geo.computeVertexNormals();
-    const water = waterMesh(geo, waterMaterial({ chop: 0.7, clear: 1.3 }));
+    const water = waterMesh(geo, waterMaterial({ chop: 0.3, clear: 1.1 }));
     water.position.y = MOAT_LEVEL + 0.02;
     this.scene.add(water);
   }

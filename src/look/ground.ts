@@ -66,6 +66,17 @@ export function wornAt(places: Worn[], x: number, z: number): number {
   return best;
 }
 
+/** A yard of bare earth, `w` by `d` metres and lying flat, that the grass is coming in over the edges of. */
+export function yardGround(w: number, d: number, dirt: number, offset = -2): THREE.Mesh {
+  const HALF = 6;
+  const g = new THREE.PlaneGeometry(w, d, Math.ceil(w / 3), Math.ceil(d / 3)).rotateX(-Math.PI / 2);
+  const at = g.attributes.position;
+  for (let i = 0; i < at.count; i++) g.attributes.uv.setXY(i, Math.max(0, HALF - Math.min(w / 2 - Math.abs(at.getX(i)), d / 2 - Math.abs(at.getZ(i)))), 0);
+  const mesh = new THREE.Mesh(g, roadMaterial(HALF * 2, { dirt, ragged: 1.1, trodden: true }, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: offset * 0.15, polygonOffsetUnits: offset }));
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
 /** The bare earth of a camp or a farmyard, on flat ground at `y`: one patch that takes in all of `places`. */
 export function wornGround(places: Worn[], y: number, dirt: number): THREE.Mesh {
   const HALF = 6;

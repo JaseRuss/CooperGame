@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { underfoot } from './footing';
+import { fieldHedges, type HedgeSpot } from './Fields';
+import { HEDGEROW, type Species } from '../look/flora/species';
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { AssetLibrary } from './AssetLibrary';
 import type { Building } from './Building';
@@ -9,9 +11,9 @@ import { TOWNS, ROAD_WIDTH, isInAnyTown } from './TownPlan';
 import { EnemyBase } from './EnemyBase';
 import { Fortress } from './Fortress';
 import { plantBuilding, fitScale } from './placeModel';
-import { instanceTemplate, placement } from '../utils/instancing';
+import { instanceSpecies, instanceTemplate, placement } from '../utils/instancing';
 import { PartBuilder } from '../utils/modelKit';
-import { planHighways, buildHighwayMeshes, distanceToPolyline, setSurfaceRoads, HIGHWAY_WIDTH, roadSurface, type Polyline } from './RoadNetwork';
+import { planHighways, buildHighwayMeshes, distanceToPolyline, isOnRoad, setSurfaceRoads, HIGHWAY_WIDTH, roadSurface, type Polyline } from './RoadNetwork';
 import { Bunker } from './Bunker';
 import { LandmarkSet } from './LandmarkBuilders';
 import { SITES, isInLandmark, siteToWorld, siteLocalHalf, enemyArmyAt, type Site } from './Landmarks';
@@ -81,7 +83,7 @@ const TREE_SCALE_MAX = 16;
 const JUNGLE_TREE_SCALE_MIN = 11;
 const JUNGLE_TREE_SCALE_MAX = 17;
 /** Chance a tree grows in each open-country grid cell (the jungle is far thicker). */
-const SCATTER_CHANCE = JUNGLE ? 0.55 : 0.12;
+const SCATTER_CHANCE = JUNGLE ? 0.55 : 0.36;
 /** Forest floor area per tree, in square metres. */
 const FOREST_AREA_PER_TREE = JUNGLE ? 75 : 90;
 
@@ -124,8 +126,10 @@ export function generateWorld(
   const bunkers = ZOMBIES ? [] : [...placeBunkers(world, scene, hitRegistry, highways), ...enemyBases.map((b) => b.bunker), ...enemyBases.flatMap((b) => b.archerTowers), ...fortress.bunkers];
   const forests = planForests(highways, bunkers);
   // Everything that topples when a tank drives into it: trees and lamp posts.
-  const trees = [...placeTrees(world, scene, hitRegistry, assets, highways, bunkers, forests), ...town.lamps, ...landmarks.lampPosts];
+  const hedges = JUNGLE ? [] : planHedges(highways, bunkers, forests);
+  const trees = [...placeTrees(world, scene, hitRegistry, assets, highways, bunkers, forests, hedges), ...town.lamps, ...landmarks.lampPosts];
   if (JUNGLE) placeUndergrowth(scene, assets, highways, bunkers, forests);
+  else placeHedges(scene, hedges, forests, trees);
   const holds = (site: Site) => whileBaseHolds(site, enemyBases, fortress);
   const enemySpawns = placeEnemySpawns(holds);
   const squads = [...(ZOMBIES ? [] : planSquads(bunkers, holds)), ...planRedSquads()];
@@ -275,6 +279,7 @@ function placeRoads(scene: THREE.Scene, highways: Polyline[]): void {
   if (!crossings.length) return;
   const laid = new THREE.Mesh(mergeGeometries(crossings), crossing);
   laid.receiveShadow = true;
+  laid.renderOrder = 1; // (over the roads that meet there)
   scene.add(underfoot(laid));
 }
 
@@ -473,7 +478,7 @@ function planForests(highways: Polyline[], bunkers: Bunker[]): Forest[] {
   return forests;
 }
 
-function placeTrees(world: RAPIER.World, scene: THREE.Scene, hitRegistry: HitRegistry, assets: AssetLibrary, highways: Polyline[], bunkers: Bunker[], forests: Forest[]): Tree[] {
+function placeTrees(world: RAPIER.World, scene: THREE.Scene, hitRegistry: HitRegistry, assets: AssetLibrary, highways: Polyline[], bunkers: Bunker[], forests: Forest[], hedges: HedgeSpot[]): Tree[] {
   const rng = mulberry32(WORLD_SEED + 41);
   const group = JUNGLE ? 'jungleTree' : 'tree';
   const names = assets.names(group);
@@ -486,14 +491,17 @@ function placeTrees(world: RAPIER.World, scene: THREE.Scene, hitRegistry: HitReg
 
   for (let i = 0; i < steps * steps; i++) {
     if (rng() > SCATTER_CHANCE) continue;
-    const x = randRange(rng, -WORLD_HALF, WORLD_HALF);
-    const z = randRange(rng, -WORLD_HALF, WORLD_HALF);
+    // Most of the trees in farmland are the ones that were left standing in the hedges.
+    const kept = hedges.length && rng() < 0.84 ? hedges[Math.floor(rng() * hedges.length)] : null;
+    const x = kept ? kept.x : randRange(rng, -WORLD_HALF, WORLD_HALF);
+    const z = kept ? kept.z : randRange(rng, -WORLD_HALF, WORLD_HALF);
     if (distanceToFriendlyBase(x, z) < BASE_CLEAR_RADIUS) continue;
     if (isOccupied(x, z, 4)) continue;
     if (highways.some((h) => distanceToPolyline(x, z, h) < HIGHWAY_WIDTH / 2 + 6)) continue;
     if (bunkers.some((b) => Math.hypot(b.position.x - x, b.position.z - z) < 20)) continue;
 
-    const name = names[Math.floor(rng() * names.length)];
+    // (Nobody plants a conifer in a hedge.)
+    const name = names[Math.floor(rng() * (kept ? 3 : names.length))];
     const scale = randRange(rng, scaleMin, scaleMax);
     placements.push({ name, x, y: surfaceHeightAt(x, z), z, yaw: randRange(rng, 0, Math.PI * 2), scale });
   }
@@ -520,6 +528,79 @@ function placeTrees(world: RAPIER.World, scene: THREE.Scene, hitRegistry: HitReg
   }
 
   return trees;
+}
+
+/** Metres of hedge to a plant, and how far from the middle of a road one can come. */
+const HEDGE_STEP = 2;
+const HEDGE_CLEAR = HIGHWAY_WIDTH / 2 + 4.5;
+
+/** Hedges round the fields (see Fields.ts) and along the roads, clear of everywhere that's something else. */
+function planHedges(highways: Polyline[], bunkers: Bunker[], forests: Forest[]): HedgeSpot[] {
+  const rng = mulberry32(WORLD_SEED + 2311);
+  const spots = fieldHedges(HEDGE_STEP);
+  for (const road of highways) {
+    for (const side of [-1, 1]) {
+      const [p1, p2] = [rng() * 6, rng() * 6];
+      const tall = 1.1 + rng() * 0.5;
+      let d = 0;
+      let next = 0;
+      for (let i = 1; i < road.length; i++) {
+        const [a, b] = [road[i - 1], road[i]];
+        const long = a.distanceTo(b);
+        const [ux, uz] = [(b.x - a.x) / long, (b.y - a.y) / long];
+        for (; next < d + long; next += HEDGE_STEP) {
+          if (Math.sin(next * 0.013 + p1) + Math.sin(next * 0.031 + p2) * 0.8 < 0.25 || Math.sin(next * 0.09 + p2) > 0.94) continue;
+          const off = side * (HEDGE_CLEAR + 1.4 + 0.5 * Math.sin(next * 0.08 + p1));
+          const t = next - d;
+          spots.push({ x: a.x + ux * t - uz * off, z: a.y + uz * t + ux * off, yaw: Math.atan2(-uz, ux) + (rng() - 0.5) * 0.25, tall: tall * (0.82 + rng() * 0.36) });
+        }
+        d += long;
+      }
+    }
+  }
+  const edge = WORLD_HALF - 14;
+  return spots.filter(
+    (s) =>
+      Math.abs(s.x) < edge && Math.abs(s.z) < edge &&
+      distanceToFriendlyBase(s.x, s.z) > BASE_CLEAR_RADIUS &&
+      !isOccupied(s.x, s.z, 9) &&
+      !forests.some((f) => Math.hypot(f.x - s.x, f.z - s.z) < f.radius * 0.9) &&
+      !bunkers.some((b) => Math.hypot(b.position.x - s.x, b.position.z - s.z) < 55) && // (they need to see the road)
+      !highways.some((h) => distanceToPolyline(s.x, s.z, h) < HEDGE_CLEAR),
+  );
+}
+
+/** Grows the hedges, and the scrub at the edges of the woods and round the feet of the trees. Tanks drive straight through it all. */
+function placeHedges(scene: THREE.Scene, hedges: HedgeSpot[], forests: Forest[], trees: Tree[]): void {
+  const rng = mulberry32(WORLD_SEED + 2411);
+  const [hedge, bush] = ['hedgerow', 'hawthorn'].map((n) => HEDGEROW.find((s) => s.name === n) as Species);
+  const put = (spots: { x: number; z: number; m: THREE.Matrix4 }[], species: Species) => {
+    for (const chunk of byChunk(spots)) scene.add(instanceSpecies(species, chunk.map((s) => s.m)));
+  };
+  put(hedges.map((s) => ({ x: s.x, z: s.z, m: placement(s.x, surfaceHeightAt(s.x, s.z) - 0.08, s.z, s.yaw, s.tall) })), hedge);
+
+  const scrub: { x: number; z: number; m: THREE.Matrix4 }[] = [];
+  const grow = (x: number, z: number, tall: number) => {
+    if (isOccupied(x, z, 3) || isOnRoad(x, z)) return;
+    scrub.push({ x, z, m: placement(x, surfaceHeightAt(x, z) - 0.08, z, rng() * Math.PI * 2, tall) });
+  };
+  for (const f of forests) {
+    // (The same ragged edge as the trees have: see placeTrees.)
+    for (let i = 0; i < f.radius * 3.4; i++) {
+      const a = rng() * Math.PI * 2;
+      const r = f.radius * (0.82 + 0.18 * Math.sin(a * 5 + f.x)) * (1.04 - rng() ** 2 * 0.4);
+      grow(f.x + Math.cos(a) * r, f.z + Math.sin(a) * r, 1.1 + rng() * 1.9);
+    }
+  }
+  for (const t of trees) {
+    if (!t.grows) continue;
+    for (let i = Math.floor(rng() * 4); i > 0 && rng() < 0.8; i--) {
+      const a = rng() * Math.PI * 2;
+      const r = 0.8 + rng() * 2.6;
+      grow(t.at.x + Math.cos(a) * r, t.at.z + Math.sin(a) * r, 0.7 + rng() * 1.1);
+    }
+  }
+  put(scrub, bush);
 }
 
 const UNDERGROWTH_SCALE_MIN = 9;

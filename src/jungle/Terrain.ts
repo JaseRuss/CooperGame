@@ -205,7 +205,7 @@ export class Terrain {
     water.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     water.setAttribute('bed', new THREE.Float32BufferAttribute(bed, 1));
     water.setIndex(idx);
-    this.scene.add(waterMesh(water, waterMaterial({ deep: 0x33401f, clear: 0.75, chop: 0.75, flow: new THREE.Vector2(0.7, 0), bed: true, offset: -4 })));
+    this.scene.add(waterMesh(water, waterMaterial({ deep: 0x33401f, clear: 0.75, chop: 0.55, flow: new THREE.Vector2(0.7, 0), bed: true, offset: -4 })));
 
     // Reeds in beds along both edges, and none by the bridges.
     const rng = mulberry32(4071);

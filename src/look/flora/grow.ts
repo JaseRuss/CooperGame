@@ -139,6 +139,17 @@ export class Grower {
     }
   }
 
+  /** Grows something somewhere other than the middle. */
+  at(x: number, y: number, z: number, grow: () => void): void {
+    const from = this.pos.length;
+    grow();
+    for (let i = from; i < this.pos.length; i += 3) {
+      this.pos[i] += x;
+      this.pos[i + 1] += y;
+      this.pos[i + 2] += z;
+    }
+  }
+
   /** The finished mesh, sized so that it stands `height` tall. */
   finish(height: number, natural?: number): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();

@@ -731,7 +731,7 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
       vec3 patchy = toyNoise(at * 0.29 + 5.0);
       float ragged = (patchy.x - 0.5) * 0.5 + (toyNoise(at * 1.7).x - 0.5) * 0.3 * toyNear;
       float green = (diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) / max(diffuseColor.g, 0.001);
-      float grassy = smoothstep(0.02, 0.3, green + ragged * 0.35);
+      float grassy = smoothstep(-0.01, 0.13, green + ragged * 0.16);
       // Bare earth shows through where it's thinnest, and where it's too steep for much to grow.
       // (From further off it's thin grass with the earth behind it, rather than holes in the green.)
       float steep = smoothstep(0.86, 0.6, toyUp.y);
@@ -751,13 +751,20 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
       vec3 soilColor = mix(diffuseColor.rgb, vec3(0.15, 0.118, 0.062), grassy);
       float tone = (lush - 0.5) * 0.5;
       vec3 turfColor = toyTurf(diffuseColor.rgb, lush);
-      // Seen from further off the blades run together, and what's left is clumps and the shade between them.
-      float clumps = texture(toySoil.look, vec3(at * 0.043, 1.0)).g * 0.6 + texture(toySoil.look, vec3(two * 0.031, 0.0)).g * 0.4;
       turfColor *= 1.0 - toyMeadow.z * smoothstep(0.25, 0.45, lush) * (1.0 - smoothstep(toyMeadow.x * 0.7, toyMeadow.y * 0.85, toyFar));
-      turfColor *= mix(1.0, clumps * 2.5, 0.42 * (1.0 - toyNear * 0.6));
+      // Seen from further off the blades run together, and what's left is tussocks and the dark between them (again at two sizes and angles).
+      vec2 rough = mat2(0.94, 0.342, -0.342, 0.94) * at * 0.047;
+      vec2 rougher = mat2(0.5, -0.866, 0.866, 0.5) * at * 0.031 + 0.21;
+      float swap = smoothstep(0.35, 0.65, toyNoise(at * 0.06 + 17.0).x);
+      vec4 sward = mix(texture(toySoil.look, vec3(rough, 4.0)), texture(toySoil.look, vec3(rougher, 4.0)), swap);
+      vec4 swell = mix(texture(toySoil.shape, vec3(rough, 4.0)), texture(toySoil.shape, vec3(rougher, 4.0)), swap);
+      float tussocky = mix(0.62, 1.0, 1.0 - toyNear) * smoothstep(0.1, 0.3, lush);
+      vec3 tufts = sward.rgb * 2.5 * mix(1.0, swell.b, 0.5);
+      tufts = mix(vec3(dot(tufts, vec3(0.3, 0.6, 0.1))), tufts, 0.5);
+      turfColor *= mix(vec3(1.0), max(tufts + (tufts - 0.93) * 0.75, 0.1), tussocky);
       diffuseColor.rgb = mix(soilColor * (1.0 + tone) * earth.rgb, turfColor * turf.rgb, over) * 2.5;
       diffuseColor.rgb *= mix(1.0, shape.b, 0.85);
-      toySlope = (shape.xy - 0.5) * mix(2.6, 1.5, over) + mid.yz * 0.07 * midFade;
+      toySlope = (shape.xy - 0.5) * mix(2.6, 1.5, over) + mid.yz * 0.07 * midFade + (swell.xy - 0.5) * over * tussocky * 1.2;
       float damp = shape.a * TOY_GROUND_WET * (1.0 - over);
       roughnessFactor = mix(mix(roughnessFactor, 0.72, TOY_GROUND_WET * (1.0 - over) * 0.7), 0.06, damp);
       toySlope *= 1.0 - damp;
@@ -836,6 +843,7 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
         float crumble = (toyNoise(at * 0.55).x - 0.5) * 2.2 + (toyNoise(at * 2.6).x - 0.5) * 1.1 + (toyNoise(at * 13.0).x - 0.5) * 0.4 * toyNear;
         float left = TOY_SHORE - vRoad.x + crumble;
         if (left < 0.0) discard;
+        diffuseColor.a *= smoothstep(0.0, 0.55, left + (0.5 - turf.a) * 0.5 * toyNear);
         float wetness = smoothstep(1.15, 0.1, vRoad.x + crumble * 0.22);
         diffuseColor.rgb *= mix(1.0, 0.4, wetness);
         roughnessFactor = mix(roughnessFactor, 0.32, wetness);
@@ -881,9 +889,12 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
         #endif
         float inside = within + crumble * TOY_ROAD_RAGGED;
         if (inside < 0.0) discard;
+        // The verge: loose and wide in one place and hardly there in the next, with the grass growing in over it.
+        float verge = TOY_ROAD_RAGGED * mix(0.12, 2.1, smoothstep(0.25, 0.8, toyNoise(at * 0.13 + 80.0).x * 0.6 + toyNoise(at * 0.51 + 23.0).x * 0.4));
+        diffuseColor.a *= smoothstep(0.0, verge * 0.7 + 0.05, inside + (0.45 - turf.a) * min(verge, 0.6) * toyNear);
         float worn = toyNoise(at * 2.7 + 9.0).x * 0.6 + toyNoise(at * 11.0).x * 0.4;
         #ifdef TOY_ROAD_TARMAC
-          float gritty = (1.0 - smoothstep(TOY_ROAD_RAGGED * 0.5, TOY_ROAD_RAGGED * 1.5 + 0.001, inside)) * step(0.01, TOY_ROAD_RAGGED);
+          float gritty = (1.0 - smoothstep(verge * 0.7, verge * 1.5 + 0.02, inside)) * step(0.01, TOY_ROAD_RAGGED);
           // Darker where tyres have polished it, paler between, and patched here and there.
           float lane = abs(across - TOY_ROAD * 0.5);
           float tyres = smoothstep(0.55, 0.0, abs(lane - 0.95)) * wheels;
@@ -1121,6 +1132,20 @@ export function lineDetail<T extends THREE.Material>(mat: T): T {
 }
 
 /**
+ * Lets the edge of something laid on the ground fade into it. It's still one of the solid things
+ * (water needs to find the bank under it, and shadows and corners are shaded on it), so whatever
+ * it lies on has to be drawn first: give that a `renderOrder` below its own.
+ */
+function feathered(mat: THREE.Material): void {
+  if (mat.transparent) return;
+  mat.blending = THREE.CustomBlending;
+  mat.blendSrc = THREE.SrcAlphaFactor;
+  mat.blendDst = THREE.OneMinusSrcAlphaFactor;
+  mat.blendSrcAlpha = THREE.ZeroFactor;
+  mat.blendDstAlpha = THREE.OneFactor;
+}
+
+/**
  * Makes ground into a road. Its geometry's `uv` must be metres: across from the middle, and along.
  * With `tarmac` (its colour) it's a surfaced one with a line down the middle (`line` is half as
  * wide as that is; 0 for none) and, unless `edges` is false, one along each side, and otherwise a
@@ -1128,6 +1153,7 @@ export function lineDetail<T extends THREE.Material>(mat: T): T {
  * sides and wherever wheels don't go.
  */
 export function roadDetail<T extends THREE.Material>(mat: T, half: number, look: { tarmac?: number; weeds?: number; line?: number; edges?: boolean; ragged?: number; trodden?: boolean; snow?: boolean }): T {
+  feathered(mat);
   define(mat, {
     ...(look.trodden ? { TOY_TRODDEN: '' } : {}),
     ...(look.snow ? { TOY_WINTER: '' } : {}),
@@ -1155,6 +1181,7 @@ export function crossingDetail<T extends THREE.Material>(mat: T): T {
  * water's edge (below 0 is under it), and along. `reach` is about how far the bare part goes.
  */
 export function shoreDetail<T extends THREE.Material>(mat: T, reach: number, snow = false): T {
+  feathered(mat);
   define(mat, { TOY_SHORE: reach.toFixed(3), ...(snow ? { TOY_WINTER: '' } : {}) });
   return mat;
 }

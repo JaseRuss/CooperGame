@@ -308,6 +308,7 @@ export class JungleGame {
     // The ground, and the edge of the map.
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), groundMaterial('litter', { color: FLOOR_COLOR }));
     floor.receiveShadow = true;
+    floor.renderOrder = -1; // (tracks and banks fade into it at their edges)
     this.scene.add(floor);
     this.solids.box(0, -0.5, 0, 450, 0.5, 450);
     for (const [x, z, hx, hz] of [[0, -HALF - 1, HALF + 4, 1], [0, HALF + 1, HALF + 4, 1], [-HALF - 1, 0, 1, HALF + 4], [HALF + 1, 0, 1, HALF + 4]]) this.solids.box(x, 15, z, hx, 15, hz);

@@ -30,7 +30,7 @@ import {
   GOLD,
 } from './StirlingCastle';
 import { buildKeep, buildGreatHall, buildPowderStore, buildBombard, buildWizardTower, buildHayCart, STONE, STONE_DARK, WOOD } from './Medieval';
-import { groundMaterial, pavedMaterial } from '../look/ground';
+import { yardGround, pavedMaterial } from '../look/ground';
 import { ironwork, masonry, sacking, timber } from '../look/aged';
 import { flyingFlag } from '../look/flag';
 
@@ -433,11 +433,7 @@ export class Fortress {
     this.scene.add(g);
     const under = (offset: number) => ({ polygonOffset: true, polygonOffsetFactor: offset * 0.15, polygonOffsetUnits: offset });
     const flat = (w: number, d: number, color: number, x: number, z: number, offset: number) => {
-      const m = new THREE.Mesh(
-        new THREE.PlaneGeometry(w, d),
-        KNIGHTS ? groundMaterial('grit', { color, ...under(offset) }) : pavedMaterial(4, { color, ...under(offset) }, offset < -3 ? 0x45484d : undefined),
-      );
-      m.rotation.x = -Math.PI / 2;
+      const m = KNIGHTS ? yardGround(w, d, color, offset) : new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), pavedMaterial(4, { color, ...under(offset) }, offset < -3 ? 0x45484d : undefined));
       m.position.set(x, 0.05, z);
       m.receiveShadow = true;
       g.add(underfoot(m));

@@ -90,8 +90,10 @@ vec2 onPicture(vec3 p) { return p.xy / (seenEye.xy * -p.z) * 0.5 + 0.5; }
 vec3 ripples(vec2 at, float pixel) {
   vec2 slope = vec2(0.0);
   float lost = 0.0;
-  float size = 0.42;
-  float tall = 0.085;
+  // (A pond hasn't the room for waves: only a shiver of small ripples, where the sea has a swell under its own.)
+  float open = smoothstep(0.55, 1.5, chop);
+  float size = mix(1.55, 0.42, open);
+  float tall = mix(0.06, 0.085, open);
   mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
   mat2 back = mat2(1.0);
   vec2 p = at - flow * waterTime;
@@ -113,7 +115,7 @@ vec3 ripples(vec2 at, float pixel) {
 }
 
 /** What's along a reflected ray: the scene, where it's in the picture, or else the sky. */
-vec3 mirrored(vec3 from, vec3 ray, vec3 worldRay, float jitter) {
+vec3 mirrored(vec3 from, vec3 ray, vec3 worldRay, float jitter, float smear) {
   vec3 sky = skyAlong(worldRay, 0.0);
   if (seeing < 0.5) return sky;
   vec3 up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
@@ -143,7 +145,14 @@ vec3 mirrored(vec3 from, vec3 ray, vec3 worldRay, float jitter) {
       vec3 hit = vec3((uv * 2.0 - 1.0) * seenEye.xy * -z, z);
       if (dot(hit - from, up) < 0.06 - z * seenEye.y / seenSize.y * 7.0) continue;
       vec2 rim = smoothstep(vec2(0.0), vec2(0.09), uv) * smoothstep(vec2(0.0), vec2(0.09), 1.0 - uv);
-      return mix(sky, min(texture2D(seen, uv).rgb, vec3(8.0)), rim.x * rim.y);
+      // Ripples pull a reflection out upright: the further what's mirrored stands from the water, the more.
+      vec3 image = vec3(0.0);
+      float pull = smear * min(1.0, b / (3.0 - from.z)) * 0.055;
+      for (int k = 0; k < 5; k++) {
+        vec2 near = uv + vec2((jitter - 0.5) * 0.12, (float(k) + jitter) / 5.0 - 0.5) * pull;
+        image += min(texture2D(seen, clamp(near, 0.002, 0.998)).rgb, vec3(8.0));
+      }
+      return mix(sky, image * 0.2, rim.x * rim.y);
     }
   }
   return sky;
@@ -198,7 +207,7 @@ void main() {
   float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0) / (1.0 + rip.z * 9.0);
   fresnel *= smoothstep(0.0, 0.05, down);
   float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-  vec3 mirror = mirrored(vWaterView, normalize((viewMatrix * vec4(ray, 0.0)).xyz), ray, jitter);
+  vec3 mirror = mirrored(vWaterView, normalize((viewMatrix * vec4(ray, 0.0)).xyz), ray, jitter, 0.25 + min(1.0, rip.z * 14.0) + min(chop, 1.0) * 0.6);
   vec3 color = mix(under, mirror, clamp(fresnel, 0.0, 1.0));
 
   // Sun glitter, spread wider the more there is that's too fine to draw.
@@ -260,7 +269,7 @@ export function waterMaterial(look: WaterLook = {}): THREE.ShaderMaterial {
       ...(mist ? { mist } : {}),
       ...sharedSky(),
       ...shared.uniforms,
-      deep: { value: new THREE.Color(look.deep ?? 0x24423c) },
+      deep: { value: new THREE.Color(look.deep ?? 0x3f4726) },
       clearness: { value: look.clear ?? 1.6 },
       chop: { value: look.chop ?? 1 },
       foam: { value: CHRISTMAS ? 0 : (look.foam ?? 0) },

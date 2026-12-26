@@ -55,6 +55,8 @@ const all = new Set<Grove>();
 export class Grove extends THREE.Group {
   private readonly model: Model;
   private readonly places: THREE.Matrix4[] = [];
+  /** All of them. */
+  private readonly ball = new THREE.Sphere();
   /** x, y, z, and size, of each. */
   private spots = new Float32Array(0);
   private readonly tones: number[] = [];
@@ -124,7 +126,13 @@ export class Grove extends THREE.Group {
     }
     this.trims.length = 0;
     this.spots = new Float32Array(n * 4);
-    for (let i = 0; i < n; i++) this.measure(i);
+    const box = new THREE.Box3();
+    for (let i = 0; i < n; i++) {
+      this.measure(i);
+      box.expandByPoint(_sphere.center.fromArray(this.spots, i * 4));
+    }
+    box.getBoundingSphere(this.ball);
+    this.ball.radius += this.model.spread * this.spots.reduce((most, v, i) => (i % 4 === 3 ? Math.max(most, v) : most), 0) * 1.1;
     const mesh = (g: THREE.BufferGeometry, mat: THREE.Material, count: number, colored: boolean) => {
       const m = new THREE.InstancedMesh(g, mat, count);
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -188,6 +196,14 @@ export class Grove extends THREE.Group {
     const eye = camera.matrixWorld.elements;
     const ex = eye[12];
     const ez = eye[14];
+    // None of them in sight, and none of their shadows?
+    const away = Math.hypot(this.ball.center.x - ex, this.ball.center.z - ez) - this.ball.radius;
+    if (away * zoom > c || !_frustum.intersectsSphere(this.ball)) {
+      if (!this.castsShadow || away > wide) {
+        for (const m of this.children) m.visible = false;
+        return;
+      }
+    }
     const white = this.tones;
     const put = (m: THREE.InstancedMesh, at: number, i: number) => {
       const e = this.places[i].elements;
