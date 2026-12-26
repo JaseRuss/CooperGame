@@ -2,17 +2,16 @@ import * as THREE from 'three';
 
 /**
  * Detail textures for the town's surfaces that have no texture coordinates of their own (the
- * buildings are one big vertex-coloured mesh; fences, hedges and trees are instanced boxes and
- * blobs). The texture is projected from the world position and the way the surface faces, in the
+ * buildings are one big vertex-coloured mesh; fences and walls are instanced boxes). The texture is projected from the world position and the way the surface faces, in the
  * shader, and multiplies the surface's own colour (each tile averages mid grey, so it adds detail
  * without shifting the colour):
  *
  * - building: pebble-dash render on the walls, brick on reddish and buff ones, rows of slates on
  *   pitched roofs (the rows follow the eaves); dark surfaces are left plain. (Windows and doors
  *   have their own texture: see Openings.)
- * - planks: vertical timber boards. stone: coursed stone. leaves: clumps of leaves. bark: bark.
+ * - planks: vertical timber boards. stone: coursed stone.
  */
-export type Detail = 'building' | 'planks' | 'stone' | 'leaves' | 'bark';
+export type Detail = 'building' | 'planks' | 'stone';
 
 function rnd(seed: number): () => number {
   let s = seed;
@@ -139,38 +138,6 @@ function stone(): THREE.CanvasTexture {
   return tex(c);
 }
 
-/** Clumps of small leaves, light on top and dark between (1.5 m square). */
-function leaves(): THREE.CanvasTexture {
-  const [c, g] = canvas(256, 256, 'rgb(118,118,118)');
-  const r = rnd(33);
-  for (let i = 0; i < 2600; i++) {
-    const x = r() * 256, y = r() * 256, s = 2 + r() * 5;
-    const v = r();
-    g.fillStyle = v < 0.35 ? 'rgba(50,50,50,0.5)' : v < 0.75 ? 'rgba(150,150,150,0.55)' : 'rgba(205,205,205,0.5)';
-    g.beginPath();
-    g.ellipse(x, y, s, s * 0.55, r() * Math.PI, 0, Math.PI * 2);
-    g.fill();
-  }
-  return tex(c);
-}
-
-/** Bark: dark ridges running up the trunk (1 m square). */
-function bark(): THREE.CanvasTexture {
-  const [c, g] = canvas(128, 256, 'rgb(128,128,128)');
-  const r = rnd(44);
-  for (let i = 0; i < 60; i++) {
-    const x = r() * 128;
-    g.strokeStyle = `rgba(40,40,40,${0.3 + r() * 0.4})`;
-    g.lineWidth = 1 + r() * 3;
-    g.beginPath();
-    g.moveTo(x, 0);
-    for (let y = 0; y <= 256; y += 32) g.lineTo(x + (r() - 0.5) * 8, y);
-    g.stroke();
-  }
-  speckle(g, 128, 256, 1500, r, 'rgba(50,50,50,0.3)', 'rgba(200,200,200,0.25)');
-  return tex(c);
-}
-
 const cache = new Map<string, THREE.CanvasTexture>();
 function get(name: string, make: () => THREE.CanvasTexture): THREE.CanvasTexture {
   let t = cache.get(name);
@@ -203,18 +170,6 @@ diffuseColor.rgb *= texture2D(dTexA, dUV / 1.2).rgb * 2.0;
   stone: `${PROJECT}
 diffuseColor.rgb *= texture2D(dTexA, dUV / 2.0).rgb * 2.0;
 `,
-  leaves: `
-vec3 dN = abs(normalize(vDNormal));
-vec3 dW = pow(dN, vec3(4.0));
-dW /= (dW.x + dW.y + dW.z);
-vec3 dL = texture2D(dTexA, vDPos.zy / 1.5).rgb * dW.x + texture2D(dTexA, vDPos.xz / 1.5).rgb * dW.y + texture2D(dTexA, vDPos.xy / 1.5).rgb * dW.z;
-diffuseColor.rgb *= dL * 2.0;
-`,
-  bark: `
-vec3 dN = abs(normalize(vDNormal));
-float dU = dN.x > dN.z ? vDPos.z : vDPos.x;
-diffuseColor.rgb *= texture2D(dTexA, vec2(dU, vDPos.y) / vec2(0.5, 1.0)).rgb * 2.0;
-`,
 };
 
 /** Works a detail texture into `mat` (see the notes at the top); returns it. */
@@ -222,9 +177,7 @@ export function withDetail<T extends THREE.Material>(mat: T, kind: Detail): T {
   const maps: THREE.Texture[] =
     kind === 'building' ? [get('render', render), get('brick', brick), get('slate', slate)]
     : kind === 'planks' ? [get('planks', planks)]
-    : kind === 'stone' ? [get('stone', stone)]
-    : kind === 'leaves' ? [get('leaves', leaves)]
-    : [get('bark', bark)];
+    : [get('stone', stone)];
   mat.onBeforeCompile = (shader) => {
     ['dTexA', 'dTexB', 'dTexC'].forEach((name, i) => (shader.uniforms[name] = { value: maps[Math.min(i, maps.length - 1)] }));
     shader.vertexShader = shader.vertexShader

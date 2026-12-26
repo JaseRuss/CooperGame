@@ -15,7 +15,7 @@ import { HEDGE, HEDGE_PIECE, HEDGEROW, WOODLAND, type Species } from '../look/fl
 import { frost } from '../look/ground';
 import { placement } from '../utils/instancing';
 import { paint, snowy, twinkle } from '../look/shader';
-import { ironwork, masonry, sacking, timber } from '../look/aged';
+import { hedgeMass, ironwork, masonry, sacking, timber } from '../look/aged';
 
 /** White and pale grey render on most of the new houses (as in a drone shot of the estate), some buff, a few rows of red brick. */
 const WALLS = [0xf4f3ef, 0xefeee9, 0xe9e8e3, 0xf6f4ee, 0xe3e2dd, 0xdcdbd6, 0xece6d8, 0xd9c7a8, 0xf1f0ec, 0xa9654e, 0xb5765c];
@@ -1276,7 +1276,7 @@ export class Buildings {
         }
       }
       if (!pieces.length) continue;
-      const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), snowed(withDetail(new THREE.MeshStandardMaterial({ color: k.color, roughness: kind === 'hedge' ? 1 : 0.9 }), kind === 'hedge' ? 'leaves' : kind === 'fence' || kind === 'garden' ? 'planks' : 'stone')), pieces.length);
+      const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), kind === 'hedge' ? hedgeMass() : snowed(withDetail(new THREE.MeshStandardMaterial({ color: k.color, roughness: 0.9 }), kind === 'fence' || kind === 'garden' ? 'planks' : 'stone')), pieces.length);
       const m = new THREE.Matrix4();
       pieces.forEach((p, i) => {
         const mid = { x: (p.a.x + p.b.x) / 2, z: (p.a.z + p.b.z) / 2 };
@@ -1288,7 +1288,7 @@ export class Buildings {
         if (kind === 'hedge') {
           // The box is only the dark inside of it: the leaves are all over that.
           groveIn(this.group, HEDGE_PIECE).plant(m.clone().scale(new THREE.Vector3(1 / HEDGE.long, 1 / HEDGE.tall, 1 / HEDGE.thick)));
-          m.scale(new THREE.Vector3(1, 0.93, 0.8));
+          m.scale(new THREE.Vector3(Math.max(0.3, 1 - 0.4 / len), 0.87, 0.74));
         }
         im.setMatrixAt(i, m);
         if (k.solid) {
