@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import type { GraphicsQuality } from '../core/Settings';
 import { CHRISTMAS } from '../core/season';
 import { Clouds } from './clouds';
-import { SKY_GLSL } from './skyColor';
-import { FILM_DEFAULTS, installFilm, type FilmLook } from './film';
+import { shareSky, SKY_GLSL } from './skyColor';
+import { FILM_DEFAULTS, filmFor, installFilm, type FilmLook } from './film';
 import { setGroveQuality, tendGroves } from './flora/Grove';
 import { Lens } from './Lens';
 import { SantaFlight } from './SantaFlight';
@@ -65,6 +65,8 @@ void main() {
   vec3 d = normalize(vAt);
   vec3 below = ground * (horizon + sunColor * max(sunDirection.y, 0.0) * 0.4) * mix(1.0, 0.75, -d.y);
   vec3 above = air > 0.5 ? skyAlong(d, 0.0) : vec3(0.004);
+  // The sky's painted bluer than a real one lights things: shade is only a little blue.
+  above = mix(vec3(dot(above, vec3(0.2126, 0.7152, 0.0722))), above, 0.32);
   gl_FragColor = vec4(min(mix(below, above, smoothstep(-0.03, 0.03, d.y)), vec3(12.0)), 1.0);
 }`;
 
@@ -95,6 +97,7 @@ export class Atmosphere {
   private readonly snowfall: Snowfall | null = null;
   private readonly santa: SantaFlight | null = null;
   private meadow: Meadow | null = null;
+  private readonly film: Required<FilmLook>;
   /** Cameras drawn from so far this frame: seeing one again means a new frame has begun. */
   private readonly seen = new Set<THREE.Camera>();
 
@@ -104,7 +107,7 @@ export class Atmosphere {
     private readonly sun: THREE.DirectionalLight,
     private readonly look: SkyLook = {},
   ) {
-    const film = { ...FILM_DEFAULTS, ...look.film };
+    const film = (this.film = { ...FILM_DEFAULTS, ...look.film });
     installFilm(film);
     renderer.toneMapping = THREE.CustomToneMapping;
     renderer.toneMappingExposure = film.exposure;
@@ -121,8 +124,9 @@ export class Atmosphere {
       cloudMap: { value: null as THREE.Texture | null },
       cloudy: { value: 0 },
     };
+    shareSky(this.uniforms);
+    fillWater(this.lens);
     if (!look.airless) {
-      fillWater(this.lens, this.uniforms);
       if (look.clouds !== 0) {
         this.clouds = new Clouds(renderer, look.clouds ?? 0.5);
         this.uniforms.cloudMap = this.clouds.map;
@@ -201,6 +205,10 @@ export class Atmosphere {
     uniforms.sunDirection.value.copy(sun.position).sub(sun.target.position).normalize();
     // A light's strength counts for a third as much off a matt surface as it says (the BRDF's 1 / pi).
     uniforms.sunColor.value.copy(sun.color).multiplyScalar(sun.intensity / Math.PI);
+    // How light it is out: the sky says.
+    const h = uniforms.horizon.value as THREE.Color;
+    const day = this.look.airless ? 1 : THREE.MathUtils.smoothstep(h.r * 0.2126 + h.g * 0.7152 + h.b * 0.0722, 0.004, 0.13);
+    this.lens.exposure = this.renderer.toneMappingExposure = filmFor(this.film, day);
     if (this.quality === 'low') return;
     this.clouds?.update(uniforms.sunDirection.value);
     const now = performance.now();

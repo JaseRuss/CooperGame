@@ -6,6 +6,7 @@ import { mulberry32 } from '../utils/rng';
 import { WATER_GROUPS } from '../prison/groups';
 import type { Clearing } from './Forest';
 import { frost, groundMaterial } from '../look/ground';
+import { waterMaterial, waterMesh } from '../look/water';
 
 /** The river runs west to east across the jungle, wandering a little. It's level at x = 0 and x = ±173, where the bridges go. */
 export const riverZ = (x: number): number => 96 + 14 * Math.cos(x / 55);
@@ -15,7 +16,6 @@ export const riverWidth = (x: number): number => 11 + 2 * Math.sin(x / 23 + 1);
 const STEP = 1.5;
 const BRIDGE_HALF_WIDTH = 2.1;
 const SAND = 0xc9b27a;
-const WATER = 0x3b8fc2;
 
 export interface Zone {
   x: number;
@@ -149,7 +149,7 @@ export class Terrain {
       const dir = new THREE.Vector2(1, riverZ(x + 0.5) - riverZ(x - 0.5)).normalize();
       return { dir, n: new THREE.Vector2(-dir.y, dir.x) };
     };
-    const ribbon = (extra: number, y: number, mat: THREE.Material) => {
+    const bank = (extra: number, y: number, mat: THREE.Material) => {
       const pos: number[] = [];
       const idx: number[] = [];
       xs.forEach((x, i) => {
@@ -170,8 +170,28 @@ export class Terrain {
       m.receiveShadow = true;
       this.scene.add(m);
     };
-    ribbon(2.4, 0.03, groundMaterial('grit', { color: SAND, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-    ribbon(0, 0.06, new THREE.MeshStandardMaterial({ color: WATER, roughness: 0.15, transparent: true, opacity: 0.86, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    bank(2.4, 0.03, groundMaterial('grit', { color: SAND, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    // The water, with a bed that shelves away from either side.
+    const across = [-1, -0.8, -0.45, 0, 0.45, 0.8, 1];
+    const pos: number[] = [];
+    const bed: number[] = [];
+    const idx: number[] = [];
+    xs.forEach((x, i) => {
+      const { n } = frame(x);
+      const w = riverWidth(x) / 2 + 0.5;
+      for (const a of across) {
+        pos.push(x + n.x * w * a, 0.06, riverZ(x) + n.y * w * a);
+        bed.push(1.5 * (1 - a * a));
+      }
+      if (i === 0) return;
+      const row = (i - 1) * across.length;
+      for (let k = 0; k < across.length - 1; k++) idx.push(row + k, row + k + 1, row + k + across.length, row + k + 1, row + k + 1 + across.length, row + k + across.length);
+    });
+    const water = new THREE.BufferGeometry();
+    water.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    water.setAttribute('bed', new THREE.Float32BufferAttribute(bed, 1));
+    water.setIndex(idx);
+    this.scene.add(waterMesh(water, waterMaterial({ deep: 0x33401f, clear: 0.75, chop: 0.75, flow: new THREE.Vector2(0.7, 0), bed: true, offset: -4 })));
 
     // The wall in the water: boxes along the river, with a gap at each bridge.
     for (const x of xs) {
@@ -227,9 +247,12 @@ export class Terrain {
   // ---------- ponds ----------
 
   private pond(p: Zone): void {
-    const shore = new THREE.Mesh(new THREE.CircleGeometry(p.r + 2.2, 32).rotateX(-Math.PI / 2), groundMaterial('grit', { color: SAND, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    const shore = new THREE.Mesh(new THREE.CircleGeometry(p.r + 2.2, 56).rotateX(-Math.PI / 2), groundMaterial('grit', { color: SAND, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     shore.position.set(p.x, 0.03, p.z);
-    const water = new THREE.Mesh(new THREE.CircleGeometry(p.r, 32).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: WATER, roughness: 0.15, transparent: true, opacity: 0.86, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    const surface = new THREE.RingGeometry(0, p.r + 0.3, 64, 6).rotateX(-Math.PI / 2);
+    const at = surface.attributes.position;
+    surface.setAttribute('bed', new THREE.Float32BufferAttribute(Array.from({ length: at.count }, (_, i) => Math.min(1.6, (p.r + 0.3 - Math.hypot(at.getX(i), at.getZ(i))) * 0.45)), 1));
+    const water = waterMesh(surface, waterMaterial({ deep: 0x2c3a1c, clear: 0.7, chop: 0.35, bed: true, offset: -4 }));
     water.position.set(p.x, 0.06, p.z);
     shore.receiveShadow = true;
     this.scene.add(shore, water);

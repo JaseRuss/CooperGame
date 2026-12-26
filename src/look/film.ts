@@ -15,9 +15,11 @@ export interface FilmLook {
   lights?: number;
   /** How much darker the corners are, 0 to 1. */
   vignette?: number;
+  /** How far the camera opens up in the dark: how many times brighter the picture is at dead of night. */
+  night?: number;
 }
 
-export const FILM_DEFAULTS: Required<FilmLook> = { exposure: 1.7, contrast: 1.6, saturation: 1.38, shadows: 0xffffff, lights: 0xffffff, vignette: 0.22 };
+export const FILM_DEFAULTS: Required<FilmLook> = { exposure: 1.7, contrast: 1.6, saturation: 1.38, shadows: 0xffffff, lights: 0xffffff, vignette: 0.22, night: 2.1 };
 
 /** Shared by everything that develops a picture. A plain object: three.js leaves it shared (see `mist` in Mist.ts). */
 export const film = {
@@ -26,6 +28,16 @@ export const film = {
   shadows: new THREE.Color(FILM_DEFAULTS.shadows),
   lights: new THREE.Color(FILM_DEFAULTS.lights),
 };
+
+/**
+ * Opens the camera up as it gets dark, and softens the film: `day` is 0 at night and 1 in daylight.
+ * Gives back the exposure. (On Low, only that changes: its film is written into the shaders.)
+ */
+export function filmFor(look: Required<FilmLook>, day: number): number {
+  film.contrast = THREE.MathUtils.lerp(Math.min(look.contrast, 1.22), look.contrast, day);
+  film.saturation = THREE.MathUtils.lerp(Math.min(look.saturation, 1.1), look.saturation, day);
+  return look.exposure * look.night ** (1 - day);
+}
 
 /**
  * AgX (Troy Sobotka's; the fit is Benjamin Wrensch's): colours lose their strength as they get

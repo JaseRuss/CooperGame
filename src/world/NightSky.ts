@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { moonDisc, starField } from '../look/lights';
 import { surfaceHeightAt } from './Terrain';
 
 /** Where the moon hangs (and the moonlight's shadows come from): low enough to see from the tank. */
 export const MOON_DIRECTION = new THREE.Vector3(160, 105, 70).normalize();
 const SKY_RADIUS = 1500;
-const STAR_COUNT = 1400;
+const STAR_COUNT = 4200;
 
 // The enemy bases' guns hose tracer into the sky (so you can see where every standing base is
 // from far off), parachute flares go up over the other troops, and now and then something goes
@@ -121,32 +122,6 @@ function glowTexture(): THREE.Texture {
   return tex;
 }
 
-/** A pale full moon with a faint halo. */
-function moonTexture(): THREE.Texture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const ctx = c.getContext('2d') as CanvasRenderingContext2D;
-  const halo = ctx.createRadialGradient(128, 128, 40, 128, 128, 128);
-  halo.addColorStop(0, 'rgba(190,210,255,0.35)');
-  halo.addColorStop(1, 'rgba(190,210,255,0)');
-  ctx.fillStyle = halo;
-  ctx.fillRect(0, 0, 256, 256);
-  ctx.fillStyle = '#eef2ff';
-  ctx.beginPath();
-  ctx.arc(128, 128, 44, 0, Math.PI * 2);
-  ctx.fill();
-  // A few grey seas so it reads as the moon.
-  ctx.fillStyle = 'rgba(150,160,190,0.45)';
-  for (const [x, y, r] of [[112, 116, 13], [142, 138, 10], [136, 106, 7], [118, 146, 6]]) {
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
 function rand(min: number, max: number): number {
   return min + Math.random() * (max - min);
 }
@@ -171,8 +146,8 @@ export class NightSky {
   private readonly matrix = new THREE.Matrix4();
   private readonly quat = new THREE.Quaternion();
   private readonly size = new THREE.Vector3(1, 1, 1);
-  private readonly starMaterial: THREE.PointsMaterial;
-  private readonly moonMaterial: THREE.SpriteMaterial;
+  private readonly stars: ReturnType<typeof starField>;
+  private readonly moon: THREE.Sprite;
   /** How dark it is, 0 (day) to 1 (night): the stars and moon fade in and the firefights start as it falls. */
   private darkness = 1;
 
@@ -181,28 +156,10 @@ export class NightSky {
     private readonly targets: NightTargets,
     moonDirection: THREE.Vector3 = MOON_DIRECTION,
   ) {
-    // Stars on the upper half of a big sphere, dimmer towards the horizon.
-    const positions: number[] = [];
-    const colors: number[] = [];
-    for (let i = 0; i < STAR_COUNT; i++) {
-      const dir = new THREE.Vector3(rand(-1, 1), rand(0.03, 1), rand(-1, 1)).normalize();
-      positions.push(dir.x * SKY_RADIUS, dir.y * SKY_RADIUS, dir.z * SKY_RADIUS);
-      const b = rand(0.35, 1) * Math.min(1, 0.4 + dir.y * 1.5);
-      colors.push(b * rand(0.85, 1), b * rand(0.88, 1), b);
-    }
-    const starGeo = new THREE.BufferGeometry();
-    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    starGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    this.starMaterial = new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true, fog: false, transparent: true });
-    const stars = new THREE.Points(starGeo, this.starMaterial);
-    stars.frustumCulled = false;
-    this.sky.add(stars);
-
-    this.moonMaterial = new THREE.SpriteMaterial({ map: moonTexture(), fog: false, depthWrite: false, transparent: true });
-    const moon = new THREE.Sprite(this.moonMaterial);
-    moon.position.copy(moonDirection).multiplyScalar(SKY_RADIUS * 0.95);
-    moon.scale.setScalar(260);
-    this.sky.add(moon);
+    this.stars = starField(STAR_COUNT, SKY_RADIUS);
+    this.moon = moonDisc(300);
+    this.moon.position.copy(moonDirection).multiplyScalar(SKY_RADIUS * 0.95);
+    this.sky.add(this.stars, this.moon);
     scene.add(this.sky);
 
     const tracerMaterial = new THREE.MeshBasicMaterial({ fog: false, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false });
@@ -222,8 +179,8 @@ export class NightSky {
   setDarkness(d: number): void {
     this.darkness = d;
     const shown = THREE.MathUtils.smoothstep(d, 0.55, 0.95);
-    this.starMaterial.opacity = shown;
-    this.moonMaterial.opacity = shown;
+    this.stars.material.uniforms.shown.value = shown;
+    this.moon.material.opacity = shown;
     this.sky.visible = shown > 0.01;
   }
 

@@ -286,7 +286,7 @@ export class PrisonGame {
     this.sun = new THREE.DirectionalLight(0x9fb6ff, 0.85);
     this.sun.castShadow = true;
     this.scene.add(this.sun, this.sun.target);
-    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x3f7fc8, clouds: 0.45, shadows: { near: 24, far: 150 }, reflections: 1 });
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x3f7fc8, clouds: 0.45, shadows: { near: 24, far: 150 }, reflections: 1, film: { night: 3 } });
     // A few real lights that hop between the floodlight poles nearest the player (the rest just glow).
     for (let i = 0; i < LAMP_LIGHTS; i++) {
       const light = new THREE.PointLight(0xffe2a8, 0, 42, 2);
@@ -1150,7 +1150,7 @@ export class PrisonGame {
     this.sun.target.position.copy(focus);
     this.sky.update(dt, this.camera, focus);
     const seaCenter = this.stage === 'raft' ? this.raft.position : this.stage === 'shore' ? SEA_CENTER_SHORE : SEA_CENTER_PRISON;
-    this.sea.update(seaCenter, this.time, this.day.waterColor, MIST_NIGHT.clone().lerp(this.fog.color, THREE.MathUtils.smoothstep(dawn, 0.3, 0.8)));
+    this.sea.update(seaCenter, this.time, MIST_NIGHT.clone().lerp(this.fog.color, THREE.MathUtils.smoothstep(dawn, 0.3, 0.8)));
 
     // Floodlights: the nearest few poles get a real light (only in the compound, where they're lit).
     const inCompound = this.stage !== 'raft' && this.stage !== 'shore';

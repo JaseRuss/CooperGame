@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PartBuilder, tubeX, tubeZ } from '../utils/modelKit';
+import { lightColumn } from '../look/lights';
 import { TANKER_PARTS } from './TankerRig';
 import { plastic, ARMY_GREEN } from '../utils/plastic';
 import { surfaceHeightAt } from './Terrain';
@@ -14,7 +15,6 @@ const BEAM_HEIGHT = 60;
 const DROP_HEIGHT = 40;
 
 const ringMaterial = new THREE.MeshBasicMaterial({ color: 0xffcc33, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
-const beamMaterial = new THREE.MeshBasicMaterial({ color: 0xffd45a, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
 
 /** What picks parts up: the player's position, and whether they're flying low. */
 export interface PartCollector {
@@ -95,7 +95,7 @@ export class TankerParts {
     const body = partModel(index);
     body.scale.setScalar(1.25);
     const ring = new THREE.Mesh(new THREE.RingGeometry(3.2, 3.7, 40).rotateX(-Math.PI / 2), ringMaterial);
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, BEAM_HEIGHT, 14, 1, true).translate(0, BEAM_HEIGHT / 2, 0), beamMaterial);
+    const beam = lightColumn(1.1, BEAM_HEIGHT, 0xffd45a, 0.4);
     root.add(body, ring, beam);
     const groundY = surfaceHeightAt(x, z);
     root.position.set(x, groundY, z);

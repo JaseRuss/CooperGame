@@ -1,4 +1,19 @@
+import * as THREE from 'three';
 import { PANORAMA_GLSL } from './clouds';
+
+/** The level's sky, for whatever needs its colour. The Atmosphere fills it in; until then it's a plain dark one. */
+let sky: Record<string, THREE.IUniform> = {
+  horizon: { value: new THREE.Color(0) },
+  zenith: { value: new THREE.Color(0) },
+  sunColor: { value: new THREE.Color(0) },
+  sunDirection: { value: new THREE.Vector3(0, 1, 0) },
+  cloudMap: { value: null },
+  cloudy: { value: 0 },
+};
+export function shareSky(uniforms: Record<string, THREE.IUniform>): void {
+  sky = uniforms;
+}
+export const sharedSky = (): Record<string, THREE.IUniform> => ({ ...sky });
 
 /** The colour of the sky along a ray. Water uses it too, for what it reflects. */
 export const SKY_GLSL = /* glsl */ `

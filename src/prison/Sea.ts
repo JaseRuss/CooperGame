@@ -1,9 +1,9 @@
 import * as THREE from 'three';
+import { waterMaterial, waterMesh } from '../look/water';
 import { mulberry32 } from '../utils/rng';
 
-/** The water's surface (just below the beach), and how wide the texture's tile is on it. */
+/** The water's surface (just below the beach). */
 export const SEA_LEVEL = -0.25;
-const TILE = 36;
 const SIZE = 1700;
 
 export interface MistBank {
@@ -17,39 +17,6 @@ export interface Buoy {
   z: number;
   /** How far along the crossing it is (0 to 1). */
   progress: number;
-}
-
-function waterTexture(): THREE.CanvasTexture {
-  const rng = mulberry32(77);
-  const c = document.createElement('canvas');
-  c.width = c.height = 512;
-  const ctx = c.getContext('2d') as CanvasRenderingContext2D;
-  ctx.fillStyle = '#f4f8ff';
-  ctx.fillRect(0, 0, 512, 512);
-  // Soft ripples: short light streaks, wrapped round the tile's edges so it repeats without a seam.
-  ctx.lineCap = 'round';
-  for (let i = 0; i < 520; i++) {
-    const x = rng() * 512;
-    const y = rng() * 512;
-    const len = 14 + rng() * 40;
-    const v = Math.floor(205 + rng() * 50);
-    ctx.strokeStyle = `rgba(${v - 40},${v - 22},${v},${0.18 + rng() * 0.3})`;
-    ctx.lineWidth = 1 + rng() * 2.2;
-    for (const ox of [-512, 0, 512]) {
-      for (const oy of [-512, 0, 512]) {
-        ctx.beginPath();
-        ctx.moveTo(x + ox - len / 2, y + oy);
-        ctx.quadraticCurveTo(x + ox, y + oy - 3 - rng() * 3, x + ox + len / 2, y + oy + rng() * 2);
-        ctx.stroke();
-      }
-    }
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(SIZE / TILE, SIZE / TILE);
-  tex.anisotropy = 4;
-  return tex;
 }
 
 function mistTexture(): THREE.CanvasTexture {
@@ -68,8 +35,8 @@ function mistTexture(): THREE.CanvasTexture {
 }
 
 /**
- * The sea between the prison and the far shore: a dark sheet of rippled water that follows
- * the raft (its texture is pinned to the world, so it slides past), banks of sea mist to hide
+ * The sea between the prison and the far shore: a dark sheet of water that follows the
+ * raft (its waves are pinned to the world, so they slide past), banks of sea mist to hide
  * in from the search helicopters, and lit buoys along the way (each a checkpoint).
  */
 export class Sea {
@@ -77,8 +44,6 @@ export class Sea {
   readonly mist: MistBank[];
   readonly buoys: Buoy[];
   private readonly water: THREE.Mesh;
-  private readonly texture: THREE.CanvasTexture;
-  private readonly material: THREE.MeshStandardMaterial;
   private readonly mistSprites: THREE.Sprite[] = [];
   private readonly mistMaterial: THREE.SpriteMaterial;
   private readonly lamps: THREE.Sprite[] = [];
@@ -88,11 +53,8 @@ export class Sea {
    * strung out between them.
    */
   constructor(from: number, to: number) {
-    this.texture = waterTexture();
-    this.material = new THREE.MeshStandardMaterial({ color: 0xffffff, map: this.texture, roughness: 0.3, metalness: 0.25 });
-    this.water = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE).rotateX(-Math.PI / 2), this.material);
+    this.water = waterMesh(new THREE.PlaneGeometry(SIZE, SIZE).rotateX(-Math.PI / 2), waterMaterial({ deep: 0x1b3a42, clear: 2.2, chop: 1.7, foam: 0.8 }));
     this.water.position.y = SEA_LEVEL;
-    this.water.receiveShadow = true;
     this.group.add(this.water);
 
     // Banks of mist, alternating sides of the course, every 130 m or so (the beam of a helicopter can't see into one).
@@ -157,11 +119,9 @@ export class Sea {
   }
 
   /** Slides the water under `center` (the raft or the camera), ripples drifting, mist tinted to the sky. */
-  update(center: THREE.Vector3, time: number, water: THREE.Color, mist: THREE.Color): void {
+  update(center: THREE.Vector3, time: number, mist: THREE.Color): void {
     this.water.position.x = center.x;
     this.water.position.z = center.z;
-    this.texture.offset.set(center.x / TILE + time * 0.004, -center.z / TILE + time * 0.007);
-    this.material.color.copy(water);
     this.mistMaterial.color.copy(mist).multiplyScalar(1.15);
     const blink = Math.sin(time * 4) > 0.2 ? 1 : 0.25;
     for (const lamp of this.lamps) lamp.material.opacity = blink;

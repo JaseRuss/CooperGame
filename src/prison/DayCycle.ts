@@ -19,27 +19,24 @@ interface Look {
   dir: [number, number, number];
   fogNear: number;
   fogFar: number;
-  water: number;
 }
 
 /** Deep night, the first grey of dawn, the sky catching fire, then a clear pale morning. */
 const LOOKS: Look[] = [
-  { at: 0, sky: 0x070b18, fog: 0x080d1c, hemiSky: 0x6c84b8, hemiGround: 0x2a2c3a, hemi: 0.8, sun: 0x9fb6ff, sunLight: 1.3, dir: MOON, fogNear: 40, fogFar: 230, water: 0x143c5a },
-  { at: 0.4, sky: 0x1d2248, fog: 0x2a2a58, hemiSky: 0x8088c8, hemiGround: 0x3a3640, hemi: 0.7, sun: 0xff9a6a, sunLight: 1.4, dir: [70, 14, -50], fogNear: 50, fogFar: 270, water: 0x14304a },
-  { at: 0.7, sky: 0xc47a72, fog: 0xd69a82, hemiSky: 0xe8b8a8, hemiGround: 0x6a5648, hemi: 0.5, sun: 0xffb070, sunLight: 2.8, dir: [80, 22, -30], fogNear: 70, fogFar: 340, water: 0x2a4a62 },
-  { at: 1, sky: 0xa6c6ea, fog: 0xcdd6de, hemiSky: 0xdce8ff, hemiGround: 0x8a7a60, hemi: 0.35, sun: 0xffe2b0, sunLight: 4.2, dir: [50, 55, -20], fogNear: 90, fogFar: 420, water: 0x3a6a86 },
+  { at: 0, sky: 0x070b18, fog: 0x080d1c, hemiSky: 0x6c84b8, hemiGround: 0x2a2c3a, hemi: 0.8, sun: 0x9fb6ff, sunLight: 1.3, dir: MOON, fogNear: 40, fogFar: 230 },
+  { at: 0.4, sky: 0x1d2248, fog: 0x2a2a58, hemiSky: 0x8088c8, hemiGround: 0x3a3640, hemi: 0.7, sun: 0xff9a6a, sunLight: 1.4, dir: [70, 14, -50], fogNear: 50, fogFar: 270 },
+  { at: 0.7, sky: 0xc47a72, fog: 0xd69a82, hemiSky: 0xe8b8a8, hemiGround: 0x6a5648, hemi: 0.5, sun: 0xffb070, sunLight: 2.8, dir: [80, 22, -30], fogNear: 70, fogFar: 340 },
+  { at: 1, sky: 0xa6c6ea, fog: 0xcdd6de, hemiSky: 0xdce8ff, hemiGround: 0x8a7a60, hemi: 0.35, sun: 0xffe2b0, sunLight: 4.2, dir: [50, 55, -20], fogNear: 90, fogFar: 420 },
 ];
 
 /**
  * The whole bonus level is a night, until the dawn breaks as the raft reaches the shore. `set`
- * takes how far into the dawn it is (0 night, 1 full morning) and blends the sky, fog, lights
- * and the sea's colour, and fades the stars.
+ * takes how far into the dawn it is (0 night, 1 full morning) and blends the sky, fog and
+ * lights, and fades the stars.
  */
 export class DayCycle {
   /** Where the sun (or moon) sits relative to the player: the game puts its shadow-casting light here. */
   readonly sunOffset = new THREE.Vector3(30, 60, 20);
-  /** The sea's colour at this time of day. */
-  readonly waterColor = new THREE.Color(LOOKS[0].water);
   /** Scales how far the fog lets you see (low graphics pulls it in, so less is drawn). */
   fogScale = 1;
   /** How far into the dawn it is now. */
@@ -69,7 +66,6 @@ export class DayCycle {
     mix(this.hemi.color, from.hemiSky, to.hemiSky);
     mix(this.hemi.groundColor, from.hemiGround, to.hemiGround);
     mix(this.sun.color, from.sun, to.sun);
-    mix(this.waterColor, from.water, to.water);
     this.hemi.intensity = THREE.MathUtils.lerp(from.hemi, to.hemi, f);
     this.sun.intensity = THREE.MathUtils.lerp(from.sunLight, to.sunLight, f);
     this.fog.near = THREE.MathUtils.lerp(from.fogNear, to.fogNear, f) * this.fogScale;

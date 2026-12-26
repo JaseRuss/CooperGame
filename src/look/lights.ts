@@ -1,0 +1,183 @@
+import * as THREE from 'three';
+import { CHRISTMAS } from '../core/season';
+import { mulberry32 } from '../utils/rng';
+import { sharedSky, SKY_GLSL } from './skyColor';
+
+/**
+ * A shaft of light through hazy air. For an open cylinder or cone whose `uv.y` runs from 1 at the
+ * lamp to 0 at the far end (as three's do): it's brightest through the middle, where you're
+ * looking through most of it, melts away at the edges, and thins out along its length as it spreads.
+ * `reach` is how much is left at the end.
+ */
+export function beamMaterial(color: THREE.ColorRepresentation, opacity: number, reach = 0.25): THREE.MeshBasicMaterial {
+  const mat = new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true, fog: false });
+  mat.defines = { BEAM_REACH: reach.toFixed(3) };
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBeamNormal;\nvarying vec3 vBeamView;\nvarying float vBeam;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvBeamNormal = normalMatrix * normal;\nvBeamView = mvPosition.xyz;\nvBeam = 1.0 - uv.y;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBeamNormal;\nvarying vec3 vBeamView;\nvarying float vBeam;')
+      .replace('#include <opaque_fragment>', `float square = abs(dot(normalize(vBeamNormal), normalize(vBeamView)));
+diffuseColor.a *= square * square * (0.4 + 0.6 * square) * 1.9 * mix(1.0, BEAM_REACH, sqrt(clamp(vBeam, 0.0, 1.0))) * smoothstep(1.0, 0.86, vBeam + 0.1 * (1.0 - BEAM_REACH));
+// Right up against the glass it fades out rather than filling the picture.
+diffuseColor.a *= smoothstep(0.0, 6.0, length(vBeamView));
+#include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey = () => 'beam';
+  return mat;
+}
+
+/** A column of light standing on the ground to mark something, brightest at the foot. Its foot is at y 0. */
+export function lightColumn(radius: number, height: number, color: THREE.ColorRepresentation, opacity: number): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
+  const geometry = new THREE.CylinderGeometry(radius, radius, height, 20, 1, true).translate(0, height / 2, 0);
+  const uv = geometry.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
+  return new THREE.Mesh(geometry, beamMaterial(color, opacity, 0.12));
+}
+
+/** The pool of light a beam makes where it lands, on a circle: soft at the rim, with a hot middle. */
+export function poolMaterial(color: THREE.ColorRepresentation, opacity: number): THREE.MeshBasicMaterial {
+  const mat = new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPool;').replace('#include <project_vertex>', '#include <project_vertex>\nvPool = uv * 2.0 - 1.0;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vPool;')
+      .replace('#include <opaque_fragment>', 'float rim = length(vPool);\ndiffuseColor.a *= smoothstep(1.0, 0.72, rim) * (0.62 + 0.38 * smoothstep(0.8, 0.0, rim));\n#include <opaque_fragment>');
+  };
+  mat.customProgramCacheKey = () => 'pool';
+  return mat;
+}
+
+const BEHIND_CLOUDS = /* glsl */ `
+float clearOfCloud(vec3 ray) {
+  if (cloudy < 0.5) return 1.0;
+  float low = smoothstep(0.012, 0.075, ray.y);
+  return 1.0 - textureLod(cloudMap, panoramaAt(ray), 0.0).a * low;
+}`;
+
+/** A sky full of stars, on a dome of this radius: a few bright ones, and a dusting of faint ones, thickest along the Milky Way. */
+export function starField(count: number, radius: number): THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial> {
+  const rng = mulberry32(8128);
+  const at = new Float32Array(count * 3);
+  const look = new Float32Array(count * 4);
+  const pole = new THREE.Vector3(0.62, 0.35, -0.7).normalize();
+  const dir = new THREE.Vector3();
+  for (let i = 0; i < count; i++) {
+    do {
+      dir.set(rng() * 2 - 1, rng() * 1.04 - 0.02, rng() * 2 - 1);
+    } while (dir.lengthSq() > 1 || dir.lengthSq() < 0.01 || (dir.normalize(), i % 5 < 2 && Math.abs(dir.dot(pole)) > 0.05 + rng() * 0.22));
+    at.set([dir.x * radius, dir.y * radius, dir.z * radius], i * 3);
+    // Each step fainter there are about three times as many.
+    const bright = Math.min(1, 0.05 / (0.05 + rng()) ** 1.02);
+    const warm = rng();
+    look.set([1 - 0.22 * (1 - warm) ** 3, 0.93 - 0.08 * Math.abs(warm - 0.5), 1 - 0.35 * warm ** 4, bright], i * 4);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(at, 3));
+  geometry.setAttribute('look', new THREE.BufferAttribute(look, 4));
+  const stars = new THREE.Points(
+    geometry,
+    new THREE.ShaderMaterial({
+      uniforms: { ...sharedSky(), shown: { value: 1 }, tall: { value: 720 }, now: { value: 0 } },
+      vertexShader: /* glsl */ `
+        attribute vec4 look; uniform float tall; uniform float now; varying vec4 vLook; varying vec3 vRay;
+        void main() {
+          vec4 at = modelMatrix * vec4(position, 1.0);
+          vRay = normalize(position);
+          float twinkle = 1.0 + 0.35 * sin(now * (2.0 + look.a * 3.0) + position.x * 0.31 + position.z * 0.17) * (1.0 - vRay.y);
+          vLook = vec4(look.rgb, look.a * twinkle * smoothstep(-0.02, 0.16, vRay.y));
+          gl_Position = projectionMatrix * viewMatrix * at;
+          gl_PointSize = (2.0 + 2.6 * look.a) * max(tall / 1080.0, 0.75) + 0.6;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float shown; varying vec4 vLook; varying vec3 vRay;
+        ${SKY_GLSL}
+        ${BEHIND_CLOUDS}
+        void main() {
+          float r = length(gl_PointCoord - 0.5) * 2.0;
+          float a = exp(-r * r * 4.5) * smoothstep(1.0, 0.7, r);
+          gl_FragColor = vec4(vLook.rgb * (0.05 + vLook.a * 1.1), a * shown * clearOfCloud(normalize(vRay)));
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
+  const size = new THREE.Vector4();
+  stars.onBeforeRender = (renderer) => {
+    renderer.getCurrentViewport(size);
+    stars.material.uniforms.tall.value = size.w;
+    stars.material.uniforms.now.value = performance.now() / 1000;
+    stars.material.uniformsNeedUpdate = true;
+  };
+  stars.frustumCulled = false;
+  return stars;
+}
+
+/** The moon, a few days off full: seas, craters and rays on it, and a ring of lit haze round it. `size` is across the haze. */
+export function moonDisc(size: number): THREE.Sprite {
+  const N = 384;
+  const rng = mulberry32(1969);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = N;
+  const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+  const image = ctx.createImageData(N, N);
+  const grid = new Float32Array(64 * 64).map(() => rng());
+  const noise = (x: number, y: number) => {
+    const i = Math.floor(x);
+    const j = Math.floor(y);
+    const f = (t: number) => t * t * (3 - 2 * t);
+    const g = (a: number, b: number) => grid[(((b % 64) + 64) % 64) * 64 + (((a % 64) + 64) % 64)];
+    const u = f(x - i);
+    const v = f(y - j);
+    return (g(i, j) * (1 - u) + g(i + 1, j) * u) * (1 - v) + (g(i, j + 1) * (1 - u) + g(i + 1, j + 1) * u) * v;
+  };
+  // Where the dark seas are (across, up, radius), much as you'd see them.
+  const seas = [[-0.42, 0.38, 0.34], [0.16, 0.42, 0.22], [0.36, 0.2, 0.24], [0.62, 0.3, 0.13], [-0.55, -0.02, 0.36], [-0.2, -0.32, 0.22], [0.52, -0.04, 0.2], [0.02, 0.16, 0.14]];
+  const craters = Array.from({ length: 70 }, () => [rng() * 1.8 - 0.9, rng() * 1.8 - 0.9, 0.012 + rng() ** 3 * 0.07]);
+  const RADIUS = 0.34; // of the picture's half width
+  for (let j = 0, o = 0; j < N; j++) for (let i = 0; i < N; i++, o += 4) {
+    const x = ((i + 0.5) / N * 2 - 1) / RADIUS;
+    const y = (1 - ((j + 0.5) / N) * 2) / RADIUS;
+    const r = Math.hypot(x, y);
+    let level = 0;
+    if (r < 1.03) {
+      let sea = 0;
+      const rough = noise(x * 5 + 20, y * 5 + 20) * 0.6 + noise(x * 13 + 7, y * 13 + 7) * 0.4 - 0.5;
+      for (const [sx, sy, sr] of seas) sea = Math.max(sea, THREE.MathUtils.smoothstep(sr - Math.hypot(x - sx, y - sy) + rough * 0.18, -0.03, 0.09));
+      level = 0.82 - sea * 0.36 + (noise(x * 24 + 3, y * 24 + 3) - 0.5) * 0.12 + rough * 0.1;
+      for (const [cx, cy, cr] of craters) {
+        const d = Math.hypot(x - cx, y - cy) / cr;
+        if (d < 1.3) level += (d < 0.85 ? -0.05 : 0.1 * (1.3 - d)) * (1 - sea * 0.6);
+      }
+      // The young crater in the south, and its rays.
+      const tx = x + 0.12;
+      const ty = y + 0.68;
+      const td = Math.hypot(tx, ty);
+      level += 0.16 * Math.exp(-td * 2.2) * (0.35 + 0.65 * noise(Math.atan2(ty, tx) * 5 + 30, 4)) + (td < 0.05 ? 0.1 : 0);
+      const z = Math.sqrt(Math.max(0, 1 - r * r));
+      level *= THREE.MathUtils.smoothstep(x * -0.5 + z * 0.86 + 0.1, 0, 0.35) * (0.8 + 0.2 * z);
+      level *= THREE.MathUtils.smoothstep(1.02 - r, 0, 0.025);
+    }
+    const halo = 0.2 * Math.exp(-Math.max(0, r - 1) * 2.6) * THREE.MathUtils.smoothstep(1 / RADIUS - r, 0, 1.2);
+    const c = Math.min(1, Math.max(0, level) + halo * (level > 0.05 ? 0.2 : 1));
+    image.data.set([c * 250, c * 252, c * 255, 255], o);
+  }
+  ctx.putImageData(image, 0, 0);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map, color: new THREE.Color(1.35, 1.35, CHRISTMAS ? 1.4 : 1.35), fog: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending });
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, sharedSky());
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRay;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvRay = (vec4(mvPosition.xyz, 0.0) * viewMatrix).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vRay;\n${SKY_GLSL}\n${BEHIND_CLOUDS}`)
+      .replace('#include <opaque_fragment>', 'diffuseColor.a *= clearOfCloud(normalize(vRay));\n#include <opaque_fragment>');
+  };
+  const moon = new THREE.Sprite(mat);
+  moon.scale.setScalar(size);
+  return moon;
+}

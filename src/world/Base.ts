@@ -539,10 +539,12 @@ export class HomeBase {
     star.rotation.x = -Math.PI / 2;
     star.rotation.z = -this.gateAngle - Math.PI / 2; // point the star at the gate
     star.position.y = PAD_TOP + 0.02;
+    star.receiveShadow = true;
     this.root.add(star);
     const circle = new THREE.Mesh(new THREE.RingGeometry(12.5, 13.6, 64), white);
     circle.rotation.x = -Math.PI / 2;
     circle.position.y = PAD_TOP + 0.02;
+    circle.receiveShadow = true;
     this.root.add(circle);
 
     // A flat glowing stripe marks the repair zone (a raised ring would poke through the tracks).

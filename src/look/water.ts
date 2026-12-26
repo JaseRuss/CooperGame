@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CHRISTMAS } from '../core/season';
 import type { Lens } from './Lens';
 import { lookTime, TOY_NOISE } from './shader';
-import { SKY_GLSL } from './skyColor';
+import { sharedSky, SKY_GLSL } from './skyColor';
 
 export interface WaterLook {
   /** What it looks like where it's too deep to see the bottom. */
@@ -20,14 +20,15 @@ export interface WaterLook {
    * geometry gives for each corner as `bed` (metres).
    */
   bed?: boolean;
+  /** How far to pull it toward the camera, where it lies on the ground (as `polygonOffset`). */
+  offset?: number;
 }
 
-/** What all the water on a level shares: the sky it reflects, and the picture behind it. Set by the Atmosphere. */
+/** What all the water on a level shares: the picture behind it. Set by the Atmosphere. */
 const shared: { lens: Lens | null; uniforms: Record<string, THREE.IUniform> } = { lens: null, uniforms: {} };
-export function fillWater(lens: Lens, sky: Record<string, THREE.IUniform>): void {
+export function fillWater(lens: Lens): void {
   shared.lens = lens;
   shared.uniforms = {
-    ...sky,
     seen: lens.grabbed.color,
     seenDepth: lens.grabbed.depth,
     seenSize: lens.grabbed.size,
@@ -234,6 +235,7 @@ export function waterMaterial(look: WaterLook = {}): THREE.ShaderMaterial {
     uniforms: {
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
       ...(mist ? { mist } : {}),
+      ...sharedSky(),
       ...shared.uniforms,
       deep: { value: new THREE.Color(look.deep ?? 0x24423c) },
       clearness: { value: look.clear ?? 1.6 },
@@ -243,6 +245,7 @@ export function waterMaterial(look: WaterLook = {}): THREE.ShaderMaterial {
     },
     transparent: true,
     fog: true,
+    ...(look.offset ? { polygonOffset: true, polygonOffsetFactor: look.offset, polygonOffsetUnits: look.offset } : {}),
   });
   return mat;
 }

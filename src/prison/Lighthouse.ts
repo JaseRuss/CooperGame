@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { PartBuilder } from '../utils/modelKit';
+import { beamMaterial } from '../look/lights';
 import { plastic } from '../utils/plastic';
 
 const HEIGHT = 20;
@@ -43,7 +44,7 @@ export class Lighthouse {
     // Two long soft beams out from the lantern, opposite each other.
     const beam = new THREE.CylinderGeometry(0.4, 14, 1, 16, 1, true).translate(0, -0.5, 0).rotateX(-Math.PI / 2).scale(1, 1, 320);
     for (const dir of [0, Math.PI]) {
-      const m = new THREE.MeshBasicMaterial({ color: 0xfff4d0, transparent: true, opacity: 0.045, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+      const m = beamMaterial(0xfff4d0, 0.05, 0);
       const mesh = new THREE.Mesh(beam, m);
       mesh.rotation.y = dir;
       mesh.frustumCulled = false;
@@ -63,7 +64,7 @@ export class Lighthouse {
   update(dt: number, day: number): void {
     this.beams.rotation.y += dt * 0.35;
     const on = 1 - THREE.MathUtils.smoothstep(day, 0.25, 0.8);
-    for (const m of this.materials) m.opacity = 0.045 * on;
+    for (const m of this.materials) m.opacity = 0.05 * on;
     this.beams.visible = on > 0.01 && !this.lite;
     (this.lantern.material as THREE.MeshBasicMaterial).color.set(on > 0.3 ? 0xfff0b0 : 0xb8b4a0);
   }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PartBuilder, tubeX, tubeZ } from '../utils/modelKit';
 import { plastic, shade } from '../utils/plastic';
 import { WATER_GROUPS } from '../prison/groups';
@@ -12,6 +13,7 @@ import { frost, SLUSH, SNOW } from '../look/ground';
 import type { Spot as Turf } from '../look/Meadow';
 import { groundDetail } from '../look/shader';
 import { addShelter } from '../look/Snowfall';
+import { waterMaterial, waterMesh } from '../look/water';
 import { fieldGun, gunPit, machineGun } from './Guns';
 import {
   AID_POST, AMMO_DUMP, BANK, CELL, DEPTH, DUGOUTS, ENEMY_GUN, ENTRANCES, FRONT, GUN, HOLES, MG_STEP, NESTS, NX, NZ, RACK_STEP, SCENERY_HALF, SIDE_WALL, STEP_H, STEP_HALF,
@@ -725,12 +727,10 @@ function buildNoMansLand(scene: THREE.Scene, d: Dressing, solids: Solids, rng: (
     if (s.h > 2.4) d.add(trunk, bark, place(s.x + 0.5, y + s.h * 0.7, s.z, rng() * 6, 0, -0.9, s.r * 0.35, 1.4, s.r * 0.35));
     if (Math.abs(s.x) < SIDE_WALL) solids.cylinder(s.x, s.z, s.r, s.h, y - 0.3);
   }
-  // Water in the bottoms of the deepest holes (ice, at Christmas).
-  const water = new THREE.MeshStandardMaterial(CHRISTMAS ? { color: 0x9fb4c0, roughness: 0.18, metalness: 0 } : { color: 0x3b3a2a, roughness: 0.06, metalness: 0 });
-  const pool = new PartBuilder();
-  const disc = new THREE.CircleGeometry(1, 22).rotateX(-Math.PI / 2);
-  HOLES.filter((h, i) => h.r > 4 && i % 5 < 3 && zoneOf(h.x, h.z) === 2).forEach((h) => pool.add(disc, water, h.x, heightAt(h.x, h.z) + h.deep * 0.24, h.z, 0, 0, 0, h.r * 0.62, 1, h.r * 0.62));
-  pool.buildInto(scene, false, true);
+  // Water in the bottoms of the deepest holes (skinned with ice, at Christmas).
+  const disc = new THREE.CircleGeometry(1, 26).rotateX(-Math.PI / 2);
+  const pools = HOLES.filter((h, i) => h.r > 4 && i % 5 < 3 && zoneOf(h.x, h.z) === 2).map((h) => disc.clone().scale(h.r * 0.8, 1, h.r * 0.8).translate(h.x, heightAt(h.x, h.z) + h.deep * 0.24, h.z));
+  scene.add(waterMesh(mergeGeometries(pools), waterMaterial({ deep: 0x4a3f28, clear: 0.35, chop: 0.16 })));
   // The wreck.
   const tank = wreck();
   const at = grounded(WRECK, -0.35);

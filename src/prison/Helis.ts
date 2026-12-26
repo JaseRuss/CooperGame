@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createGunshipModel } from '../entities/HelicopterEnemy';
 import { ARMY_TAN } from '../utils/plastic';
 import { SEA_LEVEL } from './Sea';
+import { beamMaterial, poolMaterial } from '../look/lights';
 
 /** How high they fly, and how big a pool of light a searchlight throws on the water. */
 const ALTITUDE = 44;
@@ -82,8 +83,6 @@ export class SearchHelis {
   private readonly lastKnown = new THREE.Vector3();
   private time = 0;
   private readonly tmp = new THREE.Vector3();
-  private readonly beamMaterial = new THREE.MeshBasicMaterial({ color: WHITE, transparent: true, opacity: 0.055, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide, fog: false });
-  private readonly poolMaterial = new THREE.MeshBasicMaterial({ color: WHITE, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending });
 
   /** `start` and `end` are the z of the jetty and of the far beach. */
   constructor(private readonly start: number, private readonly end: number) {
@@ -96,8 +95,8 @@ export class SearchHelis {
     beats.forEach((beat, index) => {
       const { root, mainRotor, tailRotor } = createGunshipModel(ARMY_TAN);
       root.scale.setScalar(0.9);
-      const beam = new THREE.Mesh(beamGeometry, this.beamMaterial.clone());
-      const pool = new THREE.Mesh(poolGeometry, this.poolMaterial.clone());
+      const beam = new THREE.Mesh(beamGeometry, beamMaterial(WHITE, 0.055, 0.4));
+      const pool = new THREE.Mesh(poolGeometry, poolMaterial(WHITE, 0.2));
       beam.frustumCulled = false;
       const light = new THREE.SpotLight(0xfff0c8, 0, 120, 0.2, 0.5, 1.2);
       this.group.add(root, beam, pool, light, light.target);

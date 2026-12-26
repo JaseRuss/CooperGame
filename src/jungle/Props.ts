@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { AssetLibrary, AssetGroup } from '../world/AssetLibrary';
 import { PartBuilder, sandbagGeometry, tubeZ } from '../utils/modelKit';
+import { lightColumn } from '../look/lights';
 import { plastic, shade } from '../utils/plastic';
 import { CHRISTMAS } from '../core/season';
 import { christmasTree, festiveMesh, put, snowman } from '../look/festive';
@@ -213,11 +214,8 @@ export function placeHut(assets: AssetLibrary, group: AssetGroup, name: string, 
 
 /** A column of light over something to find, visible through the trees. */
 export function beacon(scene: THREE.Scene, x: number, z: number, color = 0xffc040): THREE.Mesh {
-  const m = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.7, 0.7, 70, 10, 1, true),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide }),
-  );
-  m.position.set(x, 35, z);
+  const m = lightColumn(0.9, 70, color, 0.45);
+  m.position.set(x, 0, z);
   scene.add(m);
   return m;
 }
