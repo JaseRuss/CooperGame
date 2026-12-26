@@ -309,7 +309,14 @@ export function lightPool(lamp: THREE.Vector3, reach: number, color: THREE.Color
       varying float vOn;
       void main() {
         float d = length(vAt);
-        gl_FragColor = vec4(color * vOn * strength / pow(1.0 + 5.5 * d * d, 1.5) * (1.0 - smoothstep(0.5, 1.0, d)), 1.0);
+        vec3 light = color * vOn * strength / pow(1.0 + 5.5 * d * d, 1.5) * (1.0 - smoothstep(0.5, 1.0, d));
+        #ifdef TONE_MAPPING
+          // On Low it's drawn straight to the screen, where nothing can be more than doubled: keep within that, or
+          // each colour in it would stop short at a different place, in rings.
+          float most = max(light.r, max(light.g, light.b));
+          light = mix(light / max(most, 0.001), vec3(1.0), 0.15) * (1.0 - exp(-most));
+        #endif
+        gl_FragColor = vec4(light, 1.0);
       }`,
     }),
   );
