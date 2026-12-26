@@ -132,5 +132,5 @@ export function stringLights(root: THREE.Object3D, tall = false): void {
   }
   const points = ring(eaves, 12);
   if (tall) for (const f of [0.3, 0.52]) points.push(...ring(bounds.min.y + (eaves - bounds.min.y) * f, 9));
-  attach(root, bulbs(points, wide * 0.0125), bounds);
+  attach(root, bulbs(points, wide * 0.0095), bounds);
 }

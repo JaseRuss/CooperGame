@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { TownData, Pt } from './TownData';
-import { roadMaterial } from '../look/ground';
+import { pavedMaterial, roadMaterial } from '../look/ground';
 
 const FOOT = new Set(['footway', 'path', 'cycleway', 'steps', 'pedestrian', 'track']);
 /** Metres of road each repeat of a texture covers, along the road. */
@@ -169,7 +169,15 @@ export class TownRoads {
         paves.add(r.pts, -h, -h - PAVEMENT, 2, 0.07 + stagger, PAVE_TILE);
       }
     });
-    for (const [s, mat] of [[paves, surface(pavement(), -2)], ...[...kinds.values()].map((k) => [k.strips, k.material] as const)] as [Strips, THREE.Material][]) {
+    // Driveways: brick paving, or tarmac.
+    const under = { polygonOffset: true, polygonOffsetFactor: -0.1, polygonOffsetUnits: -1 };
+    const bricks = new Strips(town);
+    const tarred = new Strips(town);
+    town.driveways.forEach((d, i) => {
+      const half = d.paved ? 1.6 : 1.7;
+      (d.paved ? bricks : tarred).add([d.a, d.b], -half, half, 3, 0.036 + (i % 5) * 0.003);
+    });
+    for (const [s, mat] of [[bricks, pavedMaterial(0.24, { color: 0x7a5a4d, ...under })], [tarred, roadMaterial(3.2, { tarmac: 0x5a5956, line: 0, edges: false, ragged: 0.12 }, under)], [paves, surface(pavement(), -2)], ...[...kinds.values()].map((k) => [k.strips, k.material] as const)] as [Strips, THREE.Material][]) {
       const m = s.mesh(mat);
       if (m) this.group.add(m);
     }

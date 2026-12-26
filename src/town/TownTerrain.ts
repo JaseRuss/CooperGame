@@ -231,15 +231,6 @@ export class TownTerrain {
         poly(a.pts);
         ctx.fillStyle = (CHRISTMAS ? SNOWY_COLOR : AREA_COLOR)[kind];
         ctx.fill();
-        if (kind === 'basin') {
-          // A damp, reedy bottom inside the grassy banks.
-          ctx.save();
-          ctx.clip();
-          ctx.strokeStyle = 'rgba(70,95,50,0.55)';
-          ctx.lineWidth = 9 * s;
-          ctx.stroke();
-          ctx.restore();
-        }
         if (kind === 'garden' || kind === 'school') {
           ctx.strokeStyle = 'rgba(40,60,20,0.25)';
           ctx.lineWidth = Math.max(1, 0.4 * s);
@@ -260,7 +251,7 @@ export class TownTerrain {
       ctx.moveTo(...px(d.a));
       ctx.lineTo(...px(d.b));
       ctx.strokeStyle = d.paved ? '#a0634c' : '#77736c';
-      ctx.lineWidth = 3.2 * s;
+      ctx.lineWidth = 2.4 * s; // (just to keep the grass off: what you see is laid on top, in Roads.ts)
       ctx.stroke();
     }
     // Paths and steps (packed gravel), then the roads with their pavements.

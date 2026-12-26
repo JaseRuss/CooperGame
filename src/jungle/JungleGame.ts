@@ -1071,7 +1071,7 @@ export class JungleGame {
 
   private updateAtmosphere(): void {
     const p = this.player.position;
-    this.sun.position.set(p.x - 30, 70, p.z + 25);
+    this.sun.position.set(p.x - 45, CHRISTMAS ? 38 : 70, p.z + 37);
     this.sun.target.position.set(p.x, 0, p.z);
     this.sun.target.updateMatrixWorld();
   }

@@ -332,7 +332,7 @@ export const WOODLAND: Species[] = [
   broad('oak', 0.8, { seed: 3, tall: 11, crown: { width: 10, depth: 9 }, trunk: { radius: 0.4, bark: 'oak', lean: 0.03 }, spray: 'oak', clumps: 24, clump: 3, cards: 16, card: 1.75, flat: 0.35, rise: 0.16 }),
   broad('oak-old', 0.76, { seed: 11, tall: 10.5, crown: { width: 11.6, depth: 8.2 }, trunk: { radius: 0.5, bark: 'oak', lean: 0.05 }, spray: 'oak', clumps: 25, clump: 3, cards: 16, card: 1.8, flat: 0.5, rise: 0.16, tint: 0xf2f0d8 }),
   broad('birch', 0.86, { seed: 7, tall: 12, crown: { width: 5.6, depth: 9.4 }, trunk: { radius: 0.2, bark: 'birch', lean: 0.05, flare: 0.4 }, spray: 'birch', clumps: 18, clump: 2.1, cards: 14, card: 1.35, flat: 0.2, rise: 0.12 }),
-  species('spruce', 0.96, 5, (g, d) => spruce(g, { seed: 5, tall: 14, wide: 6.2, whorls: 21, bare: 0.07 }, d), { trim: 'star', sway: 0.009 }),
+  species('spruce', 0.96, 5, (g, d) => spruce(g, { seed: 5, tall: 14, wide: 6.2, whorls: 21, bare: 0.07 }, d), { trim: 'star', sway: 0.009, snow: 0.62 }),
   broad('pine', 0.92, { seed: 9, tall: 13, crown: { width: 6.6, depth: 6 }, trunk: { radius: 0.3, bark: 'pine', lean: 0.05, flare: 0.35 }, spray: 'pine', clumps: 14, clump: 2.5, cards: 13, card: 1.5, flat: 0.7, rise: 0.1 }, { sway: 0.01 }),
 ];
 

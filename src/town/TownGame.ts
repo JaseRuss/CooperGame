@@ -8,6 +8,7 @@ import { Sound } from '../audio/Sound';
 import { ImpactEffects } from '../combat/ImpactEffects';
 import { JamCannon } from '../combat/JamCannon';
 import { loadSettings, saveSettings, AIM_SPEED_SCALE, GRAPHICS_QUALITY, type Settings } from '../core/Settings';
+import { CHRISTMAS } from '../core/season';
 import { Atmosphere } from '../look/Atmosphere';
 import { builtOver } from '../look/cover';
 import { MISSION, levelNumber, nextMission, startMission } from '../core/config';
@@ -1329,7 +1330,8 @@ export class TownGame {
     this.impacts.update(dt);
     this.updateTracers(dt);
     const p = this.player.position;
-    this.sun.position.set(p.x - 40, p.y + 90, p.z + 30);
+    // Low over the hills in winter, which shows every drift, and halfway up otherwise.
+    this.sun.position.set(p.x - 66, p.y + (CHRISTMAS ? 47 : 84), p.z + 50);
     this.sun.target.position.set(p.x, p.y, p.z);
     this.sun.target.updateMatrixWorld();
     this.mapAge += dt;

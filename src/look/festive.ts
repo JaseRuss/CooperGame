@@ -145,7 +145,13 @@ export function glassBall(r: number, at: THREE.Vector3, color: PaintColor): THRE
 
 /** A bulb on every point, in turn through the colours, twinkling. */
 export function bulbs(points: THREE.Vector3[], r: number, colors: PaintColor[] = LIGHTS): Parts {
-  return points.map((p, i) => paint(new THREE.OctahedronGeometry(r, 0), colors[i % colors.length], twinkle(i * 0.38)).translate(p.x, p.y, p.z));
+  return points.map((p, i) => {
+    // Eight triangles each, shaded as if it were round, and a bit taller than it's wide.
+    const g = new THREE.OctahedronGeometry(r, 0);
+    (g.attributes.normal as THREE.BufferAttribute).copy(g.attributes.position as THREE.BufferAttribute);
+    g.normalizeNormals();
+    return paint(g.scale(0.82, 1.15, 0.82), colors[i % colors.length], twinkle(i * 0.38)).translate(p.x, p.y, p.z);
+  });
 }
 
 /** Points along a string hung between two posts, sagging by `sag`, about `gap` apart. */
