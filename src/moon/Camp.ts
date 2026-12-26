@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { solarPanel, turningDish } from '../world/mast';
 import { PartBuilder } from '../utils/modelKit';
-import { plastic, shade } from '../utils/plastic';
+import { plastic } from '../utils/plastic';
 import { createPoseFigure, CARRY_CRATE_AT, type Pose } from '../entities/Soldier';
 import { mulberry32 } from '../utils/rng';
-import { dome, tube, WHITE, STEEL, DARK } from '../world/MoonBase';
+import { WHITE, STEEL, DARK } from '../world/MoonBase';
+import { airTent, dome, flagStuff, landingPad, markerPost, pallet, porthole, tube } from '../world/moonBuildings';
 import { makeCrate, MOON_G } from './Buggy';
 import { approach, DROP_DISTANCE, DROP_RADIUS, CRATES_NEEDED, type Faction } from './Layout';
 import { CHRISTMAS } from '../core/season';
@@ -113,7 +114,7 @@ export class Camp {
   private readonly stacked: THREE.Object3D[] = [];
   private readonly hoppers: Hopper[] = [];
   private readonly pieces: Piece[] = [];
-  private readonly glass = new THREE.MeshStandardMaterial({ color: 0xffe2a0, emissive: 0xffc860, emissiveIntensity: 0.05 });
+  private readonly glass = porthole(0.05);
   private readonly buildGroup = new THREE.Group();
   private flag!: THREE.Mesh;
   private flagPole!: THREE.Object3D;
@@ -137,53 +138,51 @@ export class Camp {
 
     const color = faction.color;
     const p = new PartBuilder();
-    const canvas = plastic(color);
-    const canvasDark = plastic(shade(color, 0.7));
-    const wood = plastic(0x8b5e38);
     const steel = plastic(STEEL);
-    const white = plastic(WHITE);
 
-    // Tents: a canvas pyramid on a pole each.
+    // Tents, facing the road.
     for (const [x, z, r] of [[-11, -7, 0.4], [10, -9, -0.3], [-1, -15, 0.1], [-17, -17, 0.8]]) {
       const t = new PartBuilder();
-      t.add(new THREE.ConeGeometry(3, 3, 4).rotateY(Math.PI / 4), canvas, 0, 1.5, 0, 0, r, 0, 1, 1, 1.3);
-      t.add(new THREE.BoxGeometry(0.14, 3.3, 0.14), wood, 0, 1.6, 0);
-      t.add(new THREE.BoxGeometry(2.4, 0.1, 3), canvasDark, 0, 0.05, 0, 0, r);
+      airTent(t, color);
       const g = new THREE.Group();
       t.buildInto(g);
       g.position.set(x, 0, z);
+      g.rotation.y = r;
       this.tents.add(g);
     }
     // Supplies already unpacked, and a little flag on a pole.
-    for (const [x, z] of [[8, -2], [9.2, 0.4], [-8, 1]]) p.add(new THREE.BoxGeometry(1.1, 1.1, 1.1), canvasDark, x, 0.55, z, 0, x);
+    for (const [x, z] of [[8, -2], [9.2, 0.4], [-8, 1]]) {
+      const crate = makeCrate(color);
+      crate.position.set(x, 0.47, z);
+      crate.rotation.y = x;
+      this.group.add(crate);
+    }
     p.add(new THREE.CylinderGeometry(0.07, 0.07, 6, 6), steel, -5, 3, 4);
     // The pallet the crates land on, with a low rail round three sides.
-    const pallet = this.localToLocalPallet();
-    p.add(new THREE.BoxGeometry(5, 0.3, 2), wood, pallet.x, 0.15, pallet.z);
+    const spot = this.localToLocalPallet();
+    pallet(p, spot.x, spot.z, 5, 2, 0.3);
     p.buildInto(this.group);
-    const smallFlag = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.4, 6, 1).translate(1.1, 0, 0), new THREE.MeshStandardMaterial({ map: armyFlag(color), side: THREE.DoubleSide }));
+    const smallFlag = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.4, 6, 1).translate(1.1, 0, 0), flagStuff(armyFlag(color)));
     smallFlag.position.set(-5, 5.3, 4);
     this.group.add(smallFlag);
     this.group.add(this.tents);
 
     // The signal: a beam of the army's colour that can be seen from the main base, and a ring on the ground.
     this.beacon = lightColumn(1.9, 170, color, 0.35);
-    this.beacon.position.set(pallet.x, 0, pallet.z);
+    this.beacon.position.set(spot.x, 0, spot.z);
     this.group.add(this.beacon);
     this.ring = new THREE.Mesh(
       new THREE.RingGeometry(DROP_RADIUS - 0.7, DROP_RADIUS, 48).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }),
     );
-    this.ring.position.set(pallet.x, 0.3, pallet.z);
+    this.ring.position.set(spot.x, 0.3, spot.z);
     this.group.add(this.ring);
     this.posts = new THREE.Group();
     const pp = new PartBuilder();
+    const lamp = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 2.4 });
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      const x = pallet.x + Math.cos(a) * DROP_RADIUS;
-      const z = pallet.z + Math.sin(a) * DROP_RADIUS;
-      pp.add(new THREE.CylinderGeometry(0.14, 0.18, 1.8, 6), i % 2 ? white : canvas, x, 0.9, z);
-      pp.add(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.9 }), x, 1.9, z);
+      markerPost(pp, spot.x + Math.cos(a) * DROP_RADIUS, spot.z + Math.sin(a) * DROP_RADIUS, color, lamp);
     }
     pp.buildInto(this.posts);
     this.group.add(this.posts);
@@ -222,7 +221,7 @@ export class Camp {
       this.group.add(
         festiveMesh([
           ...put(christmasTree(6.5, index + 1), 16, 0, 14),
-          ...put(presents(4, 0.8, 0.8, index + 5), pallet.x + 3.8, 0, pallet.z),
+          ...put(presents(4, 0.8, 0.8, index + 5), spot.x + 3.8, 0, spot.z),
         ]),
       );
     }
@@ -289,7 +288,6 @@ export class Camp {
   private makeBuild(): void {
     const color = this.faction.color;
     const g = this.buildGroup;
-    const concrete = plastic(0x8d8a82);
     const accent = plastic(color);
     const steel = plastic(STEEL);
     const dark = plastic(DARK);
@@ -298,8 +296,7 @@ export class Camp {
       obj.visible = false;
       // The domes' windows share one material, so they can all light up together.
       obj.traverse((o) => {
-        const m = o instanceof THREE.Mesh ? (o.material as THREE.MeshStandardMaterial) : null;
-        if (m && m.emissive && m.emissiveIntensity === 0.9 && m.color.getHex() === 0xffe2a0) (o as THREE.Mesh).material = this.glass;
+        if (o instanceof THREE.Mesh && !Array.isArray(o.material) && o.material.name === 'porthole') o.material = this.glass;
       });
       g.add(obj);
       this.pieces.push({ obj, t0, t1, kind, dust: dustSize, started: false, height });
@@ -312,22 +309,17 @@ export class Camp {
       grp.position.set(x, 0, z);
       return grp;
     };
-    const glassDome = (r: number, porchYaw: number) => (p: PartBuilder) => {
-      dome(p, 0, 0, r, porchYaw);
-      p.add(new THREE.TorusGeometry(r * 0.99, 0.35, 6, 48).rotateX(Math.PI / 2), accent, 0, 1.3 + r * 0.15, 0);
-      p.add(new THREE.SphereGeometry(r * 0.2, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), accent, 0, 1.3 + r * 0.97, 0);
-    };
+    const house = (r: number, porchYaw: number) => (p: PartBuilder) => dome(p, 0, 0, r, porchYaw, color);
 
     // The landing pad: concrete with the army's colour round its rim.
     const pad = piece((p) => {
-      p.add(new THREE.CylinderGeometry(19, 19.5, 0.5, 36), concrete, 0, 0.25, 0);
-      p.add(new THREE.TorusGeometry(18.2, 0.35, 6, 48).rotateX(Math.PI / 2), accent, 0, 0.55, 0);
+      landingPad(p, 0, 0, 19, 0.5, color, false);
     }, 0, 0);
     add(pad, 1.6, 2.8, 'rise', 0);
     // The main dome, and a small one either side joined by tubes.
-    add(piece(glassDome(10.5, 0), 0, -3), 3.0, 5.6, 'rise', 9);
-    const domeL = piece(glassDome(6, Math.PI * 0.3), -19, -9);
-    const domeR = piece(glassDome(6.5, -Math.PI * 0.3), 19, -11);
+    add(piece(house(10.5, 0), 0, -3), 3.0, 5.6, 'rise', 9);
+    const domeL = piece(house(6, Math.PI * 0.3), -19, -9);
+    const domeR = piece(house(6.5, -Math.PI * 0.3), 19, -11);
     add(domeL, 5.2, 7.0, 'rise', 6);
     add(domeR, 5.8, 7.6, 'rise', 6);
     const tubeFrom = (ax: number, az: number, bx: number, bz: number) => {
@@ -385,7 +377,7 @@ export class Camp {
       p.add(new THREE.SphereGeometry(0.4, 10, 8), plastic(0xe8c23f), 0, 14.2, 0);
     }, 12, 10);
     add(this.flagPole, 9.8, 10.6, 'rise', 0);
-    this.flag = new THREE.Mesh(new THREE.PlaneGeometry(5, 3.1, 10, 1).translate(2.5, 0, 0), new THREE.MeshStandardMaterial({ map: armyFlag(color), side: THREE.DoubleSide }));
+    this.flag = new THREE.Mesh(new THREE.PlaneGeometry(5, 3.1, 10, 1).translate(2.5, 0, 0), flagStuff(armyFlag(color)));
     this.flag.position.set(12.2, 2, 10);
     this.flag.visible = false;
     g.add(this.flag);

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { dish, facing } from '../world/mast';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { signLetters } from '../world/letters';
 import { PartBuilder, loftGeometry, tubeX, tubeZ } from '../utils/modelKit';
 import { plastic, shade, ARMY_GREEN } from '../utils/plastic';
 import { createCheeringFigure } from '../entities/Soldier';
@@ -50,6 +52,55 @@ export interface BuggyEvents {
   bumped: number;
 }
 
+const soft = (w: number, h: number, d: number, r = 0.03, round = 2) => new RoundedBoxGeometry(w, h, d, round, Math.min(r, Math.min(w, h, d) * 0.49));
+
+/** A flat five-pointed star, `r` to its points, lying on the ground and pointing to +Z. */
+function star(r: number, thick: number): THREE.BufferGeometry {
+  const shape = new THREE.Shape(Array.from({ length: 10 }, (_, i) => {
+    const a = (i / 10) * Math.PI * 2;
+    return new THREE.Vector2(Math.sin(a), Math.cos(a)).multiplyScalar(i % 2 ? r * 0.42 : r);
+  }));
+  return new THREE.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false }).rotateX(-Math.PI / 2).rotateY(Math.PI);
+}
+
+/**
+ * A mudguard, pressed out of one sheet: `wide` across, bent round a wheel whose axle is at the
+ * origin, crowned in the middle with its edges rolled under, and flicked up a little at the tail.
+ */
+function mudguard(wide: number, r: number): THREE.BufferGeometry {
+  // Across it: [from the middle, how far below the crown], outside then back along the inside.
+  const outside: [number, number][] = [[-1, 0.13], [-1.02, 0.08], [-0.97, 0.035], [-0.86, 0.014], [-0.45, 0.003], [0, 0], [0.45, 0.003], [0.86, 0.014], [0.97, 0.035], [1.02, 0.08], [1, 0.13]];
+  const section = [...outside, ...outside.map(([x, d]): [number, number] => [x * 0.955, d + 0.028 - (d > 0.1 ? 0.028 : 0)]).reverse()];
+  const [pos, index]: number[][] = [[], []];
+  const steps = 26;
+  const n = section.length;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const a = THREE.MathUtils.lerp(-1.08, 1.02, t);
+    const flick = 0.07 * Math.max(0, (Math.abs(a) - 0.72) / 0.36) ** 2;
+    for (const [x, d] of section) {
+      const rr = r + flick - d;
+      pos.push((x * wide) / 2, Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    if (i) for (let k = 0; k < n; k++) {
+      const [a0, a1, b0, b1] = [(i - 1) * n + k, (i - 1) * n + ((k + 1) % n), i * n + k, i * n + ((k + 1) % n)];
+      index.push(a0, b0, a1, a1, b0, b1);
+    }
+  }
+  for (const [ring, turn] of [[0, 1], [steps, -1]]) {
+    // (Its two ends.)
+    for (let k = 0; k < n / 2 - 1; k++) {
+      const [a, b, c, d] = [ring * n + k, ring * n + k + 1, ring * n + n - 1 - k, ring * n + n - 2 - k];
+      index.push(...(turn > 0 ? [a, b, c, b, d, c] : [a, c, b, b, c, d]));
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
 const crateProtos = new Map<number, THREE.Group>();
 
 /** A supply crate in an army's colour, with white straps and a star. The geometry is shared between copies. */
@@ -61,11 +112,11 @@ export function makeCrate(color: number): THREE.Group {
     const body = plastic(color);
     const strap = plastic(0xf2eee2);
     const dark = plastic(shade(color, 0.6));
-    p.add(new THREE.BoxGeometry(0.92, 0.92, 0.92), body, 0, 0, 0);
-    for (const x of [-0.3, 0.3]) p.add(new THREE.BoxGeometry(0.12, 0.96, 0.96), strap, x, 0, 0);
-    p.add(new THREE.BoxGeometry(0.96, 0.12, 0.96), strap, 0, 0, 0);
-    for (const [x, z] of [[-0.43, -0.43], [0.43, -0.43], [-0.43, 0.43], [0.43, 0.43]]) p.add(new THREE.BoxGeometry(0.12, 0.98, 0.12), dark, x, 0, z);
-    p.add(new THREE.CylinderGeometry(0.2, 0.2, 0.02, 5), strap, 0, 0.47, 0);
+    p.add(soft(0.92, 0.92, 0.92, 0.05), body, 0, 0, 0);
+    for (const x of [-0.3, 0.3]) p.add(soft(0.12, 0.96, 0.96, 0.02), strap, x, 0, 0);
+    p.add(soft(0.96, 0.12, 0.96, 0.02), strap, 0, 0, 0);
+    for (const [x, z] of [[-0.43, -0.43], [0.43, -0.43], [-0.43, 0.43], [0.43, 0.43]]) p.add(soft(0.12, 0.98, 0.12, 0.03), dark, x, 0, z);
+    p.add(star(0.19, 0.02), strap, 0, 0.462, 0);
     p.buildInto(proto);
     crateProtos.set(color, proto);
   }
@@ -121,13 +172,15 @@ export class Buggy {
     const white = plastic(0xf2eee2);
     const orange = plastic(0xf2a21e);
     const gold = new THREE.MeshStandardMaterial({ color: 0xe0ae34, metalness: 0.75, roughness: 0.38, flatShading: true });
-    const lamp = new THREE.MeshStandardMaterial({ color: 0xfff3c0, emissive: 0xffe9a0, emissiveIntensity: 1.4 });
+    const lamp = new THREE.MeshStandardMaterial({ color: 0xe8dcc0, emissive: 0xffd58a, emissiveIntensity: 0.75, metalness: 0.5, roughness: 0.25 });
+    const bulb = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff0d0, emissiveIntensity: 7 });
+    const lens = new THREE.MeshPhysicalMaterial({ color: 0xfff4e0, transparent: true, opacity: 0.2, roughness: 0.04, clearcoat: 1, depthWrite: false });
     const tail = new THREE.MeshStandardMaterial({ color: 0xff3b2e, emissive: 0xff2010, emissiveIntensity: 1.2 });
     const glass = new THREE.MeshPhysicalMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0.28, roughness: 0.05, clearcoat: 1, depthWrite: false });
     const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
     // The chassis: two rails with cross-members, a skid plate, and a gold-foil equipment box slung under the bed.
-    for (const x of [-0.55, 0.55]) p.add(new THREE.BoxGeometry(0.14, 0.16, 4.6), frame, x, -0.2, -0.1);
+    for (const x of [-0.55, 0.55]) p.add(soft(0.14, 0.16, 4.6, 0.03), frame, x, -0.2, -0.1);
     for (const z of [-2.3, -1.35, 0, 1.35, 2.1]) p.add(new THREE.BoxGeometry(1.24, 0.12, 0.14), frame, 0, -0.2, z);
     p.add(new THREE.BoxGeometry(1.0, 0.05, 3.2), steel, 0, -0.3, 0.2);
     p.add(new THREE.BoxGeometry(0.96, 0.3, 0.8), gold, 0, -0.24, -2.0);
@@ -136,6 +189,15 @@ export class Buggy {
       p.add(new THREE.CylinderGeometry(0.08, 0.17, 0.24, 10), frame, x, -0.4, z);
       p.add(new THREE.CylinderGeometry(0.11, 0.11, 0.03, 10), orange, x, -0.3, z);
     }
+
+    // A lamp facing forwards: a chrome bowl with a bulb in it, behind a domed lens in a rim.
+    const headlamp = (x: number, y: number, z: number, r: number) => {
+      p.add(new THREE.LatheGeometry([[0, -1.15], [0.45, -1.05], [0.8, -0.72], [0.98, -0.3], [1.04, 0]].map(([a, b]) => new THREE.Vector2(a * r, b * r)), 26).rotateX(Math.PI / 2), steel, x, y, z);
+      p.add(new THREE.TorusGeometry(r, r * 0.12, 8, 28), steel, x, y, z);
+      p.add(new THREE.CircleGeometry(r * 0.97, 26), lamp, x, y, z + r * 0.02);
+      p.add(new THREE.SphereGeometry(r * 0.42, 14, 10), bulb, x, y, z + r * 0.03, 0, 0, 0, 1, 1, 0.45);
+      p.add(new THREE.SphereGeometry(r * 1.32, 22, 6, 0, Math.PI * 2, 0, 0.84).rotateX(Math.PI / 2), lens, x, y, z - r * 0.86);
+    };
 
     // A rounded hood that tapers to the nose, with racing stripes and a white star.
     p.add(
@@ -146,16 +208,21 @@ export class Buggy {
           { z: 1.95, w: 1.56, h: 0.46, y: 0.08 },
           { z: 2.3, w: 1.2, h: 0.28, y: 0.02 },
         ],
-        20,
+        36,
         4,
       ),
       body,
     );
-    for (const x of [-0.34, 0.34]) p.add(new THREE.BoxGeometry(0.16, 0.03, 0.62), orange, x, 0.47, 1.02);
-    p.add(new THREE.CylinderGeometry(0.24, 0.24, 0.03, 5), white, 0, 0.47, 1.05);
+    // Stripes and a star on a panel that stands up off it, with catches at its corners and louvres in front.
+    p.add(soft(1.24, 0.05, 0.7, 0.025, 3), body, 0, 0.462, 1.03, 0.015, 0, 0);
+    for (const x of [-0.42, 0.42]) p.add(new THREE.BoxGeometry(0.15, 0.012, 0.62), orange, x, 0.487, 1.03, 0.015, 0, 0);
+    p.add(star(0.25, 0.012), white, 0, 0.481, 1.03, 0.015, 0, 0);
+    for (const x of [-0.58, 0.58]) for (const z of [0.76, 1.3]) p.add(soft(0.05, 0.04, 0.11, 0.015), steel, x, 0.49, z);
+    for (let i = 0; i < 4; i++) p.add(soft(0.5, 0.025, 0.035, 0.012), dark, 0, 0.4 - i * 0.034, 1.52 + i * 0.09, 0.4, 0, 0);
     // Grille, a tubular bull bar, and headlamps in steel housings.
-    p.add(new THREE.BoxGeometry(0.72, 0.16, 0.05), seat, 0, 0.03, 2.31);
-    for (const x of [-0.24, -0.08, 0.08, 0.24]) p.add(new THREE.BoxGeometry(0.04, 0.17, 0.06), steel, x, 0.03, 2.32);
+    p.add(soft(0.84, 0.22, 0.06, 0.03), steel, 0, 0.03, 2.29);
+    p.add(soft(0.76, 0.15, 0.05, 0.03), seat, 0, 0.03, 2.305);
+    for (let i = -4; i <= 4; i++) p.add(soft(0.025, 0.15, 0.05, 0.01), steel, i * 0.082, 0.03, 2.32);
     p.add(tubeX(0.06, 1.96, 10), steel, 0, -0.1, 2.5);
     p.add(tubeX(0.05, 1.2, 10), steel, 0, 0.22, 2.48);
     for (const x of [-0.58, 0.58]) {
@@ -163,26 +230,40 @@ export class Buggy {
       p.beam(v(x * 0.95, -0.2, 2.1), v(x, -0.1, 2.5), 0.09, steel, true);
     }
     for (const x of [-0.58, 0.58]) {
-      p.add(tubeZ(0.2, 0.17, 0.2, 14), steel, x, 0.2, 2.1);
-      p.add(new THREE.SphereGeometry(0.17, 12, 8), lamp, x, 0.2, 2.16, 0, 0, 0, 1, 1, 0.5);
+      headlamp(x, 0.2, 2.2, 0.19);
+      p.beam(v(x, 0.04, 2.02), v(x, 0.1, 2.12), 0.07, steel, true);
     }
 
     // The cab: a tub with a dashboard, a steering wheel and two bucket seats with headrests.
     p.add(new THREE.BoxGeometry(1.84, 0.08, 1.5), dark, 0, -0.1, -0.02);
     for (const x of [-0.9, 0.9]) {
-      p.add(new THREE.BoxGeometry(0.08, 0.5, 1.5), body, x, 0.15, -0.02);
-      p.add(new THREE.BoxGeometry(0.1, 0.06, 1.5), orange, x, 0.42, -0.02);
+      p.add(soft(0.1, 0.5, 1.5, 0.045, 3), body, x, 0.15, -0.02);
+      p.add(soft(0.13, 0.08, 1.46, 0.04, 3), orange, x, 0.42, -0.02);
+      // A pressed panel in its side, and a step under it.
+      p.add(soft(0.03, 0.28, 1.0, 0.014), body, x + Math.sign(x) * 0.05, 0.14, -0.05);
+      p.add(star(0.12, 0.012).rotateZ(-Math.sign(x) * (Math.PI / 2)), white, x + Math.sign(x) * 0.063, 0.14, -0.05);
+      p.add(soft(0.2, 0.05, 0.8, 0.02), steel, x + Math.sign(x) * 0.06, -0.17, -0.02);
     }
-    p.add(new THREE.BoxGeometry(1.84, 0.62, 0.08), body, 0, 0.2, -0.76);
-    p.add(new THREE.BoxGeometry(1.72, 0.24, 0.26), seat, 0, 0.56, 0.62);
-    for (const x of [-0.6, -0.42, -0.24]) p.add(new THREE.CylinderGeometry(0.05, 0.05, 0.02, 10).rotateX(Math.PI / 2), lamp, x, 0.6, 0.48);
-    p.add(new THREE.TorusGeometry(0.17, 0.028, 6, 16), seat, -0.42, 0.74, 0.36, -0.5);
+    p.add(soft(1.84, 0.62, 0.1, 0.045, 3), body, 0, 0.2, -0.76);
+    p.add(soft(1.72, 0.26, 0.28, 0.09, 4), seat, 0, 0.55, 0.62);
+    for (const [x, r] of [[-0.62, 0.05], [-0.42, 0.075], [-0.22, 0.05]]) {
+      p.add(new THREE.TorusGeometry(r, 0.012, 6, 18), steel, x, 0.6, 0.483);
+      p.add(new THREE.CircleGeometry(r, 18).rotateY(Math.PI), lamp, x, 0.6, 0.481);
+      p.add(new THREE.BoxGeometry(0.008, r * 0.9, 0.006), tail, x, 0.6 + r * 0.25, 0.478, 0, 0, x * 3);
+    }
+    for (const x of [0.2, 0.34, 0.48, 0.62]) p.add(new THREE.CylinderGeometry(0.022, 0.026, 0.04, 10).rotateX(Math.PI / 2), x > 0.4 ? orange : white, x, 0.6, 0.47);
+    p.add(new THREE.TorusGeometry(0.17, 0.024, 10, 30), seat, -0.42, 0.74, 0.36, -0.5);
+    for (const a of [0, 2.1, 4.2]) p.add(new THREE.BoxGeometry(0.025, 0.16, 0.012).translate(0, 0.08, 0).rotateZ(a), steel, -0.42, 0.74, 0.36, -0.5);
     p.beam(v(-0.42, 0.74, 0.36), v(-0.42, 0.56, 0.6), 0.05, steel, true);
     for (const x of [-0.42, 0.42]) {
-      p.add(new THREE.BoxGeometry(0.64, 0.16, 0.62), seat, x, 0.3, -0.05);
-      p.add(new THREE.BoxGeometry(0.64, 0.7, 0.14), seat, x, 0.68, -0.42, -0.1);
-      p.add(new THREE.BoxGeometry(0.36, 0.2, 0.13), seat, x, 1.12, -0.48, -0.1);
-      p.add(new THREE.BoxGeometry(0.1, 0.72, 0.15), orange, x, 0.68, -0.42, -0.1);
+      p.add(soft(0.62, 0.18, 0.62, 0.08, 4), seat, x, 0.3, -0.05);
+      p.add(soft(0.62, 0.74, 0.16, 0.075, 4), seat, x, 0.68, -0.42, -0.1);
+      for (const s of [-1, 1]) {
+        p.add(soft(0.13, 0.6, 0.2, 0.06, 4), seat, x + s * 0.27, 0.64, -0.37, -0.1); // (the sides, that hold you in)
+        p.add(new THREE.CylinderGeometry(0.014, 0.014, 0.14, 8), steel, x + s * 0.09, 1.04, -0.47, -0.1);
+      }
+      p.add(soft(0.36, 0.21, 0.13, 0.06, 4), seat, x, 1.15, -0.49, -0.1);
+      p.add(soft(0.1, 0.7, 0.17, 0.03), orange, x, 0.68, -0.42, -0.1);
     }
     // The roll cage: raked pillars, top rails, a brace across the back, a low windscreen and a light bar.
     for (const x of [-0.9, 0.9]) {
@@ -196,43 +277,71 @@ export class Buggy {
     p.add(tubeX(0.055, 1.66, 10), steel, 0, 1.52, -0.6);
     p.beam(v(-0.86, 0.6, -0.72), v(0.84, 1.48, -0.62), 0.07, steel, true);
     p.add(new THREE.BoxGeometry(1.66, 0.46, 0.03), glass, 0, 0.84, 0.66, -0.28);
-    p.add(new THREE.BoxGeometry(1.3, 0.1, 0.12), seat, 0, 1.63, 0.42);
-    for (const x of [-0.48, -0.16, 0.16, 0.48]) p.add(new THREE.SphereGeometry(0.085, 10, 8), lamp, x, 1.63, 0.49, 0, 0, 0, 1, 1, 0.6);
+    p.add(soft(1.3, 0.05, 0.1, 0.02), steel, 0, 1.585, 0.42);
+    for (const x of [-0.48, -0.16, 0.16, 0.48]) headlamp(x, 1.685, 0.47, 0.1);
+    // Padding round the bar over their heads.
+    p.add(tubeX(0.085, 0.9, 16), orange, 0, 1.52, -0.6);
 
     // The load bed: a dark floor, low boards, a tubular rail round the top and a tailgate with lights.
-    p.add(new THREE.BoxGeometry(1.95, 0.16, 2.35), dark, 0, 0.06, -1.62);
+    p.add(soft(1.95, 0.14, 2.35, 0.03), dark, 0, 0.05, -1.62);
+    for (let i = -4; i <= 4; i++) p.add(soft(0.15, 0.03, 2.2, 0.012), i % 2 ? frame : steel, i * 0.2, 0.13, -1.62);
     for (const x of [-0.96, 0.96]) {
-      p.add(new THREE.BoxGeometry(0.06, 0.22, 2.35), body, x, 0.25, -1.62);
-      p.add(tubeZ(0.045, 0.045, 2.35, 8), steel, x, 0.5, -1.62);
+      p.add(soft(0.08, 0.24, 2.35, 0.035, 3), body, x, 0.24, -1.62);
+      p.add(tubeZ(0.045, 0.045, 2.35, 14), steel, x, 0.5, -1.62);
       for (const z of [-0.5, -1.62, -2.76]) p.add(new THREE.CylinderGeometry(0.04, 0.04, 0.4, 8), steel, x, 0.32, z);
     }
-    p.add(new THREE.BoxGeometry(1.95, 0.26, 0.08), body, 0, 0.27, -2.82);
-    p.add(tubeX(0.045, 1.95, 8), steel, 0, 0.5, -2.8);
-    p.add(new THREE.BoxGeometry(0.5, 0.16, 0.02), white, 0, 0.27, -2.87);
-    for (const x of [-0.78, 0.78]) p.add(new THREE.BoxGeometry(0.22, 0.14, 0.04), tail, x, 0.27, -2.87);
-    p.add(new THREE.BoxGeometry(1.9, 0.12, 0.14), frame, 0, -0.06, -2.9);
+    p.add(soft(1.95, 0.32, 0.09, 0.04, 3), body, 0, 0.25, -2.82);
+    p.add(tubeX(0.045, 1.95, 14), steel, 0, 0.5, -2.8);
+    for (const x of [-0.96, 0.96]) p.add(new THREE.SphereGeometry(0.052, 14, 10), steel, x, 0.5, -2.8);
+    // The number plate, with hinges and catches either side of it, and the lights in their rims.
+    p.add(soft(0.56, 0.18, 0.02, 0.01), seat, 0, 0.26, -2.868);
+    for (const g of signLetters('MOON 1', 0.11, 0.012, false)) p.add(g.rotateY(Math.PI), white, 0, 0.205, -2.882);
+    for (const x of [-0.42, 0.42]) p.add(soft(0.07, 0.24, 0.03, 0.012), steel, x, 0.25, -2.872);
+    for (const x of [-0.8, 0.8]) {
+      p.add(soft(0.25, 0.17, 0.05, 0.03, 3), steel, x, 0.27, -2.865);
+      p.add(soft(0.21, 0.13, 0.05, 0.03, 3), tail, x, 0.27, -2.878);
+      p.add(soft(0.07, 0.1, 0.05, 0.02), orange, x - Math.sign(x) * 0.17, 0.27, -2.87);
+    }
+    p.add(soft(1.9, 0.14, 0.14, 0.05, 3), frame, 0, -0.06, -2.92);
+    for (const x of [-0.5, 0.5]) p.beam(v(x, -0.18, -2.5), v(x, -0.06, -2.9), 0.09, frame, true);
+    p.add(new THREE.TorusGeometry(0.07, 0.025, 8, 18), steel, 0, -0.08, -3.0, 0, Math.PI / 2, 0);
+    // Air for the crew, in two bottles strapped across the back of the cab.
+    for (const y of [0.36, 0.6]) {
+      p.add(new THREE.CapsuleGeometry(0.1, 0.9, 6, 16).rotateZ(Math.PI / 2), y > 0.5 ? white : orange, 0, y, -0.9);
+      for (const x of [-0.3, 0.3]) p.add(new THREE.TorusGeometry(0.105, 0.014, 6, 18).rotateY(Math.PI / 2), frame, x, y, -0.9);
+      p.add(new THREE.CylinderGeometry(0.03, 0.03, 0.1, 10).rotateZ(Math.PI / 2), steel, 0.6, y, -0.9);
+    }
 
-    // Mudguards over each wheel on little stays, and the springs.
+    // Mudguards over each wheel on little stays, with a rubber edge, and the springs.
+    const guard = mudguard(0.62, 0.93);
+    const guardTrim = new THREE.TorusGeometry(0.945, 0.022, 6, 30, 1.7).rotateZ(Math.PI / 2 - 0.85).rotateY(Math.PI / 2);
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
         const wx = sx * HALF_TRACK;
         const wz = sz * HALF_BASE;
-        for (let i = -2; i <= 2; i++) {
-          const a = i * 0.42;
-          p.add(new THREE.BoxGeometry(0.6, 0.05, 0.4), dark, wx, -0.04 + Math.cos(a) * 0.9, wz + Math.sin(a) * 0.9, a);
-        }
+        p.add(guard, body, wx, -0.04, wz, 0, sz > 0 ? 0 : Math.PI, 0);
+        p.add(guardTrim, orange, wx + sx * 0.03, -0.04, wz, 0, sz > 0 ? 0 : Math.PI, 0);
         p.beam(v(sx * 0.6, -0.14, wz), v(sx * 0.82, 0.84, wz), 0.06, steel, true);
         p.beam(v(sx * 0.62, -0.2, wz - 0.3), v(sx * 0.86, -0.08, wz), 0.07, frame, true);
         p.beam(v(sx * 0.62, -0.2, wz + 0.3), v(sx * 0.86, -0.08, wz), 0.07, frame, true);
-        p.beam(v(sx * 0.58, 0.36, wz + sz * 0.16), v(sx * 0.8, -0.06, wz + sz * 0.16), 0.13, orange, true);
+        // A coil spring round its damper.
+        const [from, to] = [v(sx * 0.58, 0.36, wz + sz * 0.16), v(sx * 0.8, -0.06, wz + sz * 0.16)];
+        p.beam(from, to, 0.06, steel, true);
+        for (let i = 1; i < 7; i++) {
+          const at = from.clone().lerp(to, i / 7);
+          p.add(new THREE.TorusGeometry(0.072, 0.016, 6, 16).rotateX(Math.PI / 2), orange, at.x, at.y, at.z, 0, 0, sx * 0.48);
+        }
       }
     }
 
     // A dish with a feed horn on a mast at one back corner, and a whip aerial with a pennant at the other.
-    p.add(new THREE.CylinderGeometry(0.05, 0.06, 1.4, 8), steel, 0.86, 1.1, -2.72);
+    p.add(new THREE.CylinderGeometry(0.045, 0.06, 1.4, 14), steel, 0.86, 1.1, -2.72);
+    p.add(new THREE.CylinderGeometry(0.1, 0.12, 0.16, 16), frame, 0.86, 0.55, -2.72);
+    p.add(new THREE.CylinderGeometry(0.085, 0.085, 0.12, 14), orange, 0.86, 1.72, -2.72);
     dish(p, 0.46, white, steel, facing(0.86, 1.86, -2.74, Math.PI - 0.5, 0.85), 8);
-    p.add(new THREE.CylinderGeometry(0.015, 0.02, 2.3, 4), steel, -0.86, 1.6, -2.72);
-    p.add(new THREE.SphereGeometry(0.06, 6, 5), plastic(0xe0503f), -0.86, 2.76, -2.72);
+    p.add(new THREE.CylinderGeometry(0.012, 0.02, 2.3, 8), steel, -0.86, 1.6, -2.72);
+    p.add(new THREE.CylinderGeometry(0.05, 0.07, 0.22, 12), frame, -0.86, 0.56, -2.72);
+    p.add(new THREE.SphereGeometry(0.06, 14, 10), plastic(0xe0503f), -0.86, 2.76, -2.72);
     p.add(new THREE.BoxGeometry(0.02, 0.24, 0.42), orange, -0.86, 2.5, -2.94);
     // The buggy's nose is toward +Z.
     if (CHRISTMAS) {
@@ -259,16 +368,27 @@ export class Buggy {
       const steer = new THREE.Group();
       const spin = new THREE.Group();
       const wp = new PartBuilder();
-      wp.add(new THREE.TorusGeometry(WHEEL_R - 0.23, 0.23, 10, 22).rotateY(Math.PI / 2), tyre, 0, 0, 0, 0, 0, 0, 1.15, 1, 1);
-      wp.add(tubeX(0.4, 0.42, 16), tyre, 0, 0, 0);
-      for (let i = 0; i < 14; i++) {
-        const a = (i / 14) * Math.PI * 2;
-        for (const side of [-1, 1]) wp.add(new THREE.BoxGeometry(0.27, 0.07, 0.1), tyre, side * 0.11, Math.cos(a) * (WHEEL_R - 0.025), Math.sin(a) * (WHEEL_R - 0.025), a, side * 0.4);
+      wp.add(new THREE.TorusGeometry(WHEEL_R - 0.23, 0.23, 16, 44).rotateY(Math.PI / 2), tyre, 0, 0, 0, 0, 0, 0, 1.15, 1, 1);
+      wp.add(tubeX(0.4, 0.42, 28), tyre, 0, 0, 0);
+      // Rings moulded in its walls.
+      for (const s of [-1, 1]) for (const [r, x] of [[0.42, 0.247], [0.47, 0.262]]) wp.add(new THREE.TorusGeometry(r, 0.009, 5, 40).rotateY(Math.PI / 2), tyre, s * x, 0, 0);
+      for (let i = 0; i < 18; i++) {
+        // Chevrons, each arm bent down over the shoulder of the tyre.
+        for (const side of [-1, 1]) {
+          const a = ((i + (side > 0 ? 0.25 : 0)) / 18) * Math.PI * 2;
+          wp.add(soft(0.2, 0.07, 0.09, 0.02), tyre, side * 0.085, Math.cos(a) * (WHEEL_R - 0.025), Math.sin(a) * (WHEEL_R - 0.025), a, side * 0.4, 0);
+          const b = a + side * 0.0 + 0.1;
+          wp.add(new THREE.BoxGeometry(0.12, 0.055, 0.085).rotateY(side * 0.4).rotateZ(-side * 0.72), tyre, side * 0.205, Math.cos(b) * (WHEEL_R - 0.075), Math.sin(b) * (WHEEL_R - 0.075), b, 0, 0);
+        }
       }
-      wp.add(tubeX(0.31, 0.5, 14), hub, 0, 0, 0);
-      wp.add(new THREE.TorusGeometry(0.31, 0.035, 6, 18).rotateY(Math.PI / 2), steel, sx * 0.25, 0, 0);
-      for (let i = 0; i < 5; i++) wp.add(new THREE.BoxGeometry(0.05, 0.56, 0.09), steel, sx * 0.25, 0, 0, (i / 5) * Math.PI * 2 + Math.PI / 5);
-      wp.add(new THREE.SphereGeometry(0.1, 10, 8), steel, sx * 0.27, 0, 0, 0, 0, 0, 0.7, 1, 1);
+      wp.add(tubeX(0.31, 0.44, 32), hub, 0, 0, 0);
+      wp.add(new THREE.TorusGeometry(0.31, 0.035, 8, 40).rotateY(Math.PI / 2), steel, sx * 0.25, 0, 0);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        wp.add(soft(0.05, 0.28, 0.1, 0.02), steel, sx * 0.24, Math.cos(a) * 0.16, Math.sin(a) * 0.16, a);
+        wp.add(new THREE.CylinderGeometry(0.018, 0.018, 0.03, 6).rotateZ(Math.PI / 2), frame, sx * 0.275, Math.cos(a) * 0.12, Math.sin(a) * 0.12);
+      }
+      wp.add(new THREE.SphereGeometry(0.085, 18, 12), hub, sx * 0.27, 0, 0, 0, 0, 0, 0.7, 1, 1);
       wp.buildInto(spin);
       steer.add(spin);
       steer.position.set(sx * HALF_TRACK, -0.04, sz * HALF_BASE);

@@ -5,7 +5,8 @@ import { plastic, ARMY_GREEN, ARMY_RED, ARMY_TAN, ARMY_BLUE } from '../utils/pla
 import { mulberry32 } from '../utils/rng';
 import { createPoseFigure, CARRY_CRATE_AT, type Pose } from '../entities/Soldier';
 import { buildRocket } from '../world/MoonRocket';
-import { dome, tube, bannerTexture, flagTexture, WHITE, STEEL } from '../world/MoonBase';
+import { bannerTexture, flagTexture, WHITE, STEEL } from '../world/MoonBase';
+import { dome, flagStuff, landingPad, stage, tube } from '../world/moonBuildings';
 import { makeCrate } from './Buggy';
 import type { MoonTerrain } from './MoonTerrain';
 import { FACTIONS, BAY_RADIUS, type Faction } from './Layout';
@@ -61,7 +62,6 @@ export class MainBase {
   constructor(scene: THREE.Scene, terrain: MoonTerrain) {
     const p = new PartBuilder();
     const steel = plastic(STEEL);
-    const concrete = plastic(0x8d8a82);
     const yellow = plastic(0xe8c23f);
 
     dome(p, 0, -36, 16, 0);
@@ -86,9 +86,8 @@ export class MainBase {
     terrain.solids.add({ x: -62, z: -38, r: 1.2, h: 12 });
 
     // The rocket's pad, and the stage with its banner in front of the main dome.
-    p.add(new THREE.CylinderGeometry(13, 13.4, 0.3, 8), concrete, -46, 0.15, -6);
-    p.add(new THREE.BoxGeometry(12, 1.2, 6), plastic(0x5a5f68), 0, 0.6, -14);
-    for (let i = 0; i < 3; i++) p.add(new THREE.BoxGeometry(4, 0.4, 1), plastic(0x6c717a), 0, 0.2 + i * 0.4, -10.7 - i * 0.4);
+    landingPad(p, -46, -6, 13, 0.3, 0xe8b52a);
+    stage(p, 0, -14, ARMIES);
     for (const x of [-15, 15]) {
       p.add(new THREE.CylinderGeometry(0.3, 0.35, 16, 10), steel, x, 8, -18.5);
       p.add(new THREE.SphereGeometry(0.5, 10, 8), yellow, x, 16.3, -18.5);
@@ -103,7 +102,7 @@ export class MainBase {
 
     const banner = new THREE.Mesh(
       new THREE.PlaneGeometry(28, 4.6, 24, 1),
-      new THREE.MeshStandardMaterial({ map: bannerTexture(), side: THREE.DoubleSide, roughness: 0.8 }),
+      flagStuff(bannerTexture()),
     );
     const pos = banner.geometry.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) pos.setZ(i, Math.sin(pos.getX(i) * 0.5) * 0.25 - (1 - (pos.getX(i) / 14) ** 2) * 0.6);
@@ -131,7 +130,7 @@ export class MainBase {
     terrain.solids.add({ x: -46, z: -6, r: 6, h: 40 });
 
     // The army flag, planted beside the stage.
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(4, 2.5, 4, 1).translate(2, 0, 0), new THREE.MeshStandardMaterial({ map: flagTexture(), side: THREE.DoubleSide }));
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(4, 2.5, 4, 1).translate(2, 0, 0), flagStuff(flagTexture()));
     flag.position.set(11.4, 8.6, -12);
     scene.add(flag);
     const pole = new PartBuilder();
@@ -152,13 +151,10 @@ export class MainBase {
   }
 
   private buildBay(p: PartBuilder, scene: THREE.Scene, f: Faction, terrain: MoonTerrain): void {
-    const concrete = plastic(0x8d8a82);
-    const accent = plastic(f.color);
     const white = plastic(0xf2eee2);
     const steel = plastic(STEEL);
     const { x, z } = f.bay;
-    p.add(new THREE.CylinderGeometry(BAY_RADIUS, BAY_RADIUS + 0.4, 0.3, 8), concrete, x, 0.15, z);
-    p.add(new THREE.TorusGeometry(BAY_RADIUS - 0.6, 0.18, 4, 8).rotateX(Math.PI / 2), accent, x, 0.34, z);
+    landingPad(p, x, z, BAY_RADIUS + 0.2, 0.3, f.color, false);
     // A pyramid of crates at the back of the pad.
     const stack = new THREE.Group();
     const rows = [[-0.5, 0.5], [0], [-1, 0, 1]];
@@ -200,7 +196,7 @@ export class MainBase {
       new THREE.RingGeometry(BAY_RADIUS - 2.2, BAY_RADIUS - 1.2, 40).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: f.color, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }),
     );
-    ring.position.set(x, 0.42, z);
+    ring.position.set(x, 0.35, z);
     scene.add(ring);
     this.rings.set(f.id, ring);
   }
