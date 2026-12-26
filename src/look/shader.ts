@@ -80,7 +80,7 @@ float toyLush(vec2 at) {
 /** The colour of the grass there, from the level's own colour for it. */
 vec3 toyTurf(vec3 base, float lush) {
   vec3 dry = mix(base, vec3(dot(base, vec3(0.45, 0.5, 0.05))), 0.42) * vec3(1.3, 1.12, 0.84);
-  return mix(dry, base * vec3(0.84, 0.94, 0.9), smoothstep(0.32, 0.62, lush));
+  return mix(dry, base * vec3(0.93, 0.93, 0.88), smoothstep(0.32, 0.62, lush));
 }
 `;
 
@@ -97,12 +97,12 @@ function install(): void {
   varying vec4 vPaint; // rgb, and how much it glows (-1: not painted)
   const vec3 TOY_PALETTE[${NAMES.length}] = vec3[${NAMES.length}](${NAMES.map((n) => glsl(PALETTE[n])).join(', ')});
 #endif
-#if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER) || defined(TOY_TRACK)
+#if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER) || defined(TOY_BARK) || defined(TOY_TRACK)
   varying vec2 vRoad; // metres from the middle (or the water's edge), and along it
 #endif
 `;
   chunk.uv_vertex += `
-#if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER) || defined(TOY_TRACK)
+#if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER) || defined(TOY_BARK) || defined(TOY_TRACK)
   vRoad = uv;
 #endif
 #ifdef TOY_PAINT
@@ -119,7 +119,7 @@ function install(): void {
 #ifdef TOY_PAINT
   varying vec4 vPaint;
 #endif
-#if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER) || defined(TOY_TRACK)
+#if defined(TOY_ROAD) || defined(TOY_SHORE) || defined(TOY_TIMBER) || defined(TOY_BARK) || defined(TOY_TRACK)
   varying vec2 vRoad;
 #endif
 #if defined(TOY_GROUND_EARTH) || defined(TOY_REGOLITH)
@@ -359,6 +359,17 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
       tall = clump * 0.16;
       roughnessFactor = 0.9;
     #endif
+    #ifdef TOY_BARK
+      // Long fissures up the trunk between plates of bark, with a scorch here and there.
+      vec2 onto = vRoad;
+      float plates = toyNoise(vec2(onto.x * 13.0 + (toyNoise(onto * 2.6).x - 0.5) * 2.2, onto.y * 2.1)).x * 0.7 + toyNoise(vec2(onto.x * 29.0, onto.y * 3.3) + 7.0).x * 0.3;
+      float fine = toyNoise(vec2(onto.x * 31.0, onto.y * 4.0) + 3.0).x;
+      float split = smoothstep(0.5, 0.33, plates) * mix(0.35, 1.0, close);
+      c *= (0.62 + 0.5 * plates + 0.36 * (fine - 0.5)) * (1.0 - 0.6 * split) * (0.6 + 0.75 * cloudy);
+      c = mix(c, vec3(0.022, 0.019, 0.017), smoothstep(0.56, 0.74, toyNoise(onto * vec2(1.6, 0.9) + 60.0).x) * 0.8);
+      tall = -split * 0.022 + fine * 0.007;
+      roughnessFactor = 1.0;
+    #endif
     #ifdef TOY_CLOTH
       // Woven, creased and none too clean.
       vec2 thread = on * TOY_CLOTH;
@@ -373,9 +384,9 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
       // Paint and mill-scale, with rust coming through it and running down.
       float flakes = toyNoise(on * 2.3 + 17.0).x * 0.5 + toyNoise(on * 9.0).x * 0.32 + toyNoise(on * 31.0).x * 0.18;
       float runs = toyNoise(vec2(on.x * 8.0, on.y * 0.5)).x;
-      float rust = smoothstep(0.56, 0.68, flakes + (runs - 0.5) * 0.16 + (cloudy - 0.5) * 0.2) * TOY_METAL;
+      float rust = smoothstep(0.62, 0.76, flakes + (runs - 0.5) * 0.18 + (cloudy - 0.5) * 0.24) * TOY_METAL;
       c *= 0.82 + 0.34 * cloudy;
-      c = mix(c, mix(vec3(0.16, 0.06, 0.022), vec3(0.3, 0.13, 0.045), flakes), rust);
+      c = mix(c, mix(vec3(0.05, 0.026, 0.017), vec3(0.135, 0.062, 0.033), flakes), rust);
       tall = rust * 0.0015 * flakes;
       roughnessFactor = mix(0.42 + 0.2 * cloudy, 0.95, rust);
       metalnessFactor = mix(metalnessFactor, 0.0, rust);
@@ -568,7 +579,7 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
         float px = toyFar * 0.0016;
         float joint = (1.0 - smoothstep(0.012, 0.03 + px, min(rim.x, rim.y) + (toyNoise(at * 9.0).x - 0.5) * 0.014)) / (1.0 + px * 30.0);
         float cloudy = toyNoise(at * 0.33 + 20.0).x * 0.6 + toyNoise(at * 1.3 + 4.0).x * 0.4;
-        float oily = smoothstep(0.66, 0.84, toyNoise(at * 0.5 + 70.0).x) * smoothstep(0.35, 0.6, cloudy);
+        float oily = smoothstep(0.62, 0.95, toyNoise(at * 0.8 + 70.0).x * 0.7 + toyNoise(at * 2.7 + 12.0).x * 0.3) * smoothstep(0.35, 0.7, cloudy);
         float speck = toyNoise(at * 7.0).x * 0.5 + toyNoise(at * 23.0).x * 0.5;
         #ifdef TOY_PAVED_UNDER
           vec3 slab = TOY_PAVED_UNDER;
@@ -581,11 +592,13 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
         vec2 in01 = at / TOY_PAVED - from - 0.5;
         float hair = abs(in01.x * cos(lean * 2.0) + in01.y * sin(lean * 2.0) + (toyHash(from + 33.0) - 0.5) * 0.5 + (toyNoise(at * 3.1).x - 0.5) * 0.12 + (toyNoise(at * 13.0).x - 0.5) * 0.03) * TOY_PAVED;
         slab *= mix(0.7, 1.0, smoothstep(0.002, 0.008 + 0.001 * toyFar, hair + step(toyHash(from + 57.0), 0.86)));
-        slab *= 1.0 - oily * 0.38;
+        slab *= 1.0 - oily * 0.34;
         slab = mix(slab, plain * vec3(0.34, 0.33, 0.28), joint * 0.85);
         #ifdef TOY_PAVED_UNDER
-          // Painted long ago, and driven over since.
-          slab = mix(slab, plain * (0.86 + 0.2 * cloudy) * (1.0 - oily * 0.3), smoothstep(0.36, 0.52, speck * 0.55 + cloudy * 0.45 + 0.06) * 0.92 * (1.0 - joint * 0.7));
+          // Painted long ago, and driven over since: gone altogether in places, but mostly only scuffed and chipped.
+          float trodden = toyNoise(at * 0.42 + 33.0).x * 0.6 + toyNoise(at * 1.5 + 14.0).x * 0.4;
+          float kept = smoothstep(0.3, 0.38, 0.66 + (speck - 0.5) * 0.62 - 0.72 * smoothstep(0.52, 0.86, trodden) - joint * 0.3);
+          slab = mix(slab, plain * (0.86 + 0.2 * cloudy) * (1.0 - oily * 0.3), kept * mix(0.78, 0.94, speck) * (1.0 - joint * 0.6));
         #endif
         diffuseColor.rgb = slab;
         roughnessFactor = mix(0.88, 0.55, oily);
@@ -623,10 +636,14 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
           float tyres = smoothstep(0.55, 0.0, abs(lane - 0.95));
           float patched = smoothstep(0.62, 0.64, toyNoise(at * vec2(0.11, 0.13) + 31.0).x);
           vec3 tar = TOY_ROAD_TARMAC * (0.82 + 0.36 * earth.r * 1.25) * (1.0 + (worn - 0.5) * 0.24) * mix(1.0, 0.86, tyres) * mix(1.0, 0.8, patched);
-          // Cracks, filled with tar.
-          vec2 bent = at + toyNoise(at * 0.6).yz * 0.35;
-          float crack = abs(toyNoise(bent * 0.55 + 40.0).x - 0.5);
-          tar *= mix(0.55, 1.0, smoothstep(0.0, 0.006 + 0.0006 * toyFar, crack + step(toyNoise(at * 0.07).x, 0.5)));
+          // Cracks, filled with tar: one across a stretch here and there, and some running along it.
+          vec2 stretch = vec2(floor(at / 6.3));
+          vec2 in02 = at - (stretch + 0.5) * 6.3;
+          float lean2 = toyHash(stretch + 5.0) * 3.1416;
+          float jag = (toyNoise(at * 0.9).x - 0.5) * 1.1 + (toyNoise(at * 4.3).x - 0.5) * 0.22 + (toyNoise(at * 15.0).x - 0.5) * 0.05;
+          float crack = abs(in02.x * cos(lean2) + in02.y * sin(lean2) + (toyHash(stretch + 8.0) - 0.5) * 2.4 + jag);
+          float ends = smoothstep(2.9, 2.3, max(abs(in02.x), abs(in02.y))) * step(0.5, toyHash(stretch + 14.0));
+          tar *= 1.0 - 0.42 * ends * (1.0 - smoothstep(0.012, 0.028 + 0.0012 * toyFar, crack));
           float paint = 0.0;
           float dash = smoothstep(0.06, 0.0, abs(vRoad.x) - TOY_ROAD_LINE) * step(fract(vRoad.y / 9.0), 0.4);
           float side = smoothstep(0.05, 0.0, abs(abs(vRoad.x) - (TOY_ROAD - 0.75)) - TOY_ROAD_LINE * 0.7);
@@ -804,6 +821,8 @@ export function stoneDetail<T extends THREE.Material>(mat: T, moss = 0): T {
 export type Stuff =
   /** Wood, with its grain along each part (see PartBuilder), in boards 18 cm wide. */
   | { timber: true }
+  /** Bark, or wood torn open: its texture coordinates are metres round the trunk, and up it. */
+  | { bark: true }
   /** Stone in courses this many metres high, or 0 for concrete and render. `foot` is the height of the ground it stands on, if that's level. */
   | { masonry: number; foot?: number }
   /** Straw: a thatched roof, or (false) a bale of it. */
@@ -822,6 +841,7 @@ export type Stuff =
 export function agedDetail<T extends THREE.Material>(mat: T, stuff: Stuff): T {
   const more: Record<string, string> =
     'timber' in stuff ? { TOY_TIMBER: '' }
+    : 'bark' in stuff ? { TOY_BARK: '' }
     : 'masonry' in stuff ? { TOY_MASONRY: stuff.masonry.toFixed(3), ...(stuff.foot === undefined ? {} : { TOY_MASONRY_FOOT: stuff.foot.toFixed(3) }) }
     : 'thatch' in stuff ? { TOY_THATCH: stuff.thatch ? '1' : '0' }
     : 'sand' in stuff ? { TOY_SAND: `vec2(${stuff.sand[0].toFixed(2)}, ${stuff.sand[1].toFixed(1)})` }

@@ -333,7 +333,7 @@ export class TownGame {
   private async init(): Promise<void> {
     await initPhysics();
     this.world = createWorld();
-    this.impacts = new ImpactEffects(this.scene);
+    this.impacts = new ImpactEffects(this.scene, (x, z) => this.town.heightAt(x, z));
     this.town = await TownData.load();
     this.loadingLabel.textContent = 'Building Penicuik…';
     await new Promise((r) => setTimeout(r, 0));

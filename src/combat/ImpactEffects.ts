@@ -92,7 +92,14 @@ export class ImpactEffects {
   private readonly specks: Specks;
   private readonly shown: Speck[] = [];
 
-  constructor(private readonly scene: THREE.Scene) {
+  /** The colours of the earth that's thrown up: damp and dark, and the dust it dries to. */
+  private readonly soil: THREE.Color;
+  private readonly dust: THREE.Color;
+
+  /** `ground` is how high the ground is, so that only what goes off near it throws it up; `soil` is what it's made of. */
+  constructor(private readonly scene: THREE.Scene, private readonly ground: (x: number, z: number) => number = () => 0, soil: THREE.ColorRepresentation = 0x4a3c2b) {
+    this.soil = new THREE.Color(soil);
+    this.dust = this.soil.clone().lerp(new THREE.Color(0xb0a690), 0.45);
     for (let i = 0; i < LIGHT_POOL_SIZE; i++) {
       const light = new THREE.PointLight(0xffa040, 0, 60, 2);
       scene.add(light);
@@ -172,7 +179,7 @@ export class ImpactEffects {
       this.spray({
         at: point.clone().add(offset),
         velocity: new THREE.Vector3(offset.x * 0.7, 2.2 + Math.random() * 2, offset.z * 0.7).addScaledVector(WIND, 0.7),
-        life: 2.2 + Math.random() * 1.6,
+        life: 3 + Math.random() * 2.4,
         from: 0.8 * size,
         to: (2.4 + Math.random() * 1.2) * size,
         opacity: 0.55,
@@ -184,8 +191,11 @@ export class ImpactEffects {
         delay: 0.1,
       });
     }
+    const ground = this.ground(point.x, point.z);
+    const near = 1 - THREE.MathUtils.smoothstep(point.y - ground, 0.8 * size, 2.4 * size + 0.6);
+    if (near > 0.1) this.earth(new THREE.Vector3(point.x, Math.max(point.y - 0.5 * size, ground), point.z), size * (0.55 + 0.45 * near));
     // Dust driven out low along the ground.
-    const dust = Math.round(6 + size * 3);
+    const dust = near > 0.1 ? Math.round(6 + size * 3) : 0;
     for (let i = 0; i < dust; i++) {
       const a = ((i + Math.random()) / dust) * Math.PI * 2;
       const way = new THREE.Vector3(Math.cos(a), 0.05, Math.sin(a));
@@ -199,22 +209,51 @@ export class ImpactEffects {
         rise: 0.05,
         ragged: [0.2, 1],
         drag: 4.5,
-        color: 0x86775f,
-        fade: 0x9b917f,
+        color: this.dust,
+        fade: this.dust,
       });
-    }
-    // Clods flung up in an arc.
-    for (let i = 0; i < Math.round(9 * size); i++) {
-      const way = randomInSphere(1).normalize();
-      way.y = Math.abs(way.y) + 0.7;
-      const big = (0.05 + Math.random() ** 2 * 0.13) * Math.sqrt(size);
-      this.spray({ at: point.clone(), velocity: way.multiplyScalar((5 + Math.random() * 8) * Math.sqrt(size)), life: 1 + Math.random() * 0.7, from: big, to: big, opacity: 1, ragged: [0, 0], gravity: -19, drag: 0.2, color: 0x2c241b, fade: 0x2c241b });
     }
     // Sparks, bright for a moment and falling.
     for (let i = 0; i < Math.round(16 * size); i++) {
       const way = randomInSphere(1).normalize();
       way.y = Math.abs(way.y) * 0.9 + 0.15;
       this.spark(point, way.multiplyScalar((12 + Math.random() * 20) * Math.sqrt(size)), 0.35 + Math.random() * 0.55, 0.022 * Math.sqrt(size));
+    }
+  }
+
+  /** Earth going up: plumes of it, thick at the foot and thrown to bits at the top, that fall back as a curtain of dust and clods. */
+  private earth(point: THREE.Vector3, size: number): void {
+    const root = Math.sqrt(size);
+    const plumes = 4 + Math.round(size * 2);
+    for (let i = 0; i < plumes; i++) {
+      const a = ((i + Math.random() * 0.8) / plumes) * Math.PI * 2;
+      const lean = i === 0 ? 0.05 : 0.16 + Math.random() * 0.3;
+      const way = new THREE.Vector3(Math.cos(a) * lean, 1, Math.sin(a) * lean).normalize();
+      const speed = (i === 0 ? 19 : 12 + Math.random() * 6) * root;
+      for (let k = 0; k < 5; k++) {
+        const t = (k + Math.random() * 0.5) / 5;
+        this.spray({
+          at: point.clone().addScaledVector(way, 0.25 * size),
+          velocity: way.clone().multiplyScalar(speed * (0.28 + 0.72 * t)).add(randomInSphere(0.7 * root)),
+          life: (0.95 + 0.5 * t + Math.random() * 0.35) * (0.7 + 0.3 * size),
+          from: (0.36 - 0.18 * t) * size,
+          to: (1.05 - 0.25 * t) * size,
+          opacity: 0.9 - 0.25 * t,
+          rise: 0.03,
+          ragged: [0.3 + 0.3 * t, 1.15],
+          gravity: -14,
+          drag: 0.75,
+          color: this.soil,
+          fade: this.dust,
+          delay: 0.02,
+        });
+      }
+    }
+    for (let i = 0; i < Math.round(17 * size); i++) {
+      const way = randomInSphere(1).normalize();
+      way.y = Math.abs(way.y) + 0.9;
+      const big = (0.025 + Math.random() ** 3 * 0.12) * root;
+      this.spray({ at: point.clone(), velocity: way.multiplyScalar((4 + Math.random() * 8) * root), life: 1.1 + Math.random() * 0.8, from: big, to: big, opacity: 1, ragged: [0.1, 0.1], gravity: -17, drag: 0.15, color: this.soil.clone().multiplyScalar(0.45 + Math.random() * 0.4) });
     }
   }
 
@@ -289,8 +328,8 @@ export class ImpactEffects {
       opacity: 0.24 + strength * 0.1,
       ragged: [0.1, 1],
       drag: 2.4,
-      color: 0x8d7c62,
-      fade: 0x9a8d78,
+      color: this.dust,
+      fade: this.dust,
     });
   }
 
@@ -385,15 +424,15 @@ export class ImpactEffects {
         rise: 0.02,
         ragged: [0.1, 1.1],
         drag: 2.6,
-        color: 0x86765c,
-        fade: 0x978a74,
+        color: this.dust,
+        fade: this.dust,
       });
     }
     for (let i = 0; i < 4; i++) {
       const way = randomInSphere(1);
       way.y = Math.abs(way.y) + 0.5;
       const big = 0.012 + Math.random() * 0.022;
-      this.spray({ at: point.clone(), velocity: way.multiplyScalar(2.5 + Math.random() * 3), life: 0.6, from: big, to: big, opacity: 1, ragged: [0, 0], gravity: -14, color: 0x3a3024 });
+      this.spray({ at: point.clone(), velocity: way.multiplyScalar(2.5 + Math.random() * 3), life: 0.6, from: big, to: big, opacity: 1, ragged: [0, 0], gravity: -14, color: this.soil });
     }
     if (Math.random() < 0.6) this.spark(point, randomInSphere(5).setY(2 + Math.random() * 4), 0.12 + Math.random() * 0.12, 0.012);
   }

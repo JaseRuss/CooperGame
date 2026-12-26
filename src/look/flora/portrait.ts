@@ -3,7 +3,7 @@ import { CHRISTMAS } from '../../core/season';
 import { snowy } from '../shader';
 import { barkTextures } from './bark';
 import { leafSheet } from './leaves';
-import { FADE_FRAGMENT, plantView, THROUGH_LEAVES, type PlantUniforms } from './plantMaterial';
+import { plantView, THROUGH_LEAVES, type PlantUniforms } from './plantMaterial';
 
 /** Pictures of a plant from all round it, and from two heights: level with it, and looking down. */
 const ROUND = 8;
@@ -163,8 +163,15 @@ uniform vec2 portraitSize;
 varying vec2 vPlantFade;
 varying vec4 vPortraitA;
 varying vec3 vPortrait;
-varying mat3 vTurn;`)
-      .replace('#include <map_fragment>', `${FADE_FRAGMENT}
+varying mat3 vTurn;
+float patchHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float patches(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = p - i;
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(patchHash(i), patchHash(i + vec2(1, 0)), f.x), mix(patchHash(i + vec2(0, 1)), patchHash(i + vec2(1, 1)), f.x), f.y);
+}`)
+      .replace('#include <map_fragment>', `
 vec4 one = texture2D(map, vPortraitA.xy);
 vec4 two = texture2D(map, vPortraitA.zw);
 vec4 seen = mix(one, two, vPortrait.z);
@@ -172,7 +179,12 @@ vec3 leafy = seen.rgb / max(seen.a, 0.02);
 diffuseColor.rgb *= leafy * leafy;
 vec2 px = vPortraitA.xy * portraitSize;
 float level = max(0.0, 0.5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px)))));
-diffuseColor.a = clamp(seen.a * (1.0 + level * 0.22), 0.0, 1.0);`)
+diffuseColor.a = clamp(seen.a * (1.0 + level * 0.22), 0.0, 1.0);
+if (vPlantFade.x < 1.0 || vPlantFade.y > 0.0) {
+  // It fills in (and thins out) a clump at a time.
+  float turn = smoothstep(0.15, 0.85, patches(vPortrait.xy * 23.0) * 0.7 + patches(vPortrait.yx * 51.0) * 0.3);
+  diffuseColor.a *= smoothstep(0.0, 0.25, vPlantFade.x * 1.25 - turn) * (1.0 - smoothstep(0.0, 0.25, vPlantFade.y * 1.25 - turn));
+}`)
       .replace('#include <normal_fragment_begin>', `vec4 facing4 = mix(texture2D(portraitNormal, vPortraitA.xy), texture2D(portraitNormal, vPortraitA.zw), vPortrait.z);
 vec3 faced = facing4.xyz / max(facing4.a, 0.02) * 2.0 - 1.0;
 vec3 normal = normalize(vTurn * faced);

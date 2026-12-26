@@ -39,10 +39,15 @@ const FADE_VERTEX = /* glsl */ `
 {
   float plantFar = distance((modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xz, cameraPosition.xz) * plantZoom;
   vPlantFade = vec2(smoothstep(plantFade.x, plantFade.y, plantFar), smoothstep(plantFade.z, plantFade.w, plantFar));
+  if (plant.z < 0.5) {
+    // Leaves come and go one spray at a time, each shrinking away, which against the sky is much less to see than dots.
+    vPlantFade.x = smoothstep(0.0, 0.25, vPlantFade.x * 1.25 - plant.y) * (1.0 - smoothstep(0.0, 0.25, vPlantFade.y * 1.25 - plant.y));
+    if (vPlantFade.x < 0.4) transformed = vec3(0.0);
+  }
 }`;
 
-/** One version gives way to the next by dots, each showing just where the other doesn't. */
-export const FADE_FRAGMENT = /* glsl */ `
+/** Wood gives way to the next version of itself by dots, each showing just where the other doesn't. */
+const FADE_FRAGMENT = /* glsl */ `
 {
   float dots = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   if (dots >= vPlantFade.x || dots < vPlantFade.y) discard;
@@ -118,14 +123,14 @@ uniform sampler2DArray barkNormal;
 varying float vBark;
 varying vec2 vPlantFade;
 ${FIRM}`)
-      .replace('#include <map_fragment>', `${FADE_FRAGMENT}
-bool isBark = vBark > 0.5;
+      .replace('#include <map_fragment>', `bool isBark = vBark > 0.5;
 if (isBark) {
+  ${FADE_FRAGMENT}
   diffuseColor.rgb *= texture(barkMap, vec3(vMapUv, floor(vBark - 0.5))).rgb;
 } else {
   vec4 leaf = texture2D(map, vMapUv);
   diffuseColor.rgb *= leaf.rgb;
-  diffuseColor.a = firmed(leaf.a, vMapUv, vec2(2048.0, 1536.0));
+  diffuseColor.a = firmed(leaf.a, vMapUv, vec2(2048.0, 1536.0)) * vPlantFade.x;
 }`)
       // A leaf's lit by the crown it's in, whichever side of its card you see.
       .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;'))

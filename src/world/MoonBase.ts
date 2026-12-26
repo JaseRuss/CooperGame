@@ -213,7 +213,7 @@ export class MoonBase {
     sun.shadow.bias = -0.001;
     sun.target.position.set(0, 0, -10);
     scene.add(sun, sun.target);
-    this.effects = new ImpactEffects(scene);
+    this.effects = new ImpactEffects(scene, groundHeight, 0x6e6b67);
 
     this.buildSky(sun.position.clone().sub(sun.target.position));
     this.buildGround();

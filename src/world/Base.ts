@@ -558,7 +558,7 @@ export class HomeBase {
 
   private buildWall(): void {
     const gapHalf = Math.asin(GATE_HALF_WIDTH / WALL_RADIUS);
-    const bagGeo = new THREE.CapsuleGeometry(0.3, 0.75, 4, 8).rotateZ(Math.PI / 2).scale(1, 0.72, 1);
+    const bagGeo = sandbagGeometry(0.75, 0.3);
     const step = 1.25 / WALL_RADIUS;
     const rows = [0.25, 0.64, 1.03];
     const count = Math.ceil((Math.PI * 2) / step) * rows.length;
@@ -964,7 +964,7 @@ export class HomeBase {
       // The wall's line separates the camera from the tank, somewhere along the bay.
       const between = Math.sign(cam.x - wall.x) !== Math.sign(tank.x - wall.x) && (near(cam) || near(tank)) && cam.y < 12;
       const goal = between ? 0.15 : 1;
-      wall.opacity += (goal - wall.opacity) * Math.min(1, dt * 10);
+      wall.opacity += (goal - wall.opacity) * (this.time < 0.5 ? 1 : Math.min(1, dt * 10));
       for (const m of wall.materials) {
         const solid = wall.opacity > 0.98;
         m.opacity = solid ? 1 : wall.opacity;

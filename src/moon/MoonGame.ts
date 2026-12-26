@@ -217,7 +217,7 @@ export class MoonGame {
     this.wonders.root.add(this.skier.root);
     this.buildSky();
     this.dust = new Dust(this.scene);
-    this.effects = new ImpactEffects(this.scene);
+    this.effects = new ImpactEffects(this.scene, (x, z) => this.terrain.heightAt(x, z), 0x6e6b67);
     this.base = new MainBase(this.scene, this.terrain);
     this.camps = FACTIONS.map((f, i) => new Camp(this.scene, f, this.terrain, i));
     this.buggy = new Buggy();

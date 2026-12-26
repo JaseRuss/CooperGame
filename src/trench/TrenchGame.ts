@@ -326,7 +326,7 @@ export class TrenchGame {
     this.sun = new THREE.DirectionalLight(0xf2ead8, 2.4);
     this.sun.castShadow = true;
     this.scene.add(this.sun, this.sun.target);
-    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x74808a, clouds: 0.95, hills: { tall: 0.03, jagged: 0.6, color: 0x4d5238 }, shadows: { near: 22, far: 130 }, reflections: 1 });
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.sun, { zenith: 0x74808a, clouds: 0.95, hills: { tall: 0.03, jagged: 0.6, color: 0x4d5238 }, shadows: { near: 22, far: 130 }, reflections: 1, film: { exposure: 2.2, saturation: 1.28 } });
 
     window.addEventListener('resize', () => this.onResize());
     void this.init();
@@ -368,7 +368,7 @@ export class TrenchGame {
   private async init(): Promise<void> {
     await initPhysics();
     this.world = createWorld();
-    this.impacts = new ImpactEffects(this.scene);
+    this.impacts = new ImpactEffects(this.scene, heightAt, 0x443929);
     this.explosives = new Explosives(this.scene, this.world, heightAt);
     const assets = new AssetLibrary();
     await assets.load((n, total) => (this.loadingLabel.textContent = `Loading the trenches… ${n}/${total}`), ['jungleTree', 'undergrowth']);

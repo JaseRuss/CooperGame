@@ -10,9 +10,9 @@ const BOARD = 0.18;
  * Texture coordinates for a piece of wood, in metres: across the grain, and along it, which is
  * down the longest way of the piece. One narrower than a couple of boards is all one board.
  */
-function layGrain(g: THREE.BufferGeometry, matrix: THREE.Matrix4, seed: number): void {
+export function grainOf(g: THREE.BufferGeometry, matrix: THREE.Matrix4, seed: number): Float32Array {
   const scale = new THREE.Vector3().setFromMatrixScale(matrix).toArray();
-  g.computeBoundingBox();
+  if (!g.boundingBox) g.computeBoundingBox();
   const box = g.boundingBox as THREE.Box3;
   const low = box.min.toArray();
   const size = box.getSize(new THREE.Vector3()).toArray().map((v, i) => v * scale[i]);
@@ -34,7 +34,7 @@ function layGrain(g: THREE.BufferGeometry, matrix: THREE.Matrix4, seed: number):
       uv[j * 2 + 1] = (read(at, j, long) - low[long]) * scale[long] + seed * 1.37;
     }
   }
-  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return uv;
 }
 
 /**
@@ -69,7 +69,7 @@ export class PartBuilder {
   addMatrix(geo: THREE.BufferGeometry, mat: THREE.Material, matrix: THREE.Matrix4): this {
     // Normalise so everything merges: non-indexed, position/normal/uv only.
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
-    if (mat.userData.grain) layGrain(g, matrix, this.count++);
+    if (mat.userData.grain) g.setAttribute('uv', new THREE.BufferAttribute(grainOf(g, matrix, this.count++), 2));
     g.applyMatrix4(matrix);
     for (const name of Object.keys(g.attributes)) {
       if (name !== 'position' && name !== 'normal' && name !== 'uv') g.deleteAttribute(name);
@@ -217,7 +217,40 @@ export function tubeX(radius: number, length: number, segments = 14): THREE.Buff
   return new THREE.CylinderGeometry(radius, radius, length, segments).rotateZ(Math.PI / 2);
 }
 
-/** A sandbag: a squashed capsule along X. */
+/** A sandbag along X, `length` + 2 `radius` long: full in the middle, settled flat underneath, and sewn flat at the ends. */
 export function sandbagGeometry(length = 0.75, radius = 0.3): THREE.BufferGeometry {
-  return new THREE.CapsuleGeometry(radius, length, 3, 8).rotateZ(Math.PI / 2).scale(1, 0.72, 1);
+  return sack(length + radius * 2, radius * 1.44, radius * 2, 12, [0, 0.3, 0.6, 0.8, 0.93, 1]);
+}
+
+/** A filled sack along X, this long, tall and wide. `rings`: where along it (0 the middle, 1 the end) to put its points. */
+export function sack(long: number, tall: number, wide: number, sides: number, rings: number[]): THREE.BufferGeometry {
+  const along = [...rings.filter((t) => t > 0).reverse().map((t) => -t), ...rings];
+  const positions: number[] = [];
+  const index: number[] = [];
+  for (const t of along) {
+    const end = Math.abs(t);
+    const body = Math.pow(1 - Math.pow(end, 3.4), 0.55);
+    const high = Math.max(body, 0.13);
+    const across = 0.8 + 0.2 * Math.sqrt(1 - end * end) - 0.1 * Math.pow(end, 6) + (end === 1 ? 0.06 : 0);
+    for (let i = 0; i < sides; i++) {
+      const a = ((i + 0.5) / sides) * Math.PI * 2;
+      const [s, c] = [Math.sin(a), Math.cos(a)];
+      // A squarish oval, and squarer below, where it's resting on something.
+      const round = s < 0 ? 0.62 : 0.8;
+      const y = Math.sign(s) * Math.pow(Math.abs(s), round) * high - (1 - high) * 0.22;
+      positions.push(t * long * 0.5, y * tall * 0.5, Math.sign(c) * Math.pow(Math.abs(c), 0.8) * across * wide * 0.5);
+    }
+  }
+  const last = (along.length - 1) * sides;
+  for (let r = 0; r < last; r += sides) for (let i = 0; i < sides; i++) {
+    const next = (i + 1) % sides;
+    index.push(r + i, r + i + sides, r + next, r + next, r + i + sides, r + next + sides);
+  }
+  for (let i = 1; i + 1 < sides; i++) index.push(0, i, i + 1, last, last + i + 1, last + i);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((positions.length / 3) * 2), 2));
+  return g;
 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { PartBuilder, tubeX, tubeZ } from '../utils/modelKit';
+import { PartBuilder, grainOf, sack, tubeX, tubeZ } from '../utils/modelKit';
 import { plastic, shade } from '../utils/plastic';
 import { WATER_GROUPS } from '../prison/groups';
 import type { Solids } from '../jungle/Props';
@@ -11,7 +11,7 @@ import { CHRISTMAS } from '../core/season';
 import { christmasTree, festiveMesh, lightString, presents, put, snowman, v3, type Parts } from '../look/festive';
 import { frost, SLUSH, SNOW } from '../look/ground';
 import type { Spot as Turf } from '../look/Meadow';
-import { groundDetail } from '../look/shader';
+import { agedDetail, groundDetail } from '../look/shader';
 import { addShelter } from '../look/Snowfall';
 import { waterMaterial, waterMesh } from '../look/water';
 import { fieldGun, gunPit, machineGun } from './Guns';
@@ -54,11 +54,11 @@ const hash = (x: number, z: number): number => {
   return n - Math.floor(n);
 };
 
-const MUD = color(CHRISTMAS ? 0x5d5247 : 0x54432f);
-const DRY = color(CHRISTMAS ? 0x7d7365 : 0x75604a);
-const WET = color(CHRISTMAS ? 0x3f3933 : 0x33281c);
-const CLAY = color(0x5f4a34);
-const FLOOR = color(CHRISTMAS ? 0x6d675f : 0x43351f);
+const MUD = color(CHRISTMAS ? 0x5d5247 : 0x4d4234);
+const DRY = color(CHRISTMAS ? 0x7d7365 : 0x6b5f4e);
+const WET = color(CHRISTMAS ? 0x3f3933 : 0x2f2820);
+const CLAY = color(0x584b3b);
+const FLOOR = color(CHRISTMAS ? 0x6d675f : 0x3f3627);
 const GRASS = color(CHRISTMAS ? SNOW : 0x5b6b3c);
 const TUFTS = color(CHRISTMAS ? SLUSH : 0x646442);
 const SNOWY = color(SNOW);
@@ -222,44 +222,64 @@ interface Pile {
   position: number[];
   normal: number[];
   color: number[];
+  uv: number[];
 }
 
-/** Collects thousands of small coloured parts into one mesh for each patch of the map. */
+/** What a part's made of, which is what it's drawn as. */
+type Fabric = 'wood' | 'bark' | 'sack' | 'iron' | 'plain';
+const FABRICS: Record<Fabric, () => THREE.MeshStandardMaterial> = {
+  wood: () => agedDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), { timber: true }),
+  bark: () => agedDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { bark: true }),
+  sack: () => agedDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), { cloth: 90 }),
+  iron: () => agedDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.4, side: THREE.DoubleSide }), { metal: 1 }),
+  plain: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 }),
+};
+
+/** Collects thousands of small coloured parts into a mesh for each patch of the map and each fabric. */
 class Dressing {
   private readonly piles = new Map<string, Pile>();
-  private readonly flat = new Map<THREE.BufferGeometry, { p: ArrayLike<number>; n: ArrayLike<number> }>();
+  private readonly flat = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
+  private count = 0;
   private readonly at = new THREE.Vector3();
   private readonly turn = new THREE.Matrix3();
   private readonly tint = new THREE.Color();
 
-  /** Adds a shape. `ground` is the level of the ground there: what's below it is in the shade. */
-  add(geo: THREE.BufferGeometry, hex: number, m: THREE.Matrix4, ground?: number): void {
+  /**
+   * Adds a shape. `ground` is the level of the ground there: what's below it is in the shade.
+   * Anything with texture coordinates of its own (in metres) keeps them; wood gets its grain.
+   */
+  add(geo: THREE.BufferGeometry, hex: number, m: THREE.Matrix4, ground?: number, fabric: Fabric = FABRIC_OF.get(geo) ?? 'wood'): void {
     let raw = this.flat.get(geo);
-    if (!raw) {
-      const g = geo.index ? geo.toNonIndexed() : geo;
-      this.flat.set(geo, (raw = { p: g.attributes.position.array, n: g.attributes.normal.array }));
-    }
+    if (!raw) this.flat.set(geo, (raw = geo.index ? geo.toNonIndexed() : geo));
+    const p = raw.attributes.position.array;
+    const n = raw.attributes.normal.array;
     const e = m.elements;
-    const key = `${Math.floor((e[12] + SCENERY_HALF) / 50)},${Math.floor((e[14] - Z0) / 38)}`;
+    const key = `${fabric},${Math.floor((e[12] + SCENERY_HALF) / 50)},${Math.floor((e[14] - Z0) / 38)}`;
     let pile = this.piles.get(key);
-    if (!pile) this.piles.set(key, (pile = { position: [], normal: [], color: [] }));
+    if (!pile) this.piles.set(key, (pile = { position: [], normal: [], color: [], uv: [] }));
     this.turn.getNormalMatrix(m);
     const { r, g, b } = this.tint.set(hex);
-    for (let i = 0; i < raw.p.length; i += 3) {
-      const v = this.at.set(raw.p[i], raw.p[i + 1], raw.p[i + 2]).applyMatrix4(m);
+    for (let i = 0; i < p.length; i += 3) {
+      const v = this.at.set(p[i], p[i + 1], p[i + 2]).applyMatrix4(m);
       pile.position.push(v.x, v.y, v.z);
       const dim = ground === undefined ? 1 : lerp(0.5, 1, clamp((v.y - ground + DEPTH) / DEPTH, 0, 1));
-      v.set(raw.n[i], raw.n[i + 1], raw.n[i + 2]).applyMatrix3(this.turn).normalize();
+      v.set(n[i], n[i + 1], n[i + 2]).applyMatrix3(this.turn).normalize();
       pile.normal.push(v.x, v.y, v.z);
       pile.color.push(r * dim, g * dim, b * dim);
     }
+    if (fabric === 'wood') for (const t of grainOf(raw, m, this.count++)) pile.uv.push(t);
+    else if (fabric === 'bark') for (const t of raw.attributes.uv.array) pile.uv.push(t);
   }
 
   build(scene: THREE.Scene): void {
-    const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 });
-    for (const pile of this.piles.values()) {
+    const made = new Map<string, THREE.Material>();
+    for (const [key, pile] of this.piles) {
+      const fabric = key.split(',')[0] as Fabric;
+      let material = made.get(fabric);
+      if (!material) made.set(fabric, (material = FABRICS[fabric]()));
       const geo = new THREE.BufferGeometry();
       for (const name of ['position', 'normal', 'color'] as const) geo.setAttribute(name, new THREE.Float32BufferAttribute(pile[name], 3));
+      if (pile.uv.length) geo.setAttribute('uv', new THREE.Float32BufferAttribute(pile.uv, 2));
       geo.computeBoundingSphere();
       const mesh = new THREE.Mesh(geo, material);
       mesh.castShadow = true;
@@ -296,28 +316,8 @@ function board(w: number, h: number, d: number, faces: string): THREE.BufferGeom
   return geo;
 }
 
-/** A plump low-poly sandbag, about 0.88 m long (there are thousands). */
-const BAG = (() => {
-  const rings = [[-0.44, 0.5], [-0.31, 1], [0.31, 1], [0.44, 0.5]];
-  const positions: number[] = [];
-  const index: number[] = [];
-  const SIDES = 6;
-  for (const [x, k] of rings) for (let i = 0; i < SIDES; i++) {
-    const a = ((i + 0.5) / SIDES) * Math.PI * 2;
-    positions.push(x, Math.sin(a) * 0.165 * k, Math.cos(a) * 0.225 * k);
-  }
-  for (let r = 0; r < 3; r++) for (let i = 0; i < SIDES; i++) {
-    const a = r * SIDES + i;
-    const b = r * SIDES + ((i + 1) % SIDES);
-    index.push(a, a + SIDES, b, b, a + SIDES, b + SIDES);
-  }
-  for (let i = 1; i + 1 < SIDES; i++) index.push(0, i, i + 1, 18, 18 + i + 1, 18 + i);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  g.setIndex(index);
-  g.computeVertexNormals();
-  return g;
-})();
+/** A sandbag about 0.88 m long, with no more to it than it needs (there are thousands). */
+const BAG = sack(0.9, 0.33, 0.45, 8, [0.45, 0.82, 1]);
 /** The same as a plain block, for out beyond the wire. */
 const FAR_BAG = board(0.86, 0.27, 0.36, 'fbt');
 
@@ -340,6 +340,9 @@ const PLANK = board(1, 1, 1, 'ftd');
 const POST = board(1, 1, 1, 'ftlr');
 const SLAT = board(1, 1, 1, 'tlr');
 const BOX = board(1, 1, 1, 'fbtdlr');
+
+/** What's not made of wood. */
+const FABRIC_OF = new Map<THREE.BufferGeometry, Fabric>([[BAG, 'sack'], [FAR_BAG, 'sack'], [SHEET, 'iron']]);
 
 /** A colour, a little lighter or darker each time. */
 const varied = (hex: number, rng: () => number, by = 0.22): number => shade(hex, 1 + (rng() - 0.5) * by);
@@ -564,9 +567,9 @@ function buildDugouts(d: Dressing, solids: Solids, rng: () => number): void {
       // Their officers' table, with the map on it, and a bunk along the back.
       d.add(BOX, WOOD, place(r.x + 1.1, y + 0.8, r.z - 0.6, 0, 0, 0, 1.9, 0.08, 1), flat);
       for (const [dx, dz] of [[-0.8, -0.4], [0.8, -0.4], [-0.8, 0.4], [0.8, 0.4]]) d.add(BOX, WOOD_DARK, place(r.x + 1.1 + dx, y + 0.4, r.z - 0.6 + dz, 0, 0, 0, 0.08, 0.8, 0.08), flat);
-      d.add(BOX, 0xd8ceb0, place(r.x + 1.1, y + 0.85, r.z - 0.6, 0.1, 0, 0, 1.2, 0.01, 0.7), flat);
+      d.add(BOX, 0xd8ceb0, place(r.x + 1.1, y + 0.85, r.z - 0.6, 0.1, 0, 0, 1.2, 0.01, 0.7), flat, 'plain');
       d.add(BOX, WOOD, place(r.x - 2, y + 0.45, r.z - 1.9, 0, 0, 0, 1.9, 0.08, 0.8), flat);
-      d.add(BOX, 0x8d8a6d, place(r.x - 2, y + 0.55, r.z - 1.9, 0, 0, 0, 1.7, 0.1, 0.7), flat);
+      d.add(BOX, 0x8d8a6d, place(r.x - 2, y + 0.55, r.z - 1.9, 0, 0, 0, 1.7, 0.1, 0.7), flat, 'sack');
       solids.box(r.x + 1.1, y + 0.42, r.z - 0.6, 0.95, 0.42, 0.5);
     }
   }
@@ -574,13 +577,24 @@ function buildDugouts(d: Dressing, solids: Solids, rng: () => number): void {
 
 // ---------- no man's land ----------
 
-const COIL = new THREE.TorusGeometry(0.44, 0.017, 3, 7);
+/** How far apart the turns of a coil of wire are. */
+const TURN = 0.62;
+/** One turn of it, slumped a little, with its barbs. The end of each meets the start of the next. */
+const COIL = (() => {
+  const at = (t: number) => {
+    const a = t * Math.PI * 2;
+    return new THREE.Vector3(Math.cos(a) * 0.46, Math.sin(a) * 0.42 + (Math.sin(a) > 0 ? -0.03 : 0), (t - 0.5) * TURN);
+  };
+  const turn: THREE.BufferGeometry[] = [new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 13 }, (_, i) => at(i / 12))), 16, 0.012, 3)];
+  for (let i = 0; i < 9; i++) turn.push(new THREE.ConeGeometry(0.009, 0.13, 3).rotateZ(i * 2.1).rotateY(i * 1.3).translate(...at((i + 0.5) / 9).toArray()));
+  return mergeGeometries(turn.map((g) => (g.index ? g.toNonIndexed() : g)));
+})();
 
 function buildWire(d: Dressing, world: RAPIER.World, rng: () => number): void {
   const strand = (a: THREE.Vector3, b: THREE.Vector3, thick: number, hex: number) => {
     const len = a.distanceTo(b);
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), b.clone().sub(a).divideScalar(len));
-    d.add(STRAND, hex, new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), q, new THREE.Vector3(len, thick, thick)));
+    d.add(STRAND, hex, new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), q, new THREE.Vector3(len, thick, thick)), undefined, 'plain');
   };
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
   /** A belt of wire from a to b: pickets with strands between them, and (close enough to see) coils of it. */
@@ -598,7 +612,8 @@ function buildWire(d: Dressing, world: RAPIER.World, rng: () => number): void {
         const z = a.z + dz * s + dx * side + (rng() - 0.5) * 0.4;
         const y = heightAt(x, z);
         const h = 1.05 + rng() * 0.25;
-        d.add(BOX, varied(rng() < 0.5 ? WOOD_DARK : RUST, rng), place(x, y + h / 2 - 0.1, z, rng() * 3, (rng() - 0.5) * 0.3, (rng() - 0.5) * 0.3, 0.07, h + 0.2, 0.07));
+        const picket = rng() < 0.5;
+        d.add(BOX, varied(picket ? WOOD_DARK : RUST, rng), place(x, y + h / 2 - 0.1, z, rng() * 3, (rng() - 0.5) * 0.3, (rng() - 0.5) * 0.3, 0.07, h + 0.2, 0.07), undefined, picket ? 'wood' : 'iron');
         tops.push(new THREE.Vector3(x, y + h - 0.1, z));
       }
       if (last) {
@@ -614,10 +629,10 @@ function buildWire(d: Dressing, world: RAPIER.World, rng: () => number): void {
     }
     if (coils) {
       const yaw = Math.atan2(dx, dz);
-      for (let s = 0.3; s < len; s += 0.62) {
-        const x = a.x + dx * s + (rng() - 0.5) * 0.1;
-        const z = a.z + dz * s + (rng() - 0.5) * 0.1;
-        d.add(COIL, varied(WIRE, rng, 0.4), place(x, heightAt(x, z) + 0.42, z, yaw + (rng() - 0.5) * 0.7, (rng() - 0.5) * 0.5, 0));
+      for (let s = TURN / 2; s < len; s += TURN) {
+        const x = a.x + dx * s;
+        const z = a.z + dz * s;
+        d.add(COIL, varied(WIRE, rng, 0.4), place(x, heightAt(x, z) + 0.4, z, yaw + (rng() - 0.5) * 0.12, (rng() - 0.5) * 0.12, 0, 1 + (rng() - 0.5) * 0.12, 1 + (rng() - 0.5) * 0.12, 1.06), undefined, 'plain');
       }
     }
     if (!solid) return;
@@ -677,7 +692,7 @@ function wreck(): THREE.Group {
   const g = new THREE.Group();
   const p = new PartBuilder();
   const hull = ironwork(0x5c6048, 1);
-  const rust = ironwork(0x7b5236, 1);
+  const rust = ironwork(0x51443a, 1);
   const dark = plastic(0x35332c);
   // The famous shape from the side, as (z, y): up over the nose, along the top, down to the tail.
   const outlineOf = [[-3.9, 1.55], [-3.3, 2.25], [-1.6, 2.5], [1.4, 2.35], [3.7, 1.15], [3.75, 0.75], [3.1, 0.15], [1.2, 0], [-1.8, 0], [-3.2, 0.55]].map(([z, y]) => new THREE.Vector2(-z, y));
@@ -693,7 +708,10 @@ function wreck(): THREE.Group {
       const tilt = Math.atan2(b.y - a.y, -(b.x - a.x));
       for (let k = 0; k < n; k++) {
         const t = (k + 0.5) / n;
-        p.add(new THREE.BoxGeometry(0.66, 0.07, (len / n) * 0.82), rust, x, lerp(a.y, b.y, t), -lerp(a.x, b.x, t), -tilt, 0, 0);
+        const [y, z] = [lerp(a.y, b.y, t), -lerp(a.x, b.x, t)];
+        p.add(new THREE.BoxGeometry(0.66, 0.05, (len / n) * 0.9), rust, x, y, z, -tilt, 0, 0);
+        // The lip each plate has along one edge, to grip with.
+        p.add(new THREE.BoxGeometry(0.66, 0.07, 0.035), rust, x, y + Math.cos(tilt) * 0.045, z - Math.sin(tilt) * 0.045, -tilt, 0, 0);
       }
     }
   }
@@ -705,8 +723,16 @@ function wreck(): THREE.Group {
     p.add(new THREE.BoxGeometry(0.75, 1, 1.9), hull, s * 2.1, 1.2, -0.3);
     p.add(tubeZ(0.09, 0.11, 1.5, 10), dark, s * 2.2, s > 0 ? 1.25 : 1.05, -1.7, s > 0 ? 0.05 : -0.3, -s * 0.12, 0);
     p.add(new THREE.CylinderGeometry(0.34, 0.34, 0.8, 12), hull, s * 2.2, 1.2, -1.2);
-    for (let i = 0; i < 9; i++) p.add(new THREE.SphereGeometry(0.03, 5, 3), dark, s * 1.87, 1.9, -2.2 + i * 0.42);
+    // Plates riveted together, with a strap over each join.
+    const rivet = new THREE.SphereGeometry(0.026, 5, 3);
+    for (const [y, from, to] of [[2.08, -2.6, 1.9], [0.42, -2.4, 2.4]]) for (let z = from; z <= to; z += 0.21) p.add(rivet, hull, s * 1.865, y, z);
+    for (const z of [-1.55, 0.95, 2.1]) {
+      p.add(new THREE.BoxGeometry(0.03, 1.5, 0.16), hull, s * 1.865, 1.22, z);
+      for (let k = 0; k < 7; k++) for (const e of [-0.05, 0.05]) p.add(rivet, hull, s * 1.88, 0.58 + k * 0.21, z + e);
+    }
+    for (let k = 0; k < 8; k++) for (const y of [0.76, 1.64]) p.add(rivet, hull, s * 2.48, y, -1.15 + k * 0.24);
   }
+  for (let x = -1.2; x <= 1.2; x += 0.2) for (const z of [-2.75, -1.3, 0.6, 2.4]) p.add(new THREE.SphereGeometry(0.026, 5, 3), hull, x, 2.0, z);
   // Blown open at the back.
   p.add(new THREE.BoxGeometry(1.2, 0.9, 0.06), dark, 0.2, 1.3, 2.53);
   p.add(new THREE.BoxGeometry(1.1, 0.8, 0.07), rust, 1.1, 0.7, 3.2, 0.9, 0.4, 0.3);
@@ -715,17 +741,103 @@ function wreck(): THREE.Group {
   return g;
 }
 
+/**
+ * A trunk `h` tall that's been snapped off: the bark, and the pale torn wood it's full of, which
+ * stands up in long splinters where it broke. Its foot is 0.3 below where it meets the ground.
+ */
+function snapped(r: number, h: number, sides: number, rng: () => number): { bark: THREE.BufferGeometry; wood: THREE.BufferGeometry } {
+  const high = h + 0.3;
+  // How tall it is all the way round: broken off slantwise, in jags.
+  const slant = rng() * 6.28;
+  const rim = Array.from({ length: sides }, (_, i) => high - Math.min(0.6, h * 0.24) * (0.5 + 0.5 * Math.cos((i / sides) * 6.283 - slant)) - rng() * rng() * Math.min(0.9, h * 0.35));
+  const lump = Array.from({ length: sides }, () => 0.9 + rng() * 0.2);
+  const point = (i: number, t: number, k = 1): number[] => {
+    const a = ((i % sides) / sides) * Math.PI * 2;
+    const y = t * rim[i % sides];
+    // Spreading into the roots.
+    const wide = r * k * lump[i % sides] * (0.74 + 0.3 * (1 - y / high) + 0.55 * Math.pow(Math.max(0, 1 - y / 0.9), 2) * (0.7 + 0.5 * Math.sin(i * 2.4)));
+    return [Math.cos(a) * wide, y, Math.sin(a) * wide];
+  };
+  const LEVELS = [0, 0.12, 0.3, 0.65, 1];
+  const outside: number[] = [];
+  const grain: number[] = [];
+  const index: number[] = [];
+  const around = 2 * Math.PI * r;
+  LEVELS.forEach((t, l) => {
+    for (let i = 0; i <= sides; i++) {
+      const p = point(i, t);
+      outside.push(...p);
+      grain.push((i / sides) * around, p[1]);
+      if (l && i) {
+        const a = l * (sides + 1) + i;
+        index.push(a - 1, a, a - sides - 1, a - 1, a - sides - 1, a - sides - 2);
+      }
+    }
+  });
+  const bark = new THREE.BufferGeometry();
+  bark.setAttribute('position', new THREE.Float32BufferAttribute(outside, 3));
+  bark.setAttribute('uv', new THREE.Float32BufferAttribute(grain, 2));
+  bark.setIndex(index);
+  bark.computeVertexNormals();
+  // Inside: down from the rim to a ragged middle, with splinters standing in it.
+  const torn: number[] = [];
+  const along: number[] = [];
+  const tri = (...p: number[][]) => {
+    for (const q of p) {
+      torn.push(...q);
+      along.push(Math.atan2(q[2], q[0]) * r * 0.8, q[1]);
+    }
+  };
+  const heart = [0, Math.min(...rim) - 0.1, 0];
+  const inner = Array.from({ length: sides }, (_, i) => {
+    const p = point(i, 1, 0.62);
+    p[1] = lerp(p[1], heart[1], 0.45) + rng() * 0.18;
+    return p;
+  });
+  for (let i = 0; i < sides; i++) {
+    const j = (i + 1) % sides;
+    tri(point(i, 1), inner[i], point(j, 1));
+    tri(point(j, 1), inner[i], inner[j]);
+    tri(inner[i], heart, inner[j]);
+  }
+  for (let k = 0; k < sides; k++) {
+    const a = rng() * 6.283;
+    const out = r * (0.15 + 0.5 * rng());
+    const w = r * (0.07 + 0.1 * rng());
+    const tall = high - rng() * 0.35 + (rng() < 0.25 ? 0.35 : 0.05);
+    const c = [Math.cos(a) * out, 0, Math.sin(a) * out];
+    const side = [-Math.sin(a) * w, Math.cos(a) * w];
+    const tip = [c[0] * 1.12, tall, c[2] * 1.12];
+    const foot = (s: number, d2: number) => [c[0] * d2 + side[0] * s, heart[1] - 0.1, c[2] * d2 + side[1] * s];
+    tri(foot(1, 1.18), tip, foot(-1, 1.18));
+    tri(foot(-1, 0.82), tip, foot(1, 0.82));
+    tri(foot(1, 0.82), tip, foot(1, 1.18));
+    tri(foot(-1, 1.18), tip, foot(-1, 0.82));
+  }
+  const wood = new THREE.BufferGeometry();
+  wood.setAttribute('position', new THREE.Float32BufferAttribute(torn, 3));
+  wood.setAttribute('uv', new THREE.Float32BufferAttribute(along, 2));
+  wood.computeVertexNormals();
+  return { bark, wood };
+}
+
 function buildNoMansLand(scene: THREE.Scene, d: Dressing, solids: Solids, rng: () => number): void {
-  // Shattered trees: a splintered top, and a few with a bough left.
-  const splinter = new THREE.ConeGeometry(0.5, 1, 4);
-  const trunk = new THREE.CylinderGeometry(0.72, 1, 1, 7);
+  // Shattered trees, and a few with a bough left.
   for (const s of STUMPS) {
     const y = heightAt(s.x, s.z);
     const [tx, tz] = [(rng() - 0.5) * 0.24, (rng() - 0.5) * 0.24];
-    const bark = varied(0x4a3a2c, rng, 0.3);
-    d.add(trunk, bark, place(s.x, y + s.h / 2 - 0.15, s.z, rng() * 3, tx, tz, s.r, s.h + 0.3, s.r));
-    for (let k = 0; k < 3; k++) d.add(splinter, varied(0x8a7050, rng), place(s.x + (rng() - 0.5) * s.r - tz * s.h, y + s.h + 0.12, s.z + (rng() - 0.5) * s.r + tx * s.h, rng() * 3, (rng() - 0.5) * 0.4, 0, s.r * 0.6, 0.5 + rng() * 0.5, s.r * 0.6));
-    if (s.h > 2.4) d.add(trunk, bark, place(s.x + 0.5, y + s.h * 0.7, s.z, rng() * 6, 0, -0.9, s.r * 0.35, 1.4, s.r * 0.35));
+    const bark = varied(0x5a493a, rng, 0.3);
+    const wood = varied(0x9a7c56, rng, 0.2);
+    const turn = rng() * 3;
+    const trunk = snapped(s.r, s.h, 13, rng);
+    d.add(trunk.bark, bark, place(s.x, y - 0.3, s.z, turn, tx, tz), undefined, 'bark');
+    d.add(trunk.wood, wood, place(s.x, y - 0.3, s.z, turn, tx, tz), undefined, 'bark');
+    if (s.h > 2.4) {
+      const bough = snapped(s.r * 0.34, 1.5, 7, rng);
+      const at = place(s.x, y + s.h * 0.66, s.z, rng() * 6, 0, -0.9).clone();
+      d.add(bough.bark, bark, at, undefined, 'bark');
+      d.add(bough.wood, wood, at, undefined, 'bark');
+    }
     if (Math.abs(s.x) < SIDE_WALL) solids.cylinder(s.x, s.z, s.r, s.h, y - 0.3);
   }
   // Water in the bottoms of the deepest holes (skinned with ice, at Christmas).
@@ -743,7 +855,8 @@ function buildNoMansLand(scene: THREE.Scene, d: Dressing, solids: Solids, rng: (
   for (let i = 0; i < 90; i++) {
     const x = (rng() * 2 - 1) * 70;
     const z = (rng() * 2 - 1) * 38;
-    d.add(BOX, varied(rng() < 0.7 ? OLD_WOOD : RUST, rng, 0.4), place(x, heightAt(x, z) + 0.04, z, rng() * 6, (rng() - 0.5) * 0.5, (rng() - 0.5) * 0.4, 0.5 + rng() * 1.3, 0.05, 0.14 + rng() * 0.12));
+    const plank = rng() < 0.7;
+    d.add(BOX, varied(plank ? OLD_WOOD : RUST, rng, 0.4), place(x, heightAt(x, z) + 0.04, z, rng() * 6, (rng() - 0.5) * 0.5, (rng() - 0.5) * 0.4, 0.5 + rng() * 1.3, 0.05, 0.14 + rng() * 0.12), undefined, plank ? 'wood' : 'iron');
   }
   // The earth and burst sandbags in their breaches.
   for (const b of breaches) {

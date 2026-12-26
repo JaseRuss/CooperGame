@@ -41,7 +41,7 @@ export const glare = { value: 1 };
  */
 export function filmFor(look: Required<FilmLook>, day: number): number {
   film.contrast = THREE.MathUtils.lerp(Math.min(look.contrast, 1.22), look.contrast, day);
-  film.saturation = THREE.MathUtils.lerp(Math.min(look.saturation, 0.84), look.saturation, day);
+  film.saturation = THREE.MathUtils.lerp(Math.min(look.saturation, 0.95), look.saturation, day);
   const exposure = look.exposure * look.night ** (1 - day);
   glare.value = FILM_DEFAULTS.exposure / exposure;
   return exposure;

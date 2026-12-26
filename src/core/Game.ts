@@ -627,7 +627,7 @@ export class Game {
     await initPhysics();
     this.world = createWorld();
     this.projectiles = new ProjectileManager(this.scene, this.world, this.hitRegistry);
-    this.impacts = new ImpactEffects(this.scene);
+    this.impacts = new ImpactEffects(this.scene, surfaceHeightAt);
     this.jam = new JamCannon(this.scene);
     this.jam2 = new JamCannon(this.scene);
     this.crates = new RepairCrates(this.scene);
