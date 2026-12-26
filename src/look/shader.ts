@@ -391,7 +391,19 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
         tall += (smoothstep(0.0, 0.05, rim) * 0.016 + (id - 0.5) * 0.004) * told;
       } else {
         // Concrete or render: little holes, and a hairline crack here and there.
-        float hole = smoothstep(0.8, 0.9, toyNoise(on * 62.0 + 50.0).x) * smoothstep(5.0, 2.0, toyFar);
+        float hole = 0.0;
+        if (toyFar < 6.0) {
+          // (Where air was caught against the shutter: round, few of them big, and none of them in rows.)
+          for (int i = 0; i < 2; i++) {
+            float many = i == 0 ? 9.0 : 27.0;
+            vec2 spot = floor(on * many + float(i) * 13.7);
+            vec2 off = fract(on * many + float(i) * 13.7) - 0.5 - (vec2(toyHash(spot + 3.0), toyHash(spot + 19.0)) - 0.5) * 0.7;
+            float size = toyHash(spot + 41.0);
+            size = 0.02 + 0.12 * size * size * size;
+            hole = max(hole, step(0.45, toyHash(spot + 67.0)) * (1.0 - smoothstep(size * 0.6, size + px * many, length(off))));
+          }
+          hole *= smoothstep(6.0, 2.5, toyFar);
+        }
         vec2 patch3 = floor(on / 3.1);
         float lean = (toyHash(patch3 + 21.0) - 0.5) * 2.4;
         vec2 inPatch = on - (patch3 + 0.5) * 3.1;
