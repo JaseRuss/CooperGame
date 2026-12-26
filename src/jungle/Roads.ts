@@ -52,6 +52,11 @@ export class Roads {
     this.scene.add(m);
   }
 
+  /** Whether (x, z) is on a road, give or take. */
+  has(x: number, z: number): boolean {
+    return this.paths.some((path) => path.some((p) => (p.x - x) ** 2 + (p.y - z) ** 2 < 2.6 ** 2));
+  }
+
   /** The point of any road nearest (x, z). */
   nearest(x: number, z: number): THREE.Vector2 {
     let best = this.paths[0][0];

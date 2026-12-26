@@ -878,10 +878,18 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
       const float EARTH = TOY_GROUND_EARTH;
       vec4 turf = TOY_LAYER(0.0);
       vec4 earth = TOY_LAYER(EARTH);
+      #if defined(TOY_ROAD) && !defined(TOY_ROAD_TARMAC)
+        // Churned up here and packed smooth there: all of it alike, seen from above, would be a pattern of spots.
+        float churned = smoothstep(0.44, 0.68, toyNoise(at * 0.09 + 47.0).x * 0.6 + toyNoise(at * 0.37 + 13.0).x * 0.4);
+        earth.rgb = mix(vec3(0.4), earth.rgb, mix(0.3, 1.0, churned));
+      #endif
       // The taller of the two shows: blades stand up through the soil at the edge of a worn patch.
       float over = grassy * (1.0 - bare * 0.85);
       over = smoothstep(0.35, 0.65, over + (turf.a - earth.a) * 0.35 * toyNear * step(0.02, over) * step(over, 0.98));
       vec4 shape = mix(TOY_SHAPE(EARTH), TOY_SHAPE(0.0), over);
+      #if defined(TOY_ROAD) && !defined(TOY_ROAD_TARMAC)
+        shape = mix(vec4(0.5, 0.5, 1.0, shape.a * 0.3), shape, mix(0.4, 1.0, max(churned, over)));
+      #endif
       vec3 soilColor = mix(diffuseColor.rgb, vec3(0.15, 0.118, 0.062), grassy);
       float tone = (lush - 0.5) * 0.5;
       vec3 turfColor = toyTurf(diffuseColor.rgb, lush);
@@ -1184,8 +1192,8 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
             diffuseColor.rgb = mix(diffuseColor.rgb, TOY_ROAD_WEEDS * turf.rgb * 2.5, min(weeds, 1.0) * 0.8);
           #endif
           // Rain stands in the bottoms of the ruts: with an edge as crisp as water's, and dark mud round it.
-          float standing = rut * 0.8 + (toyNoise(at * 2.3 + 6.0).x - 0.5) * 0.55 + (toyNoise(at * 9.0 + 2.0).x - 0.5) * 0.2 * toyNear
-            - mix(1.5, 0.3, smoothstep(0.46, 0.7, toyNoise(at * 0.16 + 60.0).x) * min(TOY_GROUND_WET * 1.6, 1.0));
+          float lying2 = smoothstep(0.47, 0.64, toyNoise(at * 0.16 + 60.0).x * 0.45 + toyNoise(at * 0.42 + 21.0).x * 0.55) * min(TOY_GROUND_WET * 1.6, 1.0);
+          float standing = rut - mix(1.5, 0.3, lying2) + (toyNoise(at * 2.3 + 6.0).x - 0.5) * 0.34 + (toyNoise(at * 9.0 + 2.0).x - 0.5) * 0.14 * toyNear;
           float brim = 0.035 + 0.002 * toyFar;
           float puddle = smoothstep(-brim, brim, standing);
           float mire = smoothstep(-0.34, 0.0, standing);
@@ -1223,8 +1231,15 @@ ${chunk.opaque_fragment}`;
   material.specularF90 = mix(1.0, 0.12, smoothstep(0.3, 0.7, roughnessFactor));
   material.specularColor *= mix(1.0, 0.45, smoothstep(0.3, 0.7, roughnessFactor));
   #ifdef TOY_ROAD_WOODED
-    // The sky's reflection knows nothing of the trees that stand between it and a puddle.
-    material.specularF90 *= 0.34;
+    // The sky's reflection knows nothing of the trees that stand between it and a puddle, so here's a ragged
+    // tree line, with gaps in it, for whichever way it's looking.
+    {
+      vec3 look = -normalize((vec4(vViewPosition, 0.0) * viewMatrix).xyz);
+      vec2 way = normalize(look.xz);
+      vec2 spot = (cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz).xz;
+      float line = 0.1 + 0.42 * toyNoise(way * 2.6 + spot * 0.03).x + 0.22 * (toyNoise(way * 11.0 + spot * 0.11 + vec2(0.0, look.y * 9.0)).x - 0.5);
+      material.specularF90 *= mix(0.16, 0.95, smoothstep(line - 0.035, line + 0.035, -look.y));
+    }
   #endif
 #endif
 #if defined(TOY_SNOW) && defined(USE_CLEARCOAT)

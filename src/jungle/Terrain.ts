@@ -5,7 +5,7 @@ import { plastic } from '../utils/plastic';
 import { mulberry32 } from '../utils/rng';
 import { WATER_GROUPS } from '../prison/groups';
 import type { Clearing } from './Forest';
-import { frost, groundMaterial, shoreMaterial } from '../look/ground';
+import { frost, shoreMaterial, wornGround } from '../look/ground';
 import { groveIn } from '../look/flora/Grove';
 import { HEDGEROW } from '../look/flora/species';
 import { rockGeometry, stoneMaterial } from '../look/rock';
@@ -20,6 +20,8 @@ export const riverWidth = (x: number): number => 11 + 2 * Math.sin(x / 23 + 1);
 
 const STEP = 1.5;
 const BRIDGE_HALF_WIDTH = 2.1;
+/** How much longer a bridge is than the river's wide. */
+const DECK_BEYOND = 7;
 /** The bare earth along the water's edge, and about how far it goes. */
 const BANK = 0x5f5138;
 const BANK_REACH = 1.7;
@@ -67,6 +69,8 @@ export class Terrain {
     /** Places that already have something on them, which rocks keep clear of. */
     avoid: Zone[],
     seed: number,
+    /** Whether there's a road at a place, so a bridge there needs no track of its own. */
+    private readonly isRoad: (x: number, z: number) => boolean,
   ) {
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     for (const bx of bridgeXs) this.bridges.push(this.makeBridge(bx));
@@ -74,6 +78,15 @@ export class Terrain {
     for (const b of this.bridges) this.buildBridge(b);
     for (const p of PONDS) this.pond(p);
     this.outcrops(avoid, seed);
+  }
+
+  /** Whether (x, z) is on a bridge's deck, or within `margin` of it. */
+  onBridge(x: number, z: number, margin = 0): boolean {
+    return this.bridges.some((b) => {
+      const [dx, dz] = [x - b.x, z - b.z];
+      const along = Math.abs(dz * b.dir.x - dx * b.dir.y);
+      return along < (riverWidth(b.x) + DECK_BEYOND) / 2 + margin && Math.abs(dx * b.dir.x + dz * b.dir.y) < BRIDGE_HALF_WIDTH + margin;
+    });
   }
 
   /** Whether (x, z) is under water. */
@@ -237,7 +250,7 @@ export class Terrain {
   }
 
   private buildBridge(b: Bridge): void {
-    const L = riverWidth(b.x) + 7;
+    const L = riverWidth(b.x) + DECK_BEYOND;
     const plank = timber(0x9a6b3e);
     const plankDark = timber(0x7b5230);
     const post = timber(0x5a3b24);
@@ -265,11 +278,10 @@ export class Terrain {
       const off = new THREE.Vector2(b.dir.x, b.dir.y).multiplyScalar(s * (BRIDGE_HALF_WIDTH + 0.1));
       this.box(b.x + off.x, 1, b.z + off.y, L / 2, 1, 0.12, yaw, true);
     }
-    // A dirt track either side of the bridge.
-    const path = new THREE.Mesh(new THREE.PlaneGeometry(5, 68).rotateX(-Math.PI / 2), groundMaterial('grit', { color: 0x7a6a48, polygonOffset: true, polygonOffsetFactor: -0.15, polygonOffsetUnits: -1 }));
-    path.position.set(b.x, 0.02, b.z);
-    path.receiveShadow = true;
-    this.scene.add(path);
+    // A trodden path up to it from either side, if there's no road over it.
+    if (this.isRoad(b.x, b.z)) return;
+    const paths = [-1, 1].map((s) => ({ x: b.x, z: b.z + s * (riverWidth(b.x) / 2 + 2), r: 1.5, to: { x: b.x, z: b.z + s * 32 } }));
+    this.scene.add(wornGround(paths, 0.02, 0x7a6a48));
   }
 
   // ---------- ponds ----------

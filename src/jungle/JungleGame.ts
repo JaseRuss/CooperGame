@@ -326,7 +326,7 @@ export class JungleGame {
       ...this.lookouts.map((l) => ({ x: l.x, z: l.z, r: 12 })),
       ...this.outposts.map((o) => ({ x: o.x, z: o.z, r: o.r + 4 })),
     ];
-    this.terrain = new Terrain(this.world, this.scene, HALF, BRIDGES, avoid, 5150);
+    this.terrain = new Terrain(this.world, this.scene, HALF, BRIDGES, avoid, 5150, (x, z) => this.roads.has(x, z));
     Trooper.route = (fx, fz, tx, tz) => this.terrain.route(fx, fz, tx, tz);
     this.map.setTerrain({ isWater: (x, z) => this.terrain.isWater(x, z), bridges: this.terrain.bridges, roads: this.roads.paths });
     const clearings: Clearing[] = [
@@ -351,8 +351,8 @@ export class JungleGame {
         // Rank out in the light, thin and patchy in under the trees.
         const shade = floor.shade(x, z);
         const patch = Math.sin(x * 0.31 + Math.sin(z * 0.23) * 2) * Math.sin(z * 0.37 + Math.sin(x * 0.19) * 2);
-        const thick = 0.75 * (1 - shade) + Math.max(0, patch - 0.25) * 0.55 * shade;
-        spot.grow = this.terrain.isWater(x, z) || inside(strip, x, z, -0.4) || worn.some((w) => inside(w, x, z, 0) && wornAt(w.places, x, z) < 0.3) || built(x, 0, z) ? 0 : thick;
+        const thick = (0.75 * (1 - shade) + Math.max(0, patch - 0.25) * 0.55 * shade) * (this.roads.has(x, z) ? 0.3 : 1);
+        spot.grow = this.terrain.isWater(x, z) || this.terrain.onBridge(x, z, 0.6) || inside(strip, x, z, -0.4) || worn.some((w) => inside(w, x, z, 0) && wornAt(w.places, x, z) < 0.3) || built(x, 0, z) ? 0 : thick;
       },
       { height: 0.5, near: 9, flowers: 0.15 },
     );

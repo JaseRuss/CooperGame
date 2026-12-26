@@ -253,7 +253,8 @@ const pick = (day: string, jungle: string, knights: string, zombies: string, sno
 const grass = pick('#76894d', '#62793a', '#728c4a', '#737e52', '#dbe5ee');
 const grassHigh = pick('#858f56', '#79863f', '#83924f', '#7e855a', '#eaf0f5');
 const grassLow = pick('#677d45', '#546f35', '#658042', '#66724c', '#c3d2e2');
-const high = pick('#8f8f5a', '#7d6440', '#8c9054', '#82835c', '#f2f5f8');
+// (Still greener than it's red, or the ground takes it for bare earth: see `grassy` in shader.ts.)
+const high = pick('#889457', '#7d6440', '#889353', '#7d8758', '#f2f5f8');
 const sand = pick('#c8b88b', '#ab966a', '#c4b588', '#ada07e', '#c9d2d8');
 const lakeBed = pick('#5c5a3f', '#48452a', '#5a5b3e', '#4f4b3f', '#7f9098');
 /** The colour of open ground by its height: about half of it is below 0 m, so the hollows get their own shade. */
