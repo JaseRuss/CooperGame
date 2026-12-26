@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { GraphicsQuality } from '../core/Settings';
 import { mulberry32 } from '../utils/rng';
 
 /** The noise the clouds are carved from: a cube this many cells along each side, repeating. */
@@ -7,7 +8,11 @@ const CELLS = 48;
  * The panorama: all the way round, and from the horizon up to straight overhead. When the sun moves
  * it's redrawn this many strips at a time, one strip a frame.
  */
-const SIZES = { high: { width: 6144, height: 1024, strips: 128 }, balanced: { width: 4096, height: 768, strips: 96 } };
+const SIZES: Record<GraphicsQuality, { width: number; height: number; strips: number }> = {
+  high: { width: 6144, height: 1024, strips: 128 },
+  balanced: { width: 4096, height: 768, strips: 96 },
+  low: { width: 2048, height: 512, strips: 128 },
+};
 /** The clouds are laid out on a square of sky this wide, which repeats, on a grid of this many points. */
 const TILE = 26000;
 const GRID = 512;
@@ -283,7 +288,7 @@ export class Clouds {
   private readonly drawnFor = new THREE.Vector3(0, -2, 0);
   private shown = 0;
   private strip = -1;
-  private readonly size = SIZES.high;
+  private size = SIZES.high;
 
   constructor(private readonly renderer: THREE.WebGLRenderer, cover: number) {
     const { width, height } = this.size;
@@ -302,6 +307,15 @@ export class Clouds {
     triangle.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
     this.quad = new THREE.Mesh(triangle, this.material);
     this.quad.frustumCulled = false;
+  }
+
+  setQuality(quality: GraphicsQuality): void {
+    if (this.size === SIZES[quality]) return;
+    this.size = SIZES[quality];
+    for (const t of this.targets) t.setSize(this.size.width, this.size.height);
+    // (Drawn afresh, all at once, before the next frame.)
+    this.map.value = null;
+    this.strip = -1;
   }
 
   /** Keeps the clouds lit from where the sun is. Not during a render: it draws. */

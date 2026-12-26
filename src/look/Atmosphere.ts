@@ -179,10 +179,11 @@ export class Atmosphere {
     this.meadow.setQuality(this.quality);
   }
 
-  /** Low leaves out the clouds, the light from the sky and everything the Lens does. */
+  /** Low leaves out the light from the sky, the grass and everything the Lens does. */
   setQuality(quality: GraphicsQuality): void {
     this.quality = quality;
-    this.uniforms.cloudy.value = quality === 'low' || !this.clouds ? 0 : 1;
+    this.uniforms.cloudy.value = this.clouds ? 1 : 0;
+    this.clouds?.setQuality(quality);
     this.lens.setQuality(quality);
     this.sunlight.setQuality(quality);
     setGroveQuality(quality);
@@ -236,8 +237,8 @@ export class Atmosphere {
     const h = uniforms.horizon.value as THREE.Color;
     const day = this.look.airless ? 1 : THREE.MathUtils.smoothstep(h.r * 0.2126 + h.g * 0.7152 + h.b * 0.0722, 0.004, 0.13);
     this.lens.exposure = this.renderer.toneMappingExposure = filmFor(this.film, day, this.look.airless ? 0 : 1 - THREE.MathUtils.smoothstep(uniforms.sunDirection.value.y, 0.26, 0.45));
-    if (this.quality === 'low') return;
     this.clouds?.update(uniforms.sunDirection.value);
+    if (this.quality === 'low') return;
     const now = performance.now();
     const c = uniforms.horizon.value;
     const changed = Math.max(Math.abs(c.r - this.takenOf.r), Math.abs(c.g - this.takenOf.g), Math.abs(c.b - this.takenOf.b));

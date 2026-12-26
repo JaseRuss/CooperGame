@@ -4,7 +4,8 @@ import { FILM_GLSL, film } from './film';
 
 /** Which steps each graphics setting takes. Low takes none: it draws straight to the screen. */
 const STEPS: Record<Exclude<GraphicsQuality, 'low'>, { samples: number; slices: number; steps: number; bloom: number }> = {
-  balanced: { samples: 2, slices: 1, steps: 4, bloom: 5 },
+  // (One slice would stripe any ground seen at a low angle.)
+  balanced: { samples: 2, slices: 2, steps: 3, bloom: 5 },
   high: { samples: 4, slices: 2, steps: 4, bloom: 6 },
 };
 
