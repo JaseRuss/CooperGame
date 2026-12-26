@@ -59,6 +59,13 @@ export function shining(color: THREE.ColorRepresentation, strength = 3): THREE.M
   return new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(strength) });
 }
 
+/** Makes a mesh a lamp that's lit after dark, and by day is only its coloured glass. */
+export function litByNight(mesh: THREE.Mesh, color: THREE.ColorRepresentation, strength = 3): void {
+  const glass = new THREE.MeshStandardMaterial({ color, emissive: color, roughness: 0.18 });
+  mesh.material = glass;
+  mesh.onBeforeRender = () => { glass.emissiveIntensity = 0.12 + strength * nightfall.dark; };
+}
+
 let halo: THREE.CanvasTexture | undefined;
 
 /** The glow round a small bright lamp, `size` metres across: a hot middle that falls away like real glare, with no edge to it. */

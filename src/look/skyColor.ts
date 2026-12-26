@@ -70,6 +70,13 @@ vec4 hillsAlong(vec3 ray) {
     if (cover <= 0.0) continue;
     // Slopes that face the sun are lighter; woods and fields make patches on them.
     float slope = (ridge(p + across * 0.09) - shape) * 9.0;
+    // Below the skyline, spurs and gullies run down from it and fan out. (Shaded by the skyline alone, they'd hang like curtains.)
+    float below = clamp((top - rise) / (hills.x * 0.62), 0.0, 1.0);
+    float round = atan(way.y, way.x) * (13.0 + n * 6.0) + n * 31.0;
+    vec2 q = vec2(round + (hillNoise(vec2(round * 0.55, n * 3.0)) - 0.5) * below * 4.5, below * 2.6 + shape * 2.0);
+    float relief = hillNoise(q) * 0.62 + hillNoise(q * 2.3 + 4.0) * 0.38;
+    float beside = hillNoise(q + vec2(0.16, 0.05)) * 0.62 + hillNoise((q + vec2(0.16, 0.05)) * 2.3 + 4.0) * 0.38;
+    slope = mix(slope, (beside - relief) * 4.2, smoothstep(0.0, 0.16, below));
     float lit = clamp(0.62 - slope * dot(across, sunDirection.xz), 0.15, 1.15);
     vec2 on = mat2(0.86, 0.5, -0.5, 0.86) * vec2(atan(way.y, way.x) * 40.0 + shape * 9.0, rise * 130.0 / (0.6 + n * 0.5));
     if (rise < 0.0) on = way * (0.55 / (0.012 - rise)) + 40.0; // the plain below them, running away from you

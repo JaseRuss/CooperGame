@@ -362,6 +362,19 @@ function species(name: string, height: number, seed: number, grow: (g: Grower, d
 
 const broad = (name: string, height: number, o: Leafy, more?: Partial<Species>): Species => species(name, height, o.seed, (g, d) => leafy(g, o, d), more);
 
+/** A Christmas tree's shape: how wide it is for its height. */
+export const FIR_WIDE = 0.6;
+let fir: THREE.BufferGeometry | null = null;
+/** A bushy young fir a metre tall, to be decorated (see `festive.ts`). */
+export function festiveFir(): THREE.BufferGeometry {
+  if (!fir) {
+    const g = new Grower(1225);
+    spruce(g, { seed: 1225, tall: 9, wide: 9 * FIR_WIDE, whorls: 30, bare: 0.045 }, 'near');
+    fir = g.finish(1, g.top());
+  }
+  return fir;
+}
+
 /** Woods in the open country of the tank levels, the prison's far shore and the town. */
 export const WOODLAND: Species[] = [
   broad('oak', 0.8, { seed: 3, tall: 11, crown: { width: 10, depth: 9 }, trunk: { radius: 0.4, bark: 'oak', lean: 0.03 }, spray: 'oak', clumps: 24, clump: 3, cards: 16, card: 1.75, flat: 0.35, rise: 0.16 }),

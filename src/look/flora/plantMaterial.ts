@@ -147,7 +147,7 @@ if (!isBark) material.specularF90 = 0.12; // a crowd of little leaves has no she
   };
   mat.customProgramCacheKey = () => 'plant';
   // Leaves slope more than roofs do, so they hold snow at a steeper angle.
-  return CHRISTMAS ? snowy(mat, snow, 0.43) : mat;
+  return CHRISTMAS ? snowy(mat, snow, 0.34, undefined, true) : mat;
 }
 
 /** What draws those plants into a shadow map, so that the light comes through the gaps between the leaves. */

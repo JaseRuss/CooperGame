@@ -216,10 +216,17 @@ export class Meadow {
     const look = tile.near.attributes.look as THREE.InstancedBufferAttribute;
     const how = tile.near.attributes.how as THREE.InstancedBufferAttribute;
     const rng = mulberry32(tile.key | 0);
-    const wanted = Math.round(TUFTS * (this.quality === 'high' ? 1 : 0.6) * (CHRISTMAS ? 0.4 : 1));
+    const wanted = Math.round(TUFTS * (this.quality === 'high' ? 1 : 0.6) * (CHRISTMAS ? 0.3 : 1));
+    // Under snow only the tussocks still show.
+    const tussocks = CHRISTMAS ? Array.from({ length: 5 + Math.floor(rng() * 9) }, () => [rng() * (LOOKS - 1), rng() * (LOOKS - 1), 0.12 + rng() * rng() * 1.1]) : null;
     const place = (i: number, spots: THREE.InstancedBufferAttribute, looks: THREE.InstancedBufferAttribute, hows: THREE.InstancedBufferAttribute, petal?: THREE.Color): boolean => {
-      const u = rng() * (LOOKS - 1);
-      const v = rng() * (LOOKS - 1);
+      let u = rng() * (LOOKS - 1);
+      let v = rng() * (LOOKS - 1);
+      if (tussocks) {
+        const [x, z, wide] = tussocks[Math.floor(rng() * tussocks.length)];
+        u = Math.min(LOOKS - 1.01, Math.max(0, x + (rng() + rng() - 1) * wide));
+        v = Math.min(LOOKS - 1.01, Math.max(0, z + (rng() + rng() - 1) * wide));
+      }
       const [a, b] = [Math.floor(u), Math.floor(v)];
       const [fu, fv] = [u - a, v - b];
       const c = [this.looks[b * LOOKS + a], this.looks[b * LOOKS + a + 1], this.looks[(b + 1) * LOOKS + a], this.looks[(b + 1) * LOOKS + a + 1]];

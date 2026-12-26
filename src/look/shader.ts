@@ -709,7 +709,17 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
     vec3 broad = toyNoise(toyAt.xz * 0.8 + toyAt.y * 0.35);
     vec3 fine = toyNoise(toyAt.xz * 3.1 - toyAt.y * 0.6);
     float ragged = (broad.x - 0.5) * 0.3 + (fine.x - 0.5) * 0.16 * toyNear;
-    toySnowCover = TOY_SNOW * smoothstep(TOY_SNOW_FROM, TOY_SNOW_FROM + 0.16, mix(toySmooth.y, toyUp.y, 0.25 * toyNear) + ragged);
+    #ifdef TOY_SNOW_LEAFY
+      // On a tree it lies along the tops of the boughs, has slid off some of them, and what's under shows through.
+      vec2 across = vec2(toyAt.x + toyAt.z * 0.31, toyAt.y * 1.6 + toyAt.z * 0.47);
+      float boughs = toyNoise(across * 1.15).x * 0.55 + toyNoise(across * 2.9 + 7.0).x * 0.45;
+      float twigs = toyNoise(across * 9.0 + 3.0).x;
+      float leafLight = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
+      toySnowCover = min(1.0, TOY_SNOW * 1.6) * smoothstep(TOY_SNOW_FROM, TOY_SNOW_FROM + 0.3, toyUp.y + (boughs - 0.5) * 1.7 + (twigs - 0.5) * 0.7 * toyNear - 0.12 - (0.9 - TOY_SNOW) * 0.75);
+      toySnowCover *= smoothstep(0.0, 0.05, leafLight + toySnowCover * 0.02); // (not down in the dark between the leaves)
+    #else
+      toySnowCover = TOY_SNOW * smoothstep(TOY_SNOW_FROM, TOY_SNOW_FROM + 0.16, mix(toySmooth.y, toyUp.y, 0.25 * toyNear) + ragged);
+    #endif
     #ifdef TOY_SNOW_ABOVE
       toySnowCover *= step(TOY_SNOW_ABOVE, toyAt.y);
     #endif
@@ -721,6 +731,9 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
     roughnessFactor = mix(roughnessFactor, 0.82, toySnowCover);
     totalEmissiveRadiance *= 1.0 - toySnowCover;
     toySlope = (broad.yz * 0.16 + fine.yz * 0.1 * toyNear) * toySnowCover;
+    #ifdef TOY_SNOW_LEAFY
+      toySlope = vec2(0.0);
+    #endif
   }
   #endif
   #ifdef TOY_REGOLITH
@@ -817,8 +830,15 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
       vec3 two = toyNoise(across * blown * vec2(8.3, 7.1) + 5.0);
       vec3 grain = vec3(one.x * 0.6 + two.x * 0.4, (one.yz * askew) * 0.6 + (two.yz * across) * 0.4);
       float h = 0.5 * wide.x + 0.35 * mid.x * midFade + 0.15 * grain.x * toyNear;
-      diffuseColor.rgb *= mix(vec3(0.87, 0.93, 1.03), vec3(1.05, 1.035, 1.0), smoothstep(0.22, 0.68, h));
-      toySlope = wide.yz * 0.05 + mid.yz * 0.13 * midFade + grain.yz * 0.1 * toyNear;
+      // Long low drifts laid by the wind, steep on their lee side.
+      vec2 gone = askew * toyAt.xz * vec2(0.045, 0.16) + (toyNoise(toyAt.xz * 0.06 + 30.0).x - 0.5) * 1.6;
+      vec3 laid = toyNoise(gone);
+      vec3 finer = toyNoise(gone * vec2(2.6, 3.4) + 8.0);
+      float drifted = 1.0 - smoothstep(60.0, 260.0, toyFar);
+      h = mix(h, h * 0.55 + laid.x * 0.3 + finer.x * 0.15, 0.8);
+      diffuseColor.rgb *= mix(vec3(0.76, 0.85, 0.985), vec3(0.985, 0.975, 0.95), smoothstep(0.24, 0.66, h));
+      toySlope = wide.yz * 0.07 + mid.yz * 0.11 * midFade + grain.yz * 0.1 * toyNear;
+      toySlope += ((laid.yz * vec2(0.28, 1.0)) * askew * 0.2 + (finer.yz * vec2(0.4, 1.0)) * askew * 0.1) * drifted;
       if (toyNear > 0.0) {
         vec2 cell = floor(toyAt.xz * 26.0);
         float glint = toyHash(cell);
@@ -1041,10 +1061,22 @@ vec3 toyPebbles(vec2 at, float cell, float seed, vec3 sun, float seen) {
           toySlope = mix((shape.xy - 0.5) * 0.7, toySlope, gritty);
           #ifdef TOY_WINTER
             // Banked up along the sides, and a thin crust left where no tyres go.
-            float crust = smoothstep(1.5, 0.1, inside + (worn - 0.5) * 1.6) + smoothstep(0.45, 0.75, toyNoise(at * 0.33 + 71.0).x * 0.7 + worn * 0.3 - tyres * 0.28) * 0.55;
-            crust = min(crust, 1.0);
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.79, 0.86) * (0.86 + 0.22 * worn), crust * 0.92);
-            roughnessFactor = mix(mix(roughnessFactor, 0.4, tyres * 0.7), 0.85, crust);
+            // (Swept clear in two tracks to a lane, and drawn out along the road between them.)
+            #ifdef TOY_CROSSING
+              vec2 drawn = at * 0.5;
+            #else
+              vec2 drawn = vec2(vRoad.x * 1.9, vRoad.y * 0.11);
+            #endif
+            float streaks = toyNoise(drawn + 71.0).x * 0.62 + toyNoise(drawn * vec2(2.7, 5.0) + 9.0).x * 0.38;
+            float track = smoothstep(0.82, 0.38, abs(lane - 0.95) + (streaks - 0.5) * 0.55 + (worn - 0.5) * 0.2) * wheels;
+            float spell = smoothstep(0.3, 0.6, toyNoise(at * 0.021 + 55.0).x);
+            float between = smoothstep(0.34, 0.66, streaks + (worn - 0.5) * 0.45 + spell * 0.16 - 0.1) * mix(0.5, 0.9, spell);
+            float crust = between * (1.0 - track * 0.95);
+            crust = min(1.0, crust + smoothstep(1.5, 0.1, inside + (worn - 0.5) * 1.6));
+            // Slush in the tracks themselves, and dirt thrown up out of them.
+            vec3 lyingSnow = mix(vec3(0.5, 0.52, 0.55), vec3(0.76, 0.8, 0.86), smoothstep(0.3, 1.0, crust)) * (0.86 + 0.22 * worn);
+            diffuseColor.rgb = mix(diffuseColor.rgb * mix(1.0, 0.72, track), lyingSnow, crust * 0.92);
+            roughnessFactor = mix(mix(roughnessFactor, 0.34, track * 0.75), 0.85, crust);
             toySlope *= 1.0 - crust * 0.7;
           #endif
         #else
@@ -1197,10 +1229,11 @@ export interface Roof { x: number; z: number; halfX: number; halfZ: number; yaw:
 /**
  * Lays snow on everything the material covers that faces up. `from` is how level a surface must
  * be to hold it (the up part of its normal): 0.5 for roofs, lower for steep trees. `above` keeps
- * it to what's higher than that in the world (the roof of a building, and not its floors).
+ * it to what's higher than that in the world (the roof of a building, and not its floors). `leafy`
+ * is for trees, where it lies in patches.
  */
-export function snowy<T extends THREE.Material>(mat: T, amount = 1, from = 0.55, above?: number): T {
-  define(mat, { TOY_SNOW: amount.toFixed(3), TOY_SNOW_FROM: from.toFixed(3), ...(above === undefined ? {} : { TOY_SNOW_ABOVE: above.toFixed(3) }) });
+export function snowy<T extends THREE.Material>(mat: T, amount = 1, from = 0.55, above?: number, leafy = false): T {
+  define(mat, { TOY_SNOW: amount.toFixed(3), TOY_SNOW_FROM: from.toFixed(3), ...(leafy ? { TOY_SNOW_LEAFY: '' } : {}), ...(above === undefined ? {} : { TOY_SNOW_ABOVE: above.toFixed(3) }) });
   return mat;
 }
 
