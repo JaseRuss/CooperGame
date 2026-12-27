@@ -3,7 +3,7 @@ import { CHRISTMAS } from '../../core/season';
 import { snowy } from '../shader';
 import { barkTextures } from './bark';
 import { leafSheet } from './leaves';
-import { plantView, THROUGH_LEAVES, type PlantUniforms } from './plantMaterial';
+import { LEAVES_BY_NIGHT, plantView, THROUGH_LEAVES, type PlantUniforms } from './plantMaterial';
 
 /** Pictures of a plant from all round it, and from two heights: level with it, and looking down. */
 const ROUND = 8;
@@ -191,7 +191,8 @@ vec3 normal = normalize(vTurn * faced);
 vec3 nonPerturbedNormal = normal;`)
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
 ${THROUGH_LEAVES('0.8')}`)
-      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+      .replace('#include <lights_physical_fragment>', `${LEAVES_BY_NIGHT('true')}
+#include <lights_physical_fragment>
 material.specularF90 = 0.12;`);
   };
   mat.customProgramCacheKey = () => 'portrait';

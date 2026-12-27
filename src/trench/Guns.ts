@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PartBuilder, tubeX, tubeZ } from '../utils/modelKit';
 import { plastic, shade } from '../utils/plastic';
 import { canvasCloth, ironwork, timber } from '../look/aged';
@@ -16,11 +17,10 @@ export const GUN_MUZZLE = 3.45;
  */
 function spokedWheel(p: PartBuilder, x: number, y: number, z: number, r: number, iron: THREE.Material, wood: THREE.Material, spokes = 14): void {
   const put = (g: THREE.BufferGeometry, m: THREE.Material) => p.add(g, m, x, y, z);
-  // Flat on the outside, as a tyre is.
+  // Flat on the outside, as a tyre is: each face is turned by itself, so it's crisp at the corners but round the way it goes.
   const ring = (inner: number, outer: number, wide: number) => {
-    const g = new THREE.LatheGeometry([[inner, -wide], [outer - 0.008, -wide], [outer, -wide + 0.008], [outer, wide - 0.008], [outer - 0.008, wide], [inner, wide], [inner, -wide]].map(([a, b]) => new THREE.Vector2(a, b)), 36).toNonIndexed();
-    g.computeVertexNormals();
-    return g.rotateZ(Math.PI / 2);
+    const edge = [[inner, -wide], [outer - 0.008, -wide], [outer, -wide + 0.008], [outer, wide - 0.008], [outer - 0.008, wide], [inner, wide], [inner, -wide]].map(([a, b]) => new THREE.Vector2(a, b));
+    return (mergeGeometries(edge.slice(1).map((to, i) => new THREE.LatheGeometry([edge[i], to], 48))) as THREE.BufferGeometry).rotateZ(Math.PI / 2);
   };
   put(ring(r - 0.035, r, 0.045), iron);
   put(ring(r - 0.15, r - 0.03, 0.05), wood);

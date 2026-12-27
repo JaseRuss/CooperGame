@@ -469,7 +469,9 @@ float toyClear = 0.0; // (how much of this is bare glass)
         float reach = smoothstep(0.5, 0.0, inPatch.y * cos(lean) - inPatch.x * sin(lean) + (toyHash(patch3 + 71.0) - 0.7) * 2.0) * smoothstep(1.55, 1.3, max(abs(inPatch.x), abs(inPatch.y)));
         float crack = (1.0 - smoothstep(0.002, 0.007 + 0.0011 * toyFar, abs(line))) * step(0.66, toyHash(patch3 + 57.0)) * reach;
         c *= (1.0 - hole * 0.35) * (1.0 - crack * 0.45);
-        tall -= hole * 0.0018 + crack * 0.004;
+        // (Its edges slope a good way in: a groove narrower than the pixels are apart comes out as a string of beads.)
+        float groove = (1.0 - smoothstep(0.0, 0.016 + 0.003 * toyFar, abs(line))) * step(0.66, toyHash(patch3 + 57.0)) * reach;
+        tall -= hole * 0.0012 + groove * 0.0022;
         c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.02, 1.0, 0.96), c, 0.4);
         #ifndef TOY_MASONRY_PLAIN
         if (side.y < 0.72) {
@@ -705,8 +707,8 @@ float toyClear = 0.0; // (how much of this is bare glass)
       c *= (0.72 + 0.5 * id * blurred + 0.25 * (1.0 - blurred)) * (1.0 - 0.62 * shade * blurred) * (0.76 + 0.46 * cloudy);
       c *= mix(1.0, 0.84 + 0.32 * toyNoise(on * 21.0).x, close);
       // Lichen and moss.
-      float grown = smoothstep(0.6, 0.76, toyNoise(on * 3.3 + 31.0).x * 0.62 + cloudy * 0.38);
-      c = mix(c, vec3(0.2, 0.21, 0.1), grown * 0.55);
+      float grown = smoothstep(0.56, 0.8, toyNoise(on * 3.3 + 31.0).x * 0.34 + toyNoise(on * 11.0 + 5.0).x * 0.2 + toyNoise(on * 29.0).x * 0.1 + cloudy * 0.36);
+      c = mix(c, vec3(0.16, 0.165, 0.09), grown * 0.55);
       tall = (lap * -0.02 + id * 0.006 - shade * 0.006) * blurred + grown * 0.004;
       roughnessFactor = 0.78;
     #endif
@@ -884,6 +886,10 @@ float toyClear = 0.0; // (how much of this is bare glass)
     float smoothed = 0.0; // how far it's been rolled flat
     #ifdef TOY_TRACK
       float edge = TOY_TRACK - abs(vRoad.x) + (toyNoise(at * 0.7).x - 0.5) * 1.3 + (toyNoise(at * 3.1).x - 0.5) * 0.7;
+      #ifdef TOY_TRACK_RUTS
+        // It doesn't start all at once, in a straight line.
+        edge = min(edge, vRoad.y * 0.8 - 0.6 + (toyNoise(at * 0.7).x - 0.5) * 1.3 + (toyNoise(at * 3.1).x - 0.5) * 0.7);
+      #endif
       edge = min(edge, vRoad.y * 0.8 + 0.3); // (and rounded off where it starts)
       // (Its edge fades into the dust.)
       diffuseColor.a = smoothstep(0.05, 0.9, edge + (toyNoise(at * 4.7).x - 0.5) * 0.7);

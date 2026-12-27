@@ -128,13 +128,14 @@ const KINDS: Record<Bark, (u: number, v: number) => { h: number; c: Rgb }> = {
     const broad = noise(u, v, 4, 7, 1);
     const fine = noise(u, v, 48, 80, 2) * 0.5 + noise(u, v, 128, 170, 10) * 0.5;
     // (The cracks are the upright edges between long plates, so they run up the trunk, fork and close. Lines where
-    // some noise crosses a level come out as squiggles, like worms.)
+    // some noise crosses a level come out as squiggles, like worms. And one much thinner than two dots of the
+    // picture comes out as a string of beads.)
     const wv = (noise(u, v, 9, 11, 17) - 0.5) * 0.06;
     const long = plate(u + wu, v + wv, 13, 4, 4);
     const short = plate(u + wu * 1.6, v + wv * 2, 31, 9, 12);
     const crack = Math.max(
-      (1 - step(0, 0.075, long.in)) * step(0.5, 0.85, long.up) * step(0.36, 0.62, noise(u, v, 6, 6, 21)),
-      (1 - step(0, 0.11, short.in)) * step(0.45, 0.8, short.up) * step(0.42, 0.7, noise(u, v, 9, 9, 22)) * 0.6,
+      (1 - step(0, 0.16, long.in)) * step(0.55, 0.9, long.up) * step(0.36, 0.62, noise(u, v, 6, 6, 21)),
+      (1 - step(0, 0.26, short.in)) * step(0.5, 0.85, short.up) * step(0.42, 0.7, noise(u, v, 9, 9, 22)) * 0.45,
     );
     const pore = step(0.7, 0.84, noise(u, v, 38, 170, 8)) * step(0.5, 0.68, noise(u, v, 5, 30, 13));
     const crust = noise(u, v, 7, 11, 7) * 0.5 + noise(u, v, 19, 27, 14) * 0.27 + noise(u, v, 60, 84, 15) * 0.23;
@@ -155,7 +156,7 @@ const KINDS: Record<Bark, (u: number, v: number) => { h: number; c: Rgb }> = {
 const grain = (u: number, v: number): number => {
   const wu = (noise(u, v, 7, 5, 31) - 0.5) * 0.12 + (noise(u, v, 20, 14, 32) - 0.5) * 0.04 + (noise(u, v, 60, 40, 39) - 0.5) * 0.012;
   const split = (px: number, py: number, wide: number, s: number) => { const p = plate(u + wu, v, px, py, s); return (1 - step(0, wide, p.in)) * step(0.4, 0.8, p.up); };
-  const crack = Math.max(split(17, 4, 0.1, 34) * step(0.3, 0.62, noise(u, v, 9, 6, 40)), split(40, 10, 0.14, 35) * step(0.35, 0.7, noise(u, v, 14, 12, 41)) * 0.7);
+  const crack = Math.max(split(17, 4, 0.17, 34) * step(0.3, 0.62, noise(u, v, 9, 6, 40)), split(40, 10, 0.3, 35) * step(0.35, 0.7, noise(u, v, 14, 12, 41)) * 0.55);
   const chip = plate(u + wu * 1.3, v + (noise(u, v, 16, 18, 33) - 0.5) * 0.05, 30, 17, 36);
   const fibre = noise(u + wu * 0.6, v, 84, 14, 37) * 0.5 + noise(u, v, 128, 190, 38) * 0.5;
   return 0.5 - crack * 0.42 + step(-0.05, 0.22, chip.in * (0.4 + 0.6 * chip.up)) * (chip.id - 0.4) * 0.16 + fibre * 0.42;

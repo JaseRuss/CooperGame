@@ -243,6 +243,16 @@ export function moonDisc(size: number): THREE.Sprite {
   };
   const moon = new THREE.Sprite(mat);
   moon.scale.setScalar(size);
+  // It hangs round whoever's looking. (Two players can be half a mile apart, and one's moon would be off to
+  // the side of the glow in the sky, and of where its shadows come from.)
+  const from = new THREE.Vector3();
+  const middle = new THREE.Vector3();
+  moon.frustumCulled = false;
+  moon.onBeforeRender = (_renderer, _scene, camera) => {
+    from.copy(moon.position);
+    if (moon.parent) from.applyMatrix4(moon.parent.matrixWorld).sub(middle.setFromMatrixPosition(moon.parent.matrixWorld));
+    moon.matrixWorld.setPosition(from.add(middle.setFromMatrixPosition(camera.matrixWorld)));
+  };
   return moon;
 }
 

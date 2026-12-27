@@ -99,11 +99,15 @@ where the player is, by day and by night, and with and without Christmas.
   how high the ground is and what colour its earth is. Fire that stays put is `flame`.
 - Two players have two cameras: anything that turns to face the camera, or depends on how far off
   it is, has to do it per camera (`viewers.ts`, `onBeforeRender` or in the shader).
+  The same goes for what hangs in the sky, such as the moon (`moonDisc`): it has to be round each of them.
+- A crack or a groove in a texture or a bump has to be a few dots across, or it comes out as a string of beads.
 - `src/world/Fields.ts` lays out the countryside's fields and hedges, and `src/jungle/Floor.ts` what
   grows on the jungle's floor.
 - `src/world/` has things to use again: containers, fences and tanks (`yard.ts`), crates, drums,
   drum fires and sandbag walls (`stores.ts`), radio masts, dishes, solar panels and huts (`mast.ts`),
-  `tent.ts`, `rubble.ts`, `jet.ts`, `checkpoint.ts`, `workshop.ts` and `lakeside.ts`.
+  `tent.ts`, `rubble.ts`, `jet.ts`, `checkpoint.ts`, `workshop.ts`, `lakeside.ts` and `straw.ts` (bales,
+  round bales, heaps). `src/prison/shoreProps.ts` has a barn, a shed, a tractor and a roadblock.
+  `framed` (`checkpoint.ts`) puts parts together in a frame of their own, wherever that's turned.
   `retailPark.ts`, `airfield.ts` and `moonBuildings.ts` are the big shops, the airport and the Moon's
   domes and pads. `signLetters` only has the letters on the signs so far (see its list) and the numbers 1 to 3.
   `src/look/flag.ts` makes a flag stream.

@@ -574,7 +574,7 @@ export class Facility {
     const g = GROUND;
     const edge = COMPOUND.minZ - WALL - 1.5;
     const gw = g.maxX - g.minX;
-    const grass = new THREE.Mesh(new THREE.PlaneGeometry(gw, g.maxZ - edge + 8).rotateX(-Math.PI / 2), groundMaterial('grass', { color: 0x4f6a36 }));
+    const grass = new THREE.Mesh(new THREE.PlaneGeometry(gw, g.maxZ - edge + 8).rotateX(-Math.PI / 2), groundMaterial('grass', { color: 0x59693f }));
     grass.position.set((g.minX + g.maxX) / 2, -0.03, (edge - 8 + g.maxZ) / 2);
     grass.receiveShadow = true;
     const sandMaterial = beachSand(0xb5a27a, g.minZ - 4, 1);

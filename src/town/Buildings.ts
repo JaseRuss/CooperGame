@@ -9,7 +9,7 @@ import { withDetail } from './Surfaces';
 import { CAR_TYPES, parkedCars, type CarPlacement } from './Cars';
 import { OpeningWriter, WINDOWS, SCHOOL_WINDOW, DOUBLE_DOOR, DOOR_CELLS, GARAGE_DOORS, type Cell } from './Openings';
 import { CHRISTMAS } from '../core/season';
-import { christmasTree, festiveMesh, festivePlastic, put, star, wreath } from '../look/festive';
+import { christmasTree, festiveMesh, festivePlastic, lampBulb, put, star, wreath } from '../look/festive';
 import { groveIn } from '../look/flora/Grove';
 import { HEDGE, HEDGE_PIECE, HEDGEROW, WOODLAND, type Species } from '../look/flora/species';
 import { frost, wornGround } from '../look/ground';
@@ -362,7 +362,7 @@ export class Buildings {
     const m = new THREE.Matrix4();
     colors.forEach((c, k) => {
       if (!at[k].length) return;
-      const im = new THREE.InstancedMesh(paint(new THREE.OctahedronGeometry(0.085), c, twinkle(k / 4)), festivePlastic(), at[k].length);
+      const im = new THREE.InstancedMesh(lampBulb(0.075, c, twinkle(k / 4)), festivePlastic(), at[k].length);
       at[k].forEach((v, i) => im.setMatrixAt(i, m.makeTranslation(v)));
       im.computeBoundingSphere();
       this.group.add(im);
@@ -519,8 +519,8 @@ export class Buildings {
     if (CHRISTMAS && !garage && street && hash(r.c.z, r.c.x) < 0.45) {
       const end = Math.sign(ds) || 1;
       const y = eave - 0.06;
-      if (endOn) this.eaves.push([at(end * (L + o + 0.03), -W - o, y), at(end * (L + o + 0.03), W + o, y)]);
-      else this.eaves.push([at(-L - o, front * (W + o + 0.03), y), at(L + o, front * (W + o + 0.03), y)]);
+      if (endOn) this.eaves.push([at(end * (L + o + 0.12), -W - o, y), at(end * (L + o + 0.12), W + o, y)]);
+      else this.eaves.push([at(-L - o, front * (W + o + 0.12), y), at(L + o, front * (W + o + 0.12), y)]);
     }
     const doorAt = n > 1 ? Math.floor(n / 2) : -1;
     // The way each long side faces (+t), and each end (+s).

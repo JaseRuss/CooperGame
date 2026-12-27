@@ -63,6 +63,8 @@ float firmed(float a, vec2 uv, vec2 size) {
 
 /** Light that comes through leaves from behind: yellower than what bounces off them, and strongest looking into the sun. */
 export const THROUGH_LEAVES = (leafy: string): string => /* glsl */ `
+struct LeafNight { float dark; };
+uniform LeafNight toyNight;
 void RE_Direct_Leaf(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
   RE_Direct_Physical(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
   float leaf = ${leafy};
@@ -70,12 +72,16 @@ void RE_Direct_Leaf(const in IncidentLight directLight, const in vec3 geometryPo
     float facing = dot(geometryNormal, directLight.direction);
     float wrap = saturate(0.42 - facing * 0.58);
     float into = pow(saturate(dot(geometryViewDir, -directLight.direction)), 5.0);
-    reflectedLight.directDiffuse += directLight.color * BRDF_Lambert(material.diffuseColor) * vec3(1.05, 1.18, 0.42) * (wrap * 0.42 + into * 1.1) * leaf;
+    reflectedLight.directDiffuse += directLight.color * BRDF_Lambert(material.diffuseColor) * mix(vec3(1.05, 1.18, 0.42), vec3(0.5, 0.58, 0.46), toyNight.dark) * (wrap * 0.42 + into * 1.1) * leaf;
   }
 }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Leaf
 `;
+
+/** By moonlight there's hardly any colour to be seen in leaves, as there isn't in the grass. */
+export const LEAVES_BY_NIGHT = (leafy: string): string => /* glsl */ `
+if (${leafy}) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * vec3(0.86, 1.0, 0.94), 0.5 * toyNight.dark);`;
 
 /** The leaves and wood of plants seen close to: one material for both. */
 export function plantMaterial(uniforms: PlantUniforms, snow = 0.9): THREE.MeshStandardMaterial {
@@ -149,7 +155,8 @@ normal = normalize(tbn * mapN);
 if (!isBark && dot(normal, normalize(vViewPosition)) < -0.3) normal = normalize(normal + normalize(vViewPosition) * 0.35);`)
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
 ${THROUGH_LEAVES('(vBark < 0.5 ? 1.0 : 0.0)')}`)
-      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+      .replace('#include <lights_physical_fragment>', `${LEAVES_BY_NIGHT('!isBark')}
+#include <lights_physical_fragment>
 if (!isBark) material.specularF90 = 0.12; // a crowd of little leaves has no sheen at its edge, as one smooth ball would`);
   };
   mat.customProgramCacheKey = () => 'plant';

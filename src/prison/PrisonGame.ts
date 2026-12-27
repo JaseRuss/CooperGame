@@ -347,8 +347,8 @@ export class PrisonGame {
     this.outside = new Outside(this.world);
     // Grass in the rough ground round the walls, and in the fields across the water.
     const built = builtOver(this.world);
-    const turf = new THREE.Color(0x4f6a36);
-    const pasture = new THREE.Color(0x55703a);
+    const turf = new THREE.Color(0x59693f);
+    const pasture = new THREE.Color(0x5b6b42);
     this.atmosphere.sow(
       this.scene,
       (x, z, spot) => {

@@ -187,7 +187,7 @@ export class Outside {
     const g = SHORE.ground;
     const gw = g.maxX - g.minX;
     const beachEnd = SHORE.waterZ - 44;
-    const grass = new THREE.Mesh(new THREE.PlaneGeometry(gw, beachEnd + 8 - g.minZ).rotateX(-Math.PI / 2), groundMaterial('grass', { color: 0x55703a }));
+    const grass = new THREE.Mesh(new THREE.PlaneGeometry(gw, beachEnd + 8 - g.minZ).rotateX(-Math.PI / 2), groundMaterial('grass', { color: 0x5b6b42 }));
     grass.renderOrder = -1;
     grass.position.set(0, -0.03, (beachEnd + 8 + g.minZ) / 2);
     const sandMaterial = beachSand(0xb5a27a, SHORE.waterZ, -1);

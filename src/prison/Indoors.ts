@@ -160,6 +160,8 @@ export function lightIndoors(p: IndoorPlan): void {
         float bare = dot(skin, vec3(0.3, 0.59, 0.11));
         vec2 on = abs(n.x) > abs(n.z) ? at.zy : at.xy;
         float px = max(fwidth(on.x), fwidth(on.y));
+        // (Or the walls on either side of a cell would be chipped in just the same places.)
+        on.x += 37.0 * step(0.0, n.x + n.z);
         if (abs(n.y) < 0.4) {
           float wander = toyNoise(on * 0.8).x;
           float line = at.y - 1.38;

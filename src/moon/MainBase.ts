@@ -169,10 +169,11 @@ export class MainBase {
     scene.add(stack);
     terrain.solids.add({ x, z: z + BAY_RADIUS - 1.6, r: 2.1, h: 3.2 });
     // The signboard on two posts, beside the stack.
-    for (const dx of [-2.6, 2.6]) p.add(new THREE.CylinderGeometry(0.1, 0.12, 4.6, 6), steel, x + dx, 2.3, z + BAY_RADIUS - 0.6);
-    p.add(new THREE.BoxGeometry(6, 0.12, 0.2), white, x, 4.7, z + BAY_RADIUS - 0.6);
+    for (const dx of [-2.6, 2.6]) p.add(new THREE.CylinderGeometry(0.1, 0.12, 5.7, 10), steel, x + dx, 2.85, z + BAY_RADIUS - 0.6);
+    p.add(new THREE.BoxGeometry(6, 0.12, 0.2), white, x, 5.76, z + BAY_RADIUS - 0.6);
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.75), new THREE.MeshStandardMaterial({ map: signTexture(f.name.toUpperCase(), f.color), roughness: 0.7 }));
-    sign.position.set(x, 3.7, z + BAY_RADIUS - 0.74);
+    // (High enough to be read over the crates.)
+    sign.position.set(x, 4.76, z + BAY_RADIUS - 0.74);
     sign.rotation.y = Math.PI;
     scene.add(sign);
     const back = sign.clone();
