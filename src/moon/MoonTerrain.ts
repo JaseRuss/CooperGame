@@ -1,3 +1,4 @@
+import { crystalCluster, crystalMaterial } from './crystals';
 import * as THREE from 'three';
 import { mulberry32 } from '../utils/rng';
 import { MOON_GREY } from '../world/MoonBase';
@@ -351,8 +352,9 @@ export class MoonTerrain {
       const lz = p.y + nz;
       const rx = p.x - nx;
       const rz = p.y - nz;
-      // (Down flush with the ground along each edge.)
-      for (const [t, up] of [[0, 0.01], [0.2, lift], [0.8, lift], [1, 0.01]]) {
+      // (Down flush with the ground along each edge, and across either end.)
+      const high = i === 0 || i === pts.length - 1 ? 0.01 : lift;
+      for (const [t, up] of [[0, 0.01], [0.2, high], [0.8, high], [1, 0.01]]) {
         const [x, z] = [lx + (rx - lx) * t, lz + (rz - lz) * t];
         pos.push(x, this.heightAt(x, z) + up, z);
         uv.push((t - 0.5) * ROAD_WIDTH, along);
@@ -506,8 +508,8 @@ export class MoonTerrain {
     const rng = mulberry32(777);
     const count = 260;
     const mesh = new THREE.InstancedMesh(
-      new THREE.OctahedronGeometry(1, 0).scale(0.55, 1.6, 0.55),
-      new THREE.MeshStandardMaterial({ roughness: 0.25, metalness: 0.05, flatShading: true, emissive: 0x3a2a50, emissiveIntensity: 0.8 }),
+      crystalCluster(),
+      crystalMaterial(),
       count,
     );
     const m = new THREE.Matrix4();

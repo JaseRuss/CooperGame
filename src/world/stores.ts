@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ironwork, sacking, timber } from '../look/aged';
+import { shining } from '../look/lights';
 import { PartBuilder, sack, tubeZ } from '../utils/modelKit';
 import { plastic, shade } from '../utils/plastic';
 
@@ -109,6 +110,33 @@ export function drum(p: PartBuilder, x: number, y: number, z: number, tall: numb
   for (const [r, a, size] of [[0.21, 0.4, 0.038], [0.22, 3.6, 0.022]]) {
     p.addMatrix(new THREE.CylinderGeometry(size, size, 0.03, 10), steel, m.makeTranslation(Math.cos(a) * r, 0.975, Math.sin(a) * r).premultiply(at));
   }
+}
+
+/**
+ * A fire in an old oil drum, as sentries keep going: the lid cut out, holes knocked round the bottom for
+ * the draught with the embers showing through, and logs sticking out. Put a `flame` where it says.
+ */
+export function drumFire(p: PartBuilder, x: number, y: number, z: number, tall = 0.88): THREE.Vector3 {
+  const r = tall * 0.33;
+  const rusty = ironwork(0x7a4a34, 1);
+  const embers = shining(0xff7a22, 2.4);
+  const shell = new THREE.CylinderGeometry(r, r, tall, 20, 1, true);
+  const inside = new THREE.CylinderGeometry(r * 0.96, r * 0.96, tall * 0.98, 20, 1, true).scale(-1, 1, 1);
+  const facing = inside.attributes.normal;
+  for (let i = 0; i < facing.count; i++) facing.setXYZ(i, -facing.getX(i), 0, -facing.getZ(i));
+  p.add(shell, rusty, x, y + tall / 2, z);
+  p.add(inside, rusty, x, y + tall / 2, z);
+  for (const t of [0.01, 0.34, 0.66, 0.99]) p.add(new THREE.TorusGeometry(r * 1.01, tall * 0.016, 6, 20).rotateX(Math.PI / 2), rusty, x, y + tall * t, z);
+  p.add(new THREE.CircleGeometry(r * 0.95, 18).rotateX(-Math.PI / 2), embers, x, y + tall * 0.8, z);
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + 0.2;
+    p.add(new THREE.CircleGeometry(tall * 0.045, 8), embers, x + Math.sin(a) * r * 1.012, y + tall * (0.14 + 0.09 * (i % 2)), z + Math.cos(a) * r * 1.012, 0, a);
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = i * 1.7 + 0.4;
+    p.add(new THREE.CylinderGeometry(tall * 0.04, tall * 0.05, tall * 0.62, 7), timber(0x3a2a1e), x + Math.cos(a) * r * 0.45, y + tall * 0.95, z + Math.sin(a) * r * 0.45, Math.sin(a) * 0.45, 0, -Math.cos(a) * 0.45);
+  }
+  return new THREE.Vector3(x, y + tall * 0.82, z);
 }
 
 /** A field gun's shell standing on its base at (x, y, z): a brass case, and a shell `long` metres in all. */

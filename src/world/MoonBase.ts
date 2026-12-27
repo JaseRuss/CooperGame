@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { solarPanel, turningDish } from './mast';
 import { PartBuilder } from '../utils/modelKit';
 import { plastic, shade, ARMY_GREEN, ARMY_RED, ARMY_TAN, ARMY_BLUE } from '../utils/plastic';
 import { mulberry32 } from '../utils/rng';
@@ -6,6 +7,7 @@ import { Tank } from '../entities/Tank';
 import { createCheeringFigure, createPoseFigure } from '../entities/Soldier';
 import { buildJeep, buildChopperParts } from './Vehicles';
 import { buildRocket } from './MoonRocket';
+import { dome, flagStuff, landingPad, stage, tube } from './moonBuildings';
 import { ImpactEffects } from '../combat/ImpactEffects';
 import { rockGeometry, stoneMaterial } from '../look/rock';
 import { starField } from '../look/lights';
@@ -52,7 +54,8 @@ const CRATERS = craters();
 /** Height of the Moon's surface: a flat patch for the base, bumpy plain and craters beyond. */
 function groundHeight(x: number, z: number): number {
   const fromBase = Math.hypot(x, z + 10);
-  const rough = THREE.MathUtils.smoothstep(fromBase, 45, 110);
+  // (The ripples die away far off, where they'd be seen side by side as stripes.)
+  const rough = THREE.MathUtils.smoothstep(fromBase, 45, 110) * (1 - 0.9 * THREE.MathUtils.smoothstep(fromBase, 260, 700));
   let h = (Math.sin(x * 0.045) * Math.cos(z * 0.052) * 1.6 + Math.sin(x * 0.13 + z * 0.09) * 0.5) * rough;
   for (const [cx, cz, r, depth] of CRATERS) {
     const q = Math.hypot(x - cx, z - cz) / r;
@@ -132,52 +135,6 @@ export function flagTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-/** A panelled white dome on a grey ring, with an airlock porch facing +Z (rotate to aim it). */
-export function dome(p: PartBuilder, x: number, z: number, r: number, porchYaw: number): void {
-  const white = plastic(WHITE);
-  const steel = plastic(STEEL);
-  const dark = plastic(DARK);
-  const glass = new THREE.MeshStandardMaterial({ color: 0xffe2a0, emissive: 0xffc860, emissiveIntensity: 0.9 });
-  p.add(new THREE.CylinderGeometry(r + 0.4, r + 0.6, 1.4, 40), steel, x, 0.7, z);
-  p.add(new THREE.SphereGeometry(r, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2), white, x, 1.3, z);
-  for (const f of [0.35, 0.65]) {
-    const y = r * f;
-    p.add(new THREE.TorusGeometry(Math.sqrt(r * r - y * y) + 0.05, 0.14, 6, 48).rotateX(Math.PI / 2), steel, x, 1.3 + y, z);
-  }
-  for (let i = 0; i < 8; i++) {
-    p.add(new THREE.TorusGeometry(r + 0.05, 0.14, 6, 24, Math.PI).rotateY((i / 8) * Math.PI), steel, x, 1.3, z);
-  }
-  // A ring of lit windows low down, and the porch with its door.
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2 + 0.3;
-    const y = r * 0.18;
-    const rr = Math.sqrt(r * r - y * y) + 0.02;
-    p.add(new THREE.CircleGeometry(0.7, 16), glass, x + Math.sin(a) * rr, 1.3 + y, z + Math.cos(a) * rr, 0, a);
-  }
-  const s = Math.sin(porchYaw);
-  const c = Math.cos(porchYaw);
-  const at = (d: number) => [x + s * d, z + c * d] as const;
-  const [px, pz] = at(r + 1.2);
-  p.add(new THREE.BoxGeometry(5, 4.6, 5), white, px, 2.3, pz, 0, porchYaw);
-  p.add(new THREE.BoxGeometry(5.4, 0.4, 5.4), steel, px, 4.8, pz, 0, porchYaw);
-  const [dx, dz] = at(r + 3.75);
-  p.add(new THREE.BoxGeometry(2.4, 3.2, 0.12), dark, dx, 1.7, dz, 0, porchYaw);
-  p.add(new THREE.BoxGeometry(1.2, 0.5, 0.14), glass, dx, 2.7, dz, 0, porchYaw);
-}
-
-/** A covered walkway tube between two points on the ground. */
-export function tube(p: PartBuilder, a: THREE.Vector2, b: THREE.Vector2): void {
-  const len = a.distanceTo(b);
-  const yaw = Math.atan2(b.x - a.x, b.y - a.y);
-  const mx = (a.x + b.x) / 2;
-  const mz = (a.y + b.y) / 2;
-  p.add(new THREE.CylinderGeometry(1.6, 1.6, len, 16).rotateX(Math.PI / 2), plastic(WHITE), mx, 2, mz, 0, yaw);
-  for (let i = 1; i < len / 3; i++) {
-    const t = (i * 3) / len;
-    p.add(new THREE.TorusGeometry(1.65, 0.12, 6, 20), plastic(STEEL), a.x + (b.x - a.x) * t, 2, a.y + (b.y - a.y) * t, 0, yaw);
-  }
-}
-
 interface Hopper {
   mesh: THREE.Object3D;
   groundY: number;
@@ -225,30 +182,23 @@ export class MoonBase {
     dome(p, 32, -54, 10, -Math.PI * 0.3);
     tube(p, new THREE.Vector2(-12, -44), new THREE.Vector2(-23, -48));
     tube(p, new THREE.Vector2(13, -44), new THREE.Vector2(24, -49));
-    const panel = plastic(0x1f3a78);
     const steel = plastic(STEEL);
     for (let i = 0; i < 4; i++) {
       for (const row of [0, 1]) {
         const x = 52 + i * 7;
         const z = -30 + row * 9;
-        p.add(new THREE.CylinderGeometry(0.2, 0.2, 2.4, 6), steel, x, 1.2, z);
-        p.add(new THREE.BoxGeometry(6, 0.2, 4), panel, x, 2.5, z, -0.5);
-        for (let k = -1; k <= 1; k++) p.add(new THREE.BoxGeometry(0.08, 0.25, 4), steel, x + k * 2, 2.55, z, -0.5);
+        solarPanel(p, x, 0, z);
       }
     }
     p.add(new THREE.CylinderGeometry(0.4, 0.6, 10, 10), steel, -58, 5, -34);
-    p.add(new THREE.SphereGeometry(5, 24, 10, 0, Math.PI * 2, 0, Math.PI / 3), plastic(WHITE), -58, 10.5, -34, -0.9, 0.6);
-    p.add(new THREE.CylinderGeometry(0.1, 0.1, 4, 6), steel, -58, 12, -32.5, -0.9, 0.6);
+    turningDish(p, 4.3, plastic(WHITE), steel, -58, 9.9, -34, 1.5, 0.6);
 
     // Landing pad under the rocket, and a helipad for the chopper.
-    const concrete = plastic(0x8d8a82);
     const yellow = plastic(0xe8c23f);
-    p.add(new THREE.CylinderGeometry(13, 13.4, 0.3, 8), concrete, ROCKET_AT.x, 0.15, ROCKET_AT.y);
-    p.add(new THREE.CylinderGeometry(7, 7, 0.3, 24), concrete, 34, 0.15, -24);
-    p.add(new THREE.TorusGeometry(5, 0.25, 4, 32).rotateX(Math.PI / 2), yellow, 34, 0.32, -24);
+    landingPad(p, ROCKET_AT.x, ROCKET_AT.y, 13, 0.3, 0xe8b52a);
+    landingPad(p, 34, -24, 7, 0.3, 0xe8b52a, false);
     // The stage: a platform with a lectern in front of the dome, and the banner on two masts behind it.
-    p.add(new THREE.BoxGeometry(12, 1.2, 6), plastic(0x5a5f68), 0, 0.6, -15);
-    for (let i = 0; i < 3; i++) p.add(new THREE.BoxGeometry(4, 0.4, 1), plastic(0x6c717a), 0, 0.2 + i * 0.4, -11.5 + i * -0.4 + 0.8);
+    stage(p, 0, -15, ARMIES);
     p.add(new THREE.BoxGeometry(1.4, 1.6, 0.9), plastic(0x233e8b), 1.6, 2, -14);
     p.add(new THREE.CircleGeometry(0.4, 16), plastic(0xe8c23f), 1.6, 2.2, -13.53);
     for (const x of [-15, 15]) {
@@ -263,7 +213,7 @@ export class MoonBase {
       const d = 30 + this.rng() * 140;
       const x = Math.cos(a) * d;
       const z = Math.sin(a) * d - 10;
-      if (Math.abs(x) < 25 && z > -30 && z < 30) continue; // not in the crowd
+      if (Math.abs(x) < 38 && z > -34 && z < 32) continue; // not in the crowd, or a tank
       const s = 0.3 + this.rng() * this.rng() * 2.2;
       p.add(rockGeometry(i, s > 1), rock, x, groundHeight(x, z) + s * 0.3, z, this.rng() * 3, this.rng() * 3, 0, s, s * 0.7, s);
     }
@@ -271,7 +221,7 @@ export class MoonBase {
 
     const banner = new THREE.Mesh(
       new THREE.PlaneGeometry(28, 4.6, 24, 1),
-      new THREE.MeshStandardMaterial({ map: bannerTexture(), side: THREE.DoubleSide, roughness: 0.8 }),
+      flagStuff(bannerTexture()),
     );
     const pos = banner.geometry.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) pos.setZ(i, Math.sin(pos.getX(i) * 0.5) * 0.25 - (1 - (pos.getX(i) / 14) ** 2) * 0.6);
@@ -286,7 +236,7 @@ export class MoonBase {
     scene.add(rocket);
 
     // A flag planted beside the stage, on its top rod so it flies with no wind.
-    this.flag = new THREE.Mesh(new THREE.PlaneGeometry(4, 2.5, 10, 1).translate(2, 0, 0), new THREE.MeshStandardMaterial({ map: flagTexture(), side: THREE.DoubleSide }));
+    this.flag = new THREE.Mesh(new THREE.PlaneGeometry(4, 2.5, 10, 1).translate(2, 0, 0), flagStuff(flagTexture()));
     this.flag.position.set(9.3, 8.6, -12);
     scene.add(this.flag);
     const pole = new PartBuilder();
@@ -346,6 +296,8 @@ export class MoonBase {
 
   /** The grey, cratered plain, with mountains round it. */
   private buildGround(): void {
+    // The mountains stand round the plain in a ring, so they come in over the corners of the ground.
+    const hills = (x: number, z: number) => moonMountains(x, z) * THREE.MathUtils.smoothstep(Math.hypot(x, z), 820, 1330);
     const geo = new THREE.PlaneGeometry(1800, 1800, 180, 180).rotateX(-Math.PI / 2);
     const pos = geo.attributes.position as THREE.BufferAttribute;
     const colors = new Float32Array(pos.count * 3);
@@ -354,15 +306,15 @@ export class MoonBase {
       const x = pos.getX(i);
       const z = pos.getZ(i);
       const h = groundHeight(x, z);
-      pos.setY(i, h);
-      const k = 0.9 + Math.sin(x * 0.21 + z * 0.17) * 0.04 + Math.sin(x * 0.037 - z * 0.05) * 0.05 + Math.max(-0.25, Math.min(0, h * 0.04));
+      pos.setY(i, h + hills(x, z));
+      const near = 1 - THREE.MathUtils.smoothstep(Math.hypot(x, z), 200, 600);
+      const k = 0.9 + (Math.sin(x * 0.21 + z * 0.17) * 0.04 + Math.sin(x * 0.037 - z * 0.05) * 0.05) * near + Math.max(-0.25, Math.min(0, h * 0.04));
       colors.set([base.r * k, base.g * k, base.b * k], i * 3);
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
     const ground = new THREE.Mesh(geo, regolith(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })));
     ground.receiveShadow = true;
-    const hills = (x: number, z: number) => moonMountains(x, z) * THREE.MathUtils.smoothstep(Math.max(Math.abs(x), Math.abs(z)), 880, 1250);
     this.scene.add(ground, farMoonHills([-900, -900, 900, 900], new THREE.Color(MOON_GREY).multiplyScalar(0.94).getHex(), (x, z) => hills(x, z) + groundHeight(x, z)));
   }
 

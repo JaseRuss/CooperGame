@@ -9,17 +9,19 @@ import { withDetail } from './Surfaces';
 import { CAR_TYPES, parkedCars, type CarPlacement } from './Cars';
 import { OpeningWriter, WINDOWS, SCHOOL_WINDOW, DOUBLE_DOOR, DOOR_CELLS, GARAGE_DOORS, type Cell } from './Openings';
 import { CHRISTMAS } from '../core/season';
-import { christmasTree, festiveMesh, festivePlastic, put, star, wreath } from '../look/festive';
+import { christmasTree, festiveMesh, festivePlastic, lampBulb, put, star, wreath } from '../look/festive';
 import { groveIn } from '../look/flora/Grove';
 import { HEDGE, HEDGE_PIECE, HEDGEROW, WOODLAND, type Species } from '../look/flora/species';
-import { frost } from '../look/ground';
+import { frost, wornGround } from '../look/ground';
 import { placement } from '../utils/instancing';
 import { estateDetail, paint, snowy, twinkle } from '../look/shader';
 import { hedgeMass, ironwork, masonry, sacking, timber } from '../look/aged';
+import { flame } from '../look/fire';
 import { flyingFlag } from '../look/flag';
-import { crate, drum } from '../world/stores';
+import { crate, drum, drumFire } from '../world/stores';
 import { machineGun } from '../trench/Guns';
 import { buildTruck } from '../world/Vehicles';
+import { corrugatedSheet } from '../world/yard';
 import { roadBarrier, sentryBox } from '../world/checkpoint';
 
 /** White and pale grey render on most of the new houses (as in a drone shot of the estate), some buff, a few rows of red brick. */
@@ -360,7 +362,7 @@ export class Buildings {
     const m = new THREE.Matrix4();
     colors.forEach((c, k) => {
       if (!at[k].length) return;
-      const im = new THREE.InstancedMesh(paint(new THREE.OctahedronGeometry(0.085), c, twinkle(k / 4)), festivePlastic(), at[k].length);
+      const im = new THREE.InstancedMesh(lampBulb(0.075, c, twinkle(k / 4)), festivePlastic(), at[k].length);
       at[k].forEach((v, i) => im.setMatrixAt(i, m.makeTranslation(v)));
       im.computeBoundingSphere();
       this.group.add(im);
@@ -517,8 +519,8 @@ export class Buildings {
     if (CHRISTMAS && !garage && street && hash(r.c.z, r.c.x) < 0.45) {
       const end = Math.sign(ds) || 1;
       const y = eave - 0.06;
-      if (endOn) this.eaves.push([at(end * (L + o + 0.03), -W - o, y), at(end * (L + o + 0.03), W + o, y)]);
-      else this.eaves.push([at(-L - o, front * (W + o + 0.03), y), at(L + o, front * (W + o + 0.03), y)]);
+      if (endOn) this.eaves.push([at(end * (L + o + 0.12), -W - o, y), at(end * (L + o + 0.12), W + o, y)]);
+      else this.eaves.push([at(-L - o, front * (W + o + 0.12), y), at(L + o, front * (W + o + 0.12), y)]);
     }
     const doorAt = n > 1 ? Math.floor(n / 2) : -1;
     // The way each long side faces (+t), and each end (+s).
@@ -970,16 +972,9 @@ export class Buildings {
     side(H, H, GATE, H, 1);
     side(-GATE, H, -H, H, 1);
 
-    // The ground: trodden dirt, darker where they pace inside.
-    const dirtMat = new THREE.MeshStandardMaterial({ color: 0x7d6a4e, roughness: 1, polygonOffset: true, polygonOffsetFactor: -0.3, polygonOffsetUnits: -4 });
-    const dirt = new THREE.Mesh(new THREE.CircleGeometry(H * 1.75, 24).rotateX(-Math.PI / 2), dirtMat);
-    dirt.position.set(at.x, this.ground(at) + 0.06, at.z);
-    dirt.receiveShadow = true;
-    this.group.add(dirt);
-    const inner = new THREE.Mesh(new THREE.CircleGeometry(H * 0.95, 20).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x5f5038, roughness: 1, polygonOffset: true, polygonOffsetFactor: -0.45, polygonOffsetUnits: -6 }));
-    inner.position.set(at.x, this.ground(at) + 0.07, at.z);
-    inner.receiveShadow = true;
-    this.group.add(inner);
+    // The ground, worn bare where they pace up and down inside, round the guards' fire and out to the road.
+    const [corner, way] = [P(-2.6, H + 2.2), P(0, H + 4.5)];
+    this.group.add(wornGround([{ x: at.x, z: at.z, r: H * 1.15 }, { x: corner.x, z: corner.z, r: 1.7 }, { x: at.x, z: at.z, r: 1.1, to: way }], this.ground(at) + 0.05, 0x6f5d43));
 
     // ---- inside: a tin shelter over a bunk, a bucket and a blanket ----
     for (const [s, t, h] of [[-2.9, -3.1, 2.2], [2.9, -3.1, 2.2], [-2.9, -0.9, 2.5], [2.9, -0.9, 2.5]]) put(new THREE.BoxGeometry(0.1, h, 0.1), wood, s, t, h / 2);
@@ -1009,7 +1004,7 @@ export class Buildings {
     dp.add(new THREE.BoxGeometry(0.12, 0.14, 0.06), plastic(0xb08d2a), GATE * 2 - 0.1, 1.15, 0.07);
     dp.add(new THREE.TorusGeometry(0.045, 0.012, 4, 10, Math.PI), plastic(0x9a9ea2), GATE * 2 - 0.1, 1.22, 0.07);
     for (let j = 0; j < 5; j++) dp.add(new THREE.TorusGeometry(0.035, 0.01, 4, 8), plastic(0x9a9ea2), GATE * 2 - 0.02, 1.0 + j * 0.06, 0.04, 0, j % 2 ? Math.PI / 2 : 0);
-    dp.buildInto(door);
+    for (const mesh of dp.buildInto(door)) frost(mesh);
     door.position.copy(W(-GATE, H, 0));
     door.rotation.y = yaw;
     this.group.add(door);
@@ -1071,13 +1066,31 @@ export class Buildings {
       put(new THREE.BoxGeometry(0.04, 0.23, 2.26), m, hs - 1.32, ht, y, 0, 0, 0, hg);
       put(new THREE.BoxGeometry(0.04, 0.23, 2.26), m, hs + 1.32, ht, y, 0, 0, 0, hg);
     }
-    put(new THREE.BoxGeometry(0.85, 1.95, 0.07), plastic(0x3e4a2e), hs + 0.55, ht + 1.16, 0.98, 0, 0, 0, hg);
-    put(new THREE.SphereGeometry(0.05, 6, 4), plastic(0xb08d2a), hs + 0.85, ht + 1.21, 1.0, 0, 0, 0, hg);
+    // A sill of blocks to keep it off the wet, posts at the corners, and boards on up to the slope of the roof.
+    put(new THREE.BoxGeometry(2.86, 0.16, 2.46), masonry(0x8f8c84), hs, ht, 0.05, 0, 0, 0, hg);
+    for (const ds of [-1.34, 1.34]) for (const dt of [-1.14, 1.14]) put(new THREE.BoxGeometry(0.11, 2.36 + dt * 0.12, 0.11), woodDark, hs + ds, ht + dt, 1.18 + dt * 0.06, 0, 0, 0, hg);
+    put(new THREE.BoxGeometry(2.66, 0.34, 2.26), wood, hs, ht, 2.28, 0, 0.12, 0, hg);
+    put(new THREE.BoxGeometry(2.66, 0.2, 0.045), woodLight, hs, ht + 1.12, 2.42, 0, 0, 0, hg);
+    // The door: painted boards in a frame, on strap hinges, with a step.
+    const doorPaint = timber(0x4c5c38);
+    for (let k = 0; k < 5; k++) put(new THREE.BoxGeometry(0.158, 1.88, 0.05), doorPaint, hs + 0.23 + k * 0.163, ht + 1.17, 1.06, 0, 0, 0, hg);
+    for (const ds of [0.1, 1.01]) put(new THREE.BoxGeometry(0.09, 2, 0.1), woodDark, hs + ds, ht + 1.17, 1.1, 0, 0, 0, hg);
+    put(new THREE.BoxGeometry(1, 0.1, 0.1), woodDark, hs + 0.555, ht + 1.17, 2.08, 0, 0, 0, hg);
+    for (const y of [0.42, 1.68]) {
+      put(new THREE.BoxGeometry(0.6, 0.055, 0.015), tinDark, hs + 0.45, ht + 1.205, y, 0, 0, 0, hg);
+      put(new THREE.CylinderGeometry(0.022, 0.022, 0.12, 8), tinDark, hs + 0.15, ht + 1.21, y, 0, 0, 0, hg);
+    }
+    put(new THREE.BoxGeometry(0.03, 0.16, 0.05), tinDark, hs + 0.86, ht + 1.23, 1.05, 0, 0, 0, hg);
+    put(new THREE.BoxGeometry(1.1, 0.12, 0.42), masonry(0x8f8c84), hs + 0.55, ht + 1.42, 0.04, 0, 0, 0, hg);
     put(new THREE.BoxGeometry(0.06, 0.62, 0.86), plastic(0x2a3a48), hs + 1.36, ht - 0.2, 1.45, 0, 0, 0, hg);
     for (const [dy, dt, hgt, wid] of [[0.34, 0, 0.06, 1.0], [-0.34, 0, 0.06, 1.0], [0, 0.46, 0.74, 0.06], [0, -0.46, 0.74, 0.06], [0, 0, 0.74, 0.04]]) {
       put(new THREE.BoxGeometry(0.08, hgt, wid), woodLight, hs + 1.38, ht - 0.2 + dt, 1.45 + dy, 0, 0, 0, hg);
     }
-    put(new THREE.BoxGeometry(3.1, 0.06, 2.8), tin, hs, ht, 2.48, 0, 0.12, 0, hg);
+    // Corrugated iron on boards.
+    put(new THREE.BoxGeometry(3, 0.05, 2.7), woodDark, hs, ht, 2.475, 0, 0.12, 0, hg);
+    put(corrugatedSheet(3.12, 2.84, 0.13).rotateX(-Math.PI / 2).translate(0, 0, 1.42), tin, hs, ht, 2.525, 0, 0.12, 0, hg);
+    for (const dt of [-1.36, 1.36]) put(new THREE.BoxGeometry(3.04, 0.13, 0.035), wood, hs, ht + dt, 2.45 + dt * 0.12, 0, 0, 0, hg);
+    put(new THREE.CylinderGeometry(0.11, 0.17, 0.1, 14), tinDark, hs - 0.8, ht - 0.6, 2.49, 0, 0, 0, hg);
     put(new THREE.CylinderGeometry(0.08, 0.08, 1.3, 8), post, hs - 0.8, ht - 0.6, 2.95, 0, 0, 0, hg);
     put(new THREE.ConeGeometry(0.16, 0.18, 8), post, hs - 0.8, ht - 0.6, 3.68, 0, 0, 0, hg);
     {
@@ -1092,8 +1105,10 @@ export class Buildings {
       const s = 2.0 + j * 0.85, t = H + 2.4 + (j - 2.5) * (j - 2.5) * 0.07;
       for (let row = 0; row < 3; row++) put(bag, row % 2 ? bagDark : bagMat, s, t, 0.2 + row * 0.38, (j - 2.5) * -0.08 + (row % 2) * 0.05);
     }
-    put(new THREE.CylinderGeometry(0.29, 0.29, 0.88, 12), plastic(0x6a3a2a), -2.6, H + 2.2, 0.44);
-    for (let j = 0; j < 4; j++) put(new THREE.ConeGeometry(0.1 + (j % 2) * 0.05, 0.4 + j * 0.08, 6), glow, -2.6 + Math.cos(j * 1.7) * 0.1, H + 2.2 + Math.sin(j * 1.7) * 0.1, 1.05, j);
+    const brazier = W(-2.6, H + 2.2, 0);
+    const fire = flame(0.75, 1.15);
+    fire.position.copy(drumFire(p, brazier.x, brazier.y, brazier.z));
+    this.group.add(fire);
     put(new THREE.BoxGeometry(1.2, 0.06, 0.8), woodLight, -4.3, H + 2.8, 0.76);
     for (const [ds, dt] of [[-0.52, -0.32], [0.52, -0.32], [-0.52, 0.32], [0.52, 0.32]]) put(new THREE.BoxGeometry(0.06, 0.74, 0.06), woodDark, -4.3 + ds, H + 2.8 + dt, 0.37);
     for (const ds of [-0.95, 0.95]) put(new THREE.CylinderGeometry(0.2, 0.18, 0.45, 10), wood, -4.3 + ds, H + 2.8, 0.22);
@@ -1109,7 +1124,7 @@ export class Buildings {
     put(new THREE.BoxGeometry(0.08, 1.7, 0.08), wood, -GATE - 2.5, H + 0.5, 0.85);
     const fq = P(H + 0.8, -H);
     p.add(new THREE.CylinderGeometry(0.06, 0.06, 4.5, 8), timber(0x6b4a2e), fq.x, G(H + 0.8, -H) + 2.25, fq.z);
-    p.buildInto(this.group);
+    for (const mesh of p.buildInto(this.group)) frost(mesh);
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.6), new THREE.MeshStandardMaterial({ map: penSign(), roughness: 0.8 }));
     sign.position.copy(W(-GATE - 1.9, H + 0.55, 1.35));
     sign.rotation.y = yaw + Math.PI;
@@ -1365,7 +1380,7 @@ export class Buildings {
       head.setMatrixAt(i, m);
     });
     const lamps: THREE.InstancedMesh[] = [pole, head];
-    for (const im of lamps) im.castShadow = true;
+    for (const im of lamps) frost(im).castShadow = true;
     if (CHRISTMAS) {
       // A lit star and a wreath up every lamp post, and the post striped like a candy cane.
       const trim = festiveMesh([

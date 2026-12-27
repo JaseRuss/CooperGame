@@ -181,7 +181,8 @@ export class MoonGame {
     container.appendChild(this.loadingLabel);
 
     this.scene.background = new THREE.Color(0x02030a);
-    this.scene.add(new THREE.HemisphereLight(0x84888f, 0x3c3b39, 0.24));
+    // Hardly anything comes down from the black sky, but the sunlit ground throws a good deal back up: it's what lights the shaded side of things in the Apollo photographs.
+    this.scene.add(new THREE.HemisphereLight(0x2c2d30, 0xbcb7ae, 0.62));
     this.sun = new THREE.DirectionalLight(0xfff8ee, 4.7);
     this.sun.castShadow = true;
     this.scene.add(this.sun, this.sun.target);

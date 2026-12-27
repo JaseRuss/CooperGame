@@ -243,6 +243,16 @@ export function moonDisc(size: number): THREE.Sprite {
   };
   const moon = new THREE.Sprite(mat);
   moon.scale.setScalar(size);
+  // It hangs round whoever's looking. (Two players can be half a mile apart, and one's moon would be off to
+  // the side of the glow in the sky, and of where its shadows come from.)
+  const from = new THREE.Vector3();
+  const middle = new THREE.Vector3();
+  moon.frustumCulled = false;
+  moon.onBeforeRender = (_renderer, _scene, camera) => {
+    from.copy(moon.position);
+    if (moon.parent) from.applyMatrix4(moon.parent.matrixWorld).sub(middle.setFromMatrixPosition(moon.parent.matrixWorld));
+    moon.matrixWorld.setPosition(from.add(middle.setFromMatrixPosition(camera.matrixWorld)));
+  };
   return moon;
 }
 
@@ -283,20 +293,27 @@ void main() {
   gl_Position = vOn < 0.001 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * seen;
 }`;
 
+/** Light falling out of a lit window or a row of them onto the ground, `wide` along X and reaching `far` from z 0. It's at y 0. */
+export function windowLight(wide: number, far: number, color: THREE.ColorRepresentation, strength: number): THREE.Mesh {
+  const spill = lightPool(new THREE.Vector3(), 1, color, { value: strength * (CHRISTMAS ? 0.5 : 1) }); // (snow's bright enough already)
+  spill.scale.set(wide * 0.62, 1, far);
+  return spill;
+}
+
 /**
- * What a street lamp gives off once it's dark: a pool of light on the road under it, and the lit
- * lamp with the glow round it. To be put on a lamp post (and instanced along with it) whose foot is
- * at the origin; `lamp` is where the lamp is, and `reach` how far the light gets, both in the lamp
- * post's own units.
+ * The pool of light a lamp throws on the ground under it once it's dark, for a lamp at `lamp` over the
+ * origin. `reach` is how far the light gets, and `strength` how much brighter it makes the ground
+ * right below: that's a uniform, so that it can be changed.
  */
-export function streetLight(lamp: THREE.Vector3, reach: number, color: THREE.ColorRepresentation = 0xffbf78): THREE.Group {
-  const uniforms = { night: { value: nightfall }, glare, color: { value: new THREE.Color(color) }, size: { value: reach * 0.16 } };
-  const shared = { uniforms, vertexShader: LAMP_VERTEX, transparent: true, depthWrite: false };
-  // The pool makes whatever it falls on brighter, in its own colours, as light does.
+export function lightPool(lamp: THREE.Vector3, reach: number, color: THREE.ColorRepresentation, strength = { value: 22 }): THREE.Mesh {
+  // It makes whatever it falls on brighter, in its own colours, as light does.
   const pool = new THREE.Mesh(
     square((x, y) => [lamp.x + x * reach, 0.017, lamp.z + y * reach]),
     new THREE.ShaderMaterial({
-      ...shared,
+      uniforms: { night: { value: nightfall }, color: { value: new THREE.Color(color) }, size: { value: 0 }, strength },
+      vertexShader: LAMP_VERTEX,
+      transparent: true,
+      depthWrite: false,
       blending: THREE.CustomBlending,
       blendSrc: THREE.DstColorFactor,
       blendDst: THREE.OneFactor,
@@ -304,18 +321,42 @@ export function streetLight(lamp: THREE.Vector3, reach: number, color: THREE.Col
       blendDstAlpha: THREE.OneFactor,
       fragmentShader: /* glsl */ `
       uniform vec3 color;
+      uniform float strength;
       varying vec2 vAt;
       varying float vOn;
       void main() {
         float d = length(vAt);
-        gl_FragColor = vec4(color * vOn * 22.0 / pow(1.0 + 5.5 * d * d, 1.5) * (1.0 - smoothstep(0.5, 1.0, d)), 1.0);
+        vec3 light = color * vOn * strength / pow(1.0 + 5.5 * d * d, 1.5) * (1.0 - smoothstep(0.5, 1.0, d));
+        #ifdef TONE_MAPPING
+          // On Low it's drawn straight to the screen, where nothing can be more than doubled: keep within that, or
+          // each colour in it would stop short at a different place, in rings.
+          float most = max(light.r, max(light.g, light.b));
+          light = mix(light / max(most, 0.001), vec3(1.0), 0.15) * (1.0 - exp(-most));
+        #endif
+        gl_FragColor = vec4(light, 1.0);
       }`,
     }),
   );
+  pool.renderOrder = 1;
+  pool.userData.noShadow = true;
+  pool.geometry.boundingSphere = new THREE.Sphere(lamp.clone().multiplyScalar(0.5), reach * 1.5);
+  return pool;
+}
+
+/**
+ * What a street lamp gives off once it's dark: a pool of light on the road under it, and the lit
+ * lamp with the glow round it. To be put on a lamp post (and instanced along with it) whose foot is
+ * at the origin; `lamp` is where the lamp is, and `reach` how far the light gets, both in the lamp
+ * post's own units.
+ */
+export function streetLight(lamp: THREE.Vector3, reach: number, color: THREE.ColorRepresentation = 0xffbf78): THREE.Group {
   const glow = new THREE.Mesh(
     square(() => lamp.toArray()),
     new THREE.ShaderMaterial({
-      ...shared,
+      uniforms: { night: { value: nightfall }, glare, color: { value: new THREE.Color(color) }, size: { value: reach * 0.16 } },
+      vertexShader: LAMP_VERTEX,
+      transparent: true,
+      depthWrite: false,
       defines: { FACES_YOU: '' },
       side: THREE.DoubleSide,
       forceSinglePass: true,
@@ -335,12 +376,10 @@ export function streetLight(lamp: THREE.Vector3, reach: number, color: THREE.Col
       }`,
     }),
   );
+  glow.renderOrder = 4;
+  glow.userData.noShadow = true;
+  glow.geometry.boundingSphere = new THREE.Sphere(lamp.clone().multiplyScalar(0.5), reach * 1.5);
   const out = new THREE.Group();
-  for (const [mesh, order] of [[pool, 1], [glow, 4]] as const) {
-    mesh.renderOrder = order;
-    mesh.userData.noShadow = true;
-    mesh.geometry.boundingSphere = new THREE.Sphere(lamp.clone().multiplyScalar(0.5), reach * 1.5);
-    out.add(mesh);
-  }
+  out.add(lightPool(lamp, reach, color), glow);
   return out;
 }

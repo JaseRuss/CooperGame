@@ -11,7 +11,7 @@ import { NightSky } from '../world/NightSky';
 import { loadSettings, saveSettings, AIM_SPEED_SCALE, GRAPHICS_QUALITY, type Settings } from '../core/Settings';
 import { Atmosphere } from '../look/Atmosphere';
 import { MISSION, startMission } from '../core/config';
-import { Facility, onPrisonGrass, isOutsidePrisonPerimeter, ROOF_TOP, JETTY, type ClimbSpot, type FacilityLayout } from './Facility';
+import { Facility, onPrisonGrass, isOutsidePrisonPerimeter, ROOF_TOP, JETTY, LAMP_POOL, type ClimbSpot, type FacilityLayout } from './Facility';
 import { Lighthouse } from './Lighthouse';
 import { Searchlights } from './Searchlights';
 import { builtOver } from '../look/cover';
@@ -347,8 +347,8 @@ export class PrisonGame {
     this.outside = new Outside(this.world);
     // Grass in the rough ground round the walls, and in the fields across the water.
     const built = builtOver(this.world);
-    const turf = new THREE.Color(0x4f6a36);
-    const pasture = new THREE.Color(0x55703a);
+    const turf = new THREE.Color(0x5f6450);
+    const pasture = new THREE.Color(0x5b6b42);
     this.atmosphere.sow(
       this.scene,
       (x, z, spot) => {
@@ -1178,11 +1178,14 @@ export class PrisonGame {
         player2 ? Math.hypot(lamp.x - player2.x, lamp.z - player2.z) : Infinity,
       );
       const lamps = [...this.facility.layout.lamps].sort((a, b) => distance(a) - distance(b));
+      // (Every other lamp has a pool of light painted on the ground, which is all there is on low graphics.)
+      for (const lamp of lamps) lamp.pool.value = LAMP_POOL;
       this.lampLights.forEach((l, i) => {
         const lamp = lamps[i];
         if (!lamp) { l.intensity = 0; return; }
         l.position.set(lamp.x, lamp.y - 0.4, lamp.z);
         l.intensity = inCompound && distance(lamp) < 60 ? 130 : 0;
+        if (l.visible && l.intensity > 0) lamp.pool.value = 0;
       });
     }
   }

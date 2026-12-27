@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import { ARMY_GREEN, ARMY_RED, ARMY_TAN, ARMY_BLUE } from '../../utils/plastic';
 import { MOON_G, makeCrate } from '../Buggy';
 import { rampHeight } from '../MoonTerrain';
-import { P, v3, box, ball, cyl, glow, guy, put, built, signboard, alien, greeter, signTexture, shade } from './kit';
+import { P, felt, GOLD, v3, box, ball, cyl, glow, guy, put, built, signboard, alien, greeter, signTexture, shade } from './kit';
+import { cannonBarrel, cannonCarriage } from './models';
+import { lathe, sideways, upright } from '../../utils/shapes';
+import { bus, roadWheel } from './vehicles';
 import type { WonderTools, WonderAnim } from './types';
 
 const ARMIES = [ARMY_GREEN, ARMY_RED, ARMY_TAN, ARMY_BLUE];
@@ -35,7 +38,11 @@ export function bowling(g: THREE.Group, tools: WonderTools): WonderAnim {
   const LANE = 44;
   g.add(
     built((p) => {
-      p.add(box(7, 0.12, LANE), P(0xd8a868), 0, 0.06, 0);
+      // Boards of two kinds of wood, waxed, but not so it dazzles.
+      const wax = [0xcf9c5a, 0xd8a868, 0xc48f4e, 0xdfb478].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.52 }));
+      for (let i = 0; i < 20; i++) p.add(new THREE.BoxGeometry(0.335, 0.12, LANE), wax[(i * 7) % 4], -3.325 + i * 0.35, 0.06, 0);
+      p.add(new THREE.BoxGeometry(6.96, 0.1, LANE), felt(0x5a3a1c), 0, 0.055, 0);
+      p.add(box(7, 0.03, 0.18), felt(0x1a1a1a), 0, 0.12, LANE / 2 - 5);
       for (const s of [-1, 1]) p.add(box(1.2, 0.1, LANE), P(0x5a5f68), s * 4.1, 0.05, 0);
       for (let i = 0; i < 7; i++) p.add(new THREE.ConeGeometry(0.3, 0.8, 3).rotateX(-Math.PI / 2), P(0x8a5426), -3 + i, 0.14, 4 - Math.abs(i - 3) * 0.8, 0, 0, 0, 1, 0.1, 1);
       // The back wall behind the pins.
@@ -156,19 +163,44 @@ export function bowling(g: THREE.Group, tools: WonderTools): WonderAnim {
 export function golf(g: THREE.Group, tools: WonderTools): WonderAnim {
   g.add(
     built((p) => {
-      p.add(cyl(10, 10.5, 0.1, 40), P(0x6ac04a), 0, 0.05, -2);
-      p.add(cyl(7, 7, 0.12, 40), P(0x8ad86a), 0, 0.06, -3);
+      p.add(cyl(10, 10.5, 0.1, 60), felt(0x4f9a34), 0, 0.05, -2);
+      // The green's mown in stripes.
+      for (let i = 0; i < 12; i++) {
+        const [x0, x1] = [-7 + (i * 14) / 12, -7 + ((i + 1) * 14) / 12];
+        const edge = (x: number) => Math.sqrt(Math.max(0, 49 - x * x));
+        const strip = new THREE.Shape([[x0, -edge(x0)], [(x0 + x1) / 2, -edge((x0 + x1) / 2)], [x1, -edge(x1)], [x1, edge(x1)], [(x0 + x1) / 2, edge((x0 + x1) / 2)], [x0, edge(x0)]].map(([x, y]) => new THREE.Vector2(x, y)));
+        p.add(new THREE.ShapeGeometry(strip).rotateX(-Math.PI / 2), felt(i % 2 ? 0x7cc455 : 0x6cb347), 0, 0.115, -3);
+      }
       p.add(cyl(0.35, 0.35, 0.14, 16), P(0x111111), 2, 0.07, -6);
       p.add(cyl(0.05, 0.05, 4, 6), P(0xf2eee2), 2, 2, -6);
       p.add(box(1.4, 0.9, 0.04), P(0xe0303a), 2.7, 3.5, -6);
       // The tee box, a golf bag and a buggy of their own.
-      p.add(box(3, 0.15, 3), P(0x8ad86a), -2, 0.08, 7);
+      p.add(box(3, 0.15, 3), felt(0x7cc455), -2, 0.08, 7);
       p.add(cyl(0.45, 0.4, 1.6, 12), P(0x2a5ad8), -4.5, 0.85, 8, 0.2);
       for (let i = 0; i < 4; i++) p.add(cyl(0.04, 0.04, 1.2, 6), P(0xd9dee6), -4.6 + i * 0.12, 2, 8.1, 0.25 + i * 0.05);
-      p.add(box(2, 1, 3), P(0xf2eee2), 5.5, 0.9, 8);
-      p.add(box(2, 0.1, 3.4), P(0x3a8a4a), 5.5, 2.6, 8);
-      for (const [x, z] of [[-0.8, -1.2], [0.8, -1.2], [-0.8, 1.2], [0.8, 1.2]]) p.add(cyl(0.05, 0.05, 1.3, 6), P(0xd9dee6), 5.5 + x, 2, 8 + z);
-      for (const z of [-1, 1]) for (const s of [-1, 1]) p.add(cyl(0.35, 0.35, 0.25, 12).rotateZ(Math.PI / 2), P(0x1a1a1a), 5.5 + s, 0.35, 8 + z);
+      // The cart: a rounded body with a step cut in it, seats, a windscreen, a canopy and a wheel.
+      const cart = new THREE.Shape();
+      cart.moveTo(-1.6, 0.42);
+      cart.quadraticCurveTo(-1.72, 1.15, -1.25, 1.22);
+      cart.lineTo(-0.95, 1.22);
+      cart.quadraticCurveTo(-0.72, 1.15, -0.7, 0.62);
+      cart.lineTo(-0.05, 0.62);
+      cart.lineTo(0.02, 1.08);
+      cart.lineTo(1.35, 1.12);
+      cart.quadraticCurveTo(1.72, 1.05, 1.66, 0.42);
+      cart.closePath();
+      p.add(sideways(cart, 1.9, 0.1), P(0xf6f2e6), 5.5, 0, 8);
+      p.add(box(1.7, 0.2, 0.75), P(0x8a5a34), 5.5, 1.2, 8.42);
+      p.add(box(1.7, 0.72, 0.18), P(0x8a5a34), 5.5, 1.62, 8.86, 0.14);
+      p.add(sideways(new THREE.Shape([[-1.75, 2.5], [-1.4, 2.68], [1.4, 2.72], [1.75, 2.52]].map(([x, y]) => new THREE.Vector2(x, y))), 2.1, 0.05), P(0x2f8a45), 5.5, 0, 8);
+      for (const x of [-0.85, 0.85]) {
+        p.beam(v3(5.5 + x, 1.1, 6.7), v3(5.5 + x, 2.55, 7.0), 0.07, P(0xd9dee6), true);
+        p.beam(v3(5.5 + x, 1.1, 9.4), v3(5.5 + x, 2.55, 9.3), 0.07, P(0xd9dee6), true);
+        p.add(ball(0.13), glow(0xfff3c0, 0.8), 5.5 + x * 0.75, 0.9, 6.36, 0, 0, 0, 1, 1, 0.4);
+        for (const z of [-1, 1]) roadWheel(p, 5.5 + x, 0.35, 8 + z * 1.05, 0.35, 0.26);
+      }
+      p.beam(v3(5.1, 1.0, 7.0), v3(5.1, 1.5, 7.45), 0.06, P(0x24262c), true);
+      p.add(new THREE.TorusGeometry(0.2, 0.035, 8, 24), P(0x24262c), 5.1, 1.52, 7.46, 0.75);
     }),
   );
   const golfer = put(g, guy(ARMY_TAN, 'stand'), -2, 0.15, 7.6, Math.PI / 2);
@@ -310,20 +342,36 @@ export function bouncyCastle(g: THREE.Group, tools: WonderTools): WonderAnim {
   const yellow = P(0xffd23a);
   const blue = P(0x3a7ae8);
   const castle = built((p) => {
-    p.add(box(12, 1.4, 12), red, 0, 0.7, -4);
+    // Blown up: every part is fat and rounded, and pinched in at the seams.
+    const puff = (r: number, tall: number, bulges: number) => {
+      const pts: number[][] = [[0, 0]];
+      for (let k = 0; k < bulges; k++) for (let j = 0; j <= 8; j++) pts.push([r * (0.86 + 0.14 * Math.sin((j / 8) * Math.PI) ** 0.6), ((k + j / 8) * tall) / bulges]);
+      return lathe([...pts, [0, tall]], 40);
+    };
+    for (let i = 0; i < 9; i++) p.add(puff(0.74, 12.3, 1).rotateX(Math.PI / 2), i % 2 ? red : yellow, -5.35 + i * 1.34, 0.7, -10.15);
+    p.add(puff(0.78, 12.4, 1).rotateZ(Math.PI / 2), blue, 6.2, 0.68, 2.1);
     for (const [x, z] of [[-6, -10], [6, -10], [-6, 2], [6, 2]]) {
-      p.add(cyl(1.3, 1.4, 6, 16), yellow, x, 3, z);
-      p.add(ball(1.4, 14, 10), blue, x, 6.4, z);
-      p.add(new THREE.ConeGeometry(0.9, 1.6, 12), red, x, 7.8, z);
+      p.add(puff(1.42, 6, 5), yellow, x, 0.02, z);
+      p.add(puff(1.56, 0.85, 1), red, x, 5.75, z);
+      p.add(lathe([[0, 0], [1.36, 0], [1.5, 0.25], [1.38, 0.65], [0.95, 1.2], [0.5, 1.75], [0.22, 2.2], [0, 2.35]], 40), blue, x, 6.5, z);
+      p.add(ball(0.3), yellow, x, 8.95, z);
+      p.add(cyl(0.035, 0.035, 1.4, 8), P(0xf2eee2), x, 9.8, z);
+      p.add(new THREE.ConeGeometry(0.3, 0.95, 4).rotateZ(-Math.PI / 2), red, x + 0.5, 10.2, z, 0, 0, 0, 1, 1, 0.12);
     }
-    for (const [x, z, len, rot] of [[0, -10, 10, 0], [-6, -4, 10, Math.PI / 2], [6, -4, 10, Math.PI / 2]] as const) {
-      p.add(cyl(0.8, 0.8, len, 14).rotateZ(Math.PI / 2), blue, x, 2.2, z, 0, rot);
-      p.add(cyl(0.8, 0.8, len, 14).rotateZ(Math.PI / 2), yellow, x, 3.6, z, 0, rot);
-      for (let i = -2; i <= 2; i++) p.add(box(1.2, 1.2, 1.2), red, x + (rot ? 0 : i * 2), 4.8, z + (rot ? i * 2 : 0));
+    for (const [x, z, rot] of [[0, -10, 0], [-6, -4, Math.PI / 2], [6, -4, Math.PI / 2]] as const) {
+      for (let i = 0; i < 8; i++) {
+        const o = -3.95 + i * 1.13;
+        p.add(puff(0.62, 3.5, 1), i % 2 ? blue : yellow, x + (rot ? 0 : o), 1.0, z + (rot ? o : 0));
+        if (i % 2) p.add(puff(0.6, 1.1, 1), red, x + (rot ? 0 : o), 4.35, z + (rot ? o : 0));
+      }
+      p.add(puff(0.36, 9.2, 1).rotateZ(Math.PI / 2), red, x + (rot ? 0 : 4.6), 4.4, z + (rot ? -4.6 : 0), 0, rot ? Math.PI / 2 : 0, 0);
     }
-    // The trampoline out front.
-    p.add(new THREE.TorusGeometry(3.6, 0.45, 10, 32).rotateX(Math.PI / 2), blue, 0, 0.7, 9);
-    p.add(cyl(3.4, 3.4, 0.08, 32), P(0x1a1a1a), 0, 0.62, 9);
+    // The trampoline out front: a padded ring, springs, a woven bed with a target on it, and legs.
+    p.add(new THREE.TorusGeometry(3.62, 0.36, 16, 64).rotateX(Math.PI / 2), blue, 0, 0.7, 9, 0, 0, 0, 1, 0.7, 1);
+    for (let i = 0; i < 12; i++) p.add(new THREE.TorusGeometry(3.62, 0.375, 12, 6, 0.09).rotateX(Math.PI / 2), yellow, 0, 0.7, 9, 0, (i / 12) * Math.PI * 2, 0, 1, 0.72, 1);
+    p.add(cyl(3.0, 3.0, 0.05, 56), felt(0x1c1e24), 0, 0.66, 9);
+    for (const [r0, r1, c] of [[2.55, 2.75, 0xf2eee2], [1.05, 1.5, 0xe8403a], [0, 0.55, 0xffd23a]] as const) p.add(new THREE.RingGeometry(r0, r1, 56).rotateX(-Math.PI / 2), felt(c), 0, 0.692, 9);
+    for (let i = 0; i < 56; i++) p.add(cyl(0.028, 0.028, 0.5, 6).rotateZ(Math.PI / 2).translate(3.14, 0, 0), P(0xd6dbe2), 0, 0.67, 9, 0, (i / 56) * Math.PI * 2, 0);
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
       p.add(cyl(0.12, 0.12, 0.7, 6), P(0x3a3e46), Math.sin(a) * 3.6, 0.35, 9 + Math.cos(a) * 3.6);
@@ -359,35 +407,18 @@ const CANNON_RANGE = 220;
  * the valley at a bullseye. The cannon fires along its +Z; the target is 220 m out that way.
  */
 export function buggyCannon(g: THREE.Group, tools: WonderTools): WonderAnim {
-  const red = P(0xd8303a);
-  const yellow = P(0xffd23a);
   const barrel = new THREE.Group();
   barrel.position.set(0, 3, 0);
   barrel.rotation.x = -CANNON_PITCH;
   barrel.add(
     built((p) => {
-      p.add(cyl(1.9, 2.3, 12, 24).rotateX(Math.PI / 2), red, 0, 0, 4);
-      for (const z of [-1.5, 3, 7.5]) p.add(cyl(2.35, 2.35, 0.6, 24).rotateX(Math.PI / 2), yellow, 0, 0, z);
-      p.add(cyl(2.3, 2.3, 0.8, 24).rotateX(Math.PI / 2), yellow, 0, 0, 10);
-      p.add(cyl(1.6, 1.6, 0.9, 24).rotateX(Math.PI / 2), P(0x1a1a1a), 0, 0, 10.1);
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        p.add(new THREE.OctahedronGeometry(0.45, 0), yellow, Math.cos(a) * 2.15, Math.sin(a) * 2.15, 5.2, 0, 0, a);
-      }
+      cannonBarrel(p);
     }),
   );
   g.add(barrel);
   g.add(
     built((p) => {
-      // The carriage and its wheels.
-      p.add(box(3.4, 2, 6), P(0x8b5e38), 0, 1.6, -0.5);
-      for (const s of [-1, 1]) {
-        p.add(cyl(2, 2, 0.5, 20).rotateZ(Math.PI / 2), P(0x5a3a20), s * 2.2, 2, 0);
-        p.add(cyl(0.5, 0.5, 0.6, 12).rotateZ(Math.PI / 2), yellow, s * 2.3, 2, 0);
-      }
-      // The funnel at the back: drive in here.
-      p.add(new THREE.CylinderGeometry(3.8, 2, 3, 20, 1, true).rotateX(Math.PI / 2), yellow, 0, 2.1, -5.5);
-      p.add(box(4.5, 0.15, 3), P(0x8b5e38), 0, 0.3, -7.5, 0.15);
+      cannonCarriage(p);
     }),
   );
   put(g, signboard(['INSERT BUGGY', 'HERE ↓'], 3, 1.3, { bg: '#ffffff', fg: '#d8303a' }), 4.5, 0, -8, Math.PI + 0.4);
@@ -456,10 +487,20 @@ function door(g: THREE.Group, tools: WonderTools, paint: number, hue: number, nu
   // The frame, a step, the porch light.
   g.add(
     built((p) => {
-      for (const s of [-1, 1]) p.add(box(0.5, H, 0.6), P(0xf2eee2), s * (W / 2 + 0.25), H / 2, 0);
+      for (const s of [-1, 1]) {
+        p.add(box(0.5, H, 0.6), P(0xf2eee2), s * (W / 2 + 0.25), H / 2, 0);
+        for (const d of [-0.12, 0, 0.12]) p.add(box(0.06, H - 0.9, 0.68), P(0xe2dccb), s * (W / 2 + 0.25) + d, H / 2 + 0.2, 0);
+        p.add(box(0.62, 0.5, 0.74), P(0xf2eee2), s * (W / 2 + 0.25), 0.4, 0);
+      }
+      p.add(box(W + 1.5, 0.18, 0.95), P(0xf2eee2), 0, H + 0.68, 0);
+      p.add(box(W + 1.2, 0.12, 0.8), P(0xe2dccb), 0, H + 0.55, 0);
       p.add(box(W + 1, 0.6, 0.6), P(0xf2eee2), 0, H + 0.3, 0);
       p.add(box(W + 1.6, 0.25, 2.4), P(0x8a8a90), 0, 0.12, 0.8);
-      p.add(ball(0.25, 10, 8), glow(0xfff3c0, 1.3), W / 2 + 0.25, H + 0.9, 0.3);
+      // A lantern on a bracket.
+      p.add(box(0.1, 0.1, 0.5), P(0x24262c), W / 2 + 0.25, H - 0.5, 0.5);
+      p.add(cyl(0.2, 0.15, 0.42, 6), glow(0xfff0b8, 1.3), W / 2 + 0.25, H - 0.8, 0.75);
+      p.add(new THREE.ConeGeometry(0.28, 0.24, 6), P(0x24262c), W / 2 + 0.25, H - 0.47, 0.75);
+      p.add(cyl(0.17, 0.12, 0.07, 6), P(0x24262c), W / 2 + 0.25, H - 1.03, 0.75);
     }),
   );
   // The door itself, swung wide open on its hinge.
@@ -467,9 +508,25 @@ function door(g: THREE.Group, tools: WonderTools, paint: number, hue: number, nu
   hinge.position.set(-W / 2, 0, 0);
   hinge.add(
     built((p) => {
-      p.add(box(W - 0.1, H - 0.15, 0.2), P(paint), W / 2, H / 2, 0);
-      p.add(ball(0.15, 8, 6), P(0xe8c23f), W - 0.5, H / 2, 0.15);
-      for (const y of [1.3, 3.6]) p.add(box(W - 1.2, 1.6, 0.06), P(shade(paint, 0.8)), W / 2, y, 0.12);
+      const leaf = P(paint);
+      p.add(box(W - 0.1, H - 0.15, 0.2), leaf, W / 2, H / 2, 0);
+      // Both sides: four panels, each sunk in a moulding; hinges, knob, letterbox and knocker.
+      for (const f of [-1, 1]) {
+        for (const x of [-1, 1]) for (const [y, h] of [[1.35, 1.7], [3.65, 2.1]]) {
+          const cx = W / 2 + x * 0.98;
+          p.add(box(1.62, h, 0.1), P(shade(paint, 0.72)), cx, y, f * 0.08);
+          p.add(box(1.36, h - 0.26, 0.1), leaf, cx, y, f * 0.1);
+          for (const e of [-1, 1]) {
+            p.add(box(1.66, 0.09, 0.12), leaf, cx, y + (e * h) / 2, f * 0.1);
+            p.add(box(0.09, h, 0.12), leaf, cx + e * 0.81, y, f * 0.1);
+          }
+        }
+        p.add(lathe([[0.2, 0], [0.2, 0.05], [0.07, 0.08], [0.07, 0.18], [0.2, 0.26], [0.17, 0.4], [0, 0.43]], 26).rotateX((f * Math.PI) / 2), GOLD, W - 0.32, H / 2 - 0.1, f * 0.1);
+        p.add(box(0.9, 0.26, 0.05), GOLD, W / 2, 2.42, f * 0.12);
+        p.add(box(0.7, 0.09, 0.06), P(0x2a2418), W / 2, 2.42, f * 0.13);
+        p.add(new THREE.TorusGeometry(0.24, 0.05, 10, 28), GOLD, W / 2, 3.7, f * 0.2);
+      }
+      for (const y of [0.8, 2.6, 4.4]) p.add(cyl(0.09, 0.09, 0.42, 14), GOLD, 0.02, y, 0);
     }),
   );
   hinge.rotation.y = -1.9;
@@ -503,6 +560,12 @@ export function doorRed(g: THREE.Group, tools: WonderTools): WonderAnim {
 }
 
 // ---------- the big jump ----------
+
+/** A zoom arrow lying on the ground, pointing along +Z. */
+function chevron(): THREE.BufferGeometry {
+  const s = new THREE.Shape([[-1.7, -1.1], [0, 0.5], [1.7, -1.1], [1.7, 0], [0, 1.6], [-1.7, 0]].map(([x, y]) => new THREE.Vector2(x, -y)));
+  return upright(s, 0.09, 0.02);
+}
 
 /** Zoom arrows, a rainbow ramp and a row of buses to jump. The run-up is along local +Z. */
 export function bigJump(g: THREE.Group, tools: WonderTools): WonderAnim {
@@ -542,18 +605,21 @@ export function bigJump(g: THREE.Group, tools: WonderTools): WonderAnim {
       side.closePath();
       const wood = new THREE.MeshStandardMaterial({ color: 0x8b5e38, roughness: 0.8, side: THREE.DoubleSide });
       for (const s of [-1, 1]) p.add(new THREE.ShapeGeometry(side).rotateY(-Math.PI / 2), wood, s * HALF, 0, START);
-      p.add(box(HALF * 2, RISE, 0.3), P(0x6a4428), 0, RISE / 2, START + LEN);
+      // The high end: boards on a frame, with a cross-brace, and a striped lip to take off from.
+      const dark = P(0x6a4428);
+      for (let i = 0; i < 9; i++) p.add(box((HALF * 2) / 9 - 0.05, RISE - 0.1, 0.24), P(i % 2 ? 0x8b5e38 : 0x7d5230), -HALF + ((i + 0.5) * HALF * 2) / 9, RISE / 2, START + LEN);
+      for (const y of [0.5, RISE / 2, RISE - 0.6]) p.add(box(HALF * 2 + 0.2, 0.32, 0.2), dark, 0, y, START + LEN + 0.18);
+      for (const s of [-1, 1]) p.beam(v3(-s * (HALF - 0.2), 0.5, START + LEN + 0.24), v3(s * (HALF - 0.2), RISE - 0.6, START + LEN + 0.24), 0.26, dark);
+      for (let i = 0; i < 12; i++) p.add(box((HALF * 2) / 12, 0.26, 0.34), P(i % 2 ? 0xf4f2ea : 0xd83a30), -HALF + ((i + 0.5) * HALF * 2) / 12, RISE - 0.13, START + LEN + 0.12);
+      // Posts and rails up the sides.
+      for (const s of [-1, 1]) for (let u = 3; u <= LEN; u += 3.1) p.add(box(0.26, rampHeight(ramp, u), 0.3), dark, s * (HALF + 0.1), rampHeight(ramp, u) / 2, START + u);
       // Zoom arrows on the run-up.
-      for (let i = 0; i < 6; i++) p.add(new THREE.ConeGeometry(1.6, 2.6, 3).rotateX(Math.PI / 2), glow(0x3ae0ff, 0.9), 0, 0.1, START - 4 - i * 4, 0, 0, 0, 1, 0.05, 1);
-      // The buses.
-      for (let i = 0; i < 6; i++) {
-        const z = START + LEN + 6 + i * 3;
-        p.add(box(9, 3, 2.6), P(i % 2 ? 0xffd23a : 0xe8403a), 0, 1.7, z);
-        p.add(box(9.05, 0.9, 2.65), P(0x9fd4f0), 0, 2.4, z);
-        for (const s of [-1, 1]) p.add(cyl(0.55, 0.55, 2.7, 12).rotateX(Math.PI / 2), P(0x1a1a1a), s * 3.2, 0.55, z);
-      }
+      for (let i = 0; i < 6; i++) p.add(chevron(), glow(0x3ae0ff, 0.9), 0, 0.03, START - 4 - i * 4);
     }),
   );
+  // The buses, side by side.
+  const routes = ['MOON 42', 'VIA CRATER', 'NOT IN SERVICE'];
+  for (let i = 0; i < 6; i++) put(g, bus(i % 2 ? 0xf2b824 : 0xd83a30, routes[i % 3]), 0, 0, START + LEN + 6 + i * 3, i % 2 ? Math.PI / 2 : -Math.PI / 2);
   tools.ramp(0, START, 0, LEN, HALF, RISE);
   tools.boost(0, START - 26, 0, 25, 4, 26);
   // Solid sides at the high end, so the ramp can't be driven up from the side.

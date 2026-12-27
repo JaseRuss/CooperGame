@@ -50,6 +50,29 @@ function stripDist(s: Strip, x: number, z: number): number {
   return Math.hypot(x - (s.x1 + dx * t), z - (s.z1 + dz * t));
 }
 
+/** A course of a wall through `nodes`, `thick` through, from `from` to `to` metres above the ground at each of them. */
+function coping(nodes: [number, number][], ground: number[], thick: number, from: number, to: number): THREE.BufferGeometry {
+  const [dx, dz] = [nodes[nodes.length - 1][0] - nodes[0][0], nodes[nodes.length - 1][1] - nodes[0][1]];
+  const len = Math.hypot(dx, dz);
+  const corner = (i: number, side: number, y: number) => [nodes[i][0] - (dz / len) * side * (thick / 2), ground[i] + y, nodes[i][1] + (dx / len) * side * (thick / 2)];
+  const pos: number[] = [];
+  const quad = (a: number[], b: number[], c: number[], d: number[]) => pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+  const last = nodes.length - 1;
+  for (let i = 0; i < last; i++) {
+    const j = i + 1;
+    quad(corner(i, 1, from), corner(j, 1, from), corner(j, 1, to), corner(i, 1, to));
+    quad(corner(j, -1, from), corner(i, -1, from), corner(i, -1, to), corner(j, -1, to));
+    quad(corner(i, 1, to), corner(j, 1, to), corner(j, -1, to), corner(i, -1, to));
+    quad(corner(i, -1, from), corner(j, -1, from), corner(j, 1, from), corner(i, 1, from));
+  }
+  quad(corner(0, -1, from), corner(0, 1, from), corner(0, 1, to), corner(0, -1, to));
+  quad(corner(last, 1, from), corner(last, -1, from), corner(last, -1, to), corner(last, 1, to));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
 /**
  * The Weird Side's maze: high candy-coloured castle walls that cut the valley floor into winding
  * lanes. It's a real maze (every square can be reached from every other) with a good few walls
@@ -95,11 +118,13 @@ export class Maze {
 
     const p = new PartBuilder();
     const cap = plastic(0xfff6e6);
+    const slit = plastic(0x3a3644);
     const posts = new Map<string, { x: number; z: number; color: number }>();
     let walls = 0;
     const wall = (ax: number, az: number, bx: number, bz: number) => {
       const color = PASTELS[walls++ % PASTELS.length];
       const body = plastic(color);
+      const trim = plastic(shade(color, 0.8));
       const n = Math.round(Math.hypot(bx - ax, bz - az) / PIECE);
       const at = (k: number): [number, number] => [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n];
       const kept: boolean[] = [];
@@ -115,17 +140,29 @@ export class Maze {
           const [ex, ez] = at(end + 1);
           this.runs.push({ x1: sx, z1: sz, x2: ex, z2: ez, color });
           for (const [px, pz] of [[sx, sz], [ex, ez]]) posts.set(`${Math.round(px)},${Math.round(pz)}`, { x: px, z: pz, color });
+          // The wall follows the ground under it. It's built in one length, as pieces laid end to end let light through the joints.
+          const nodes = Array.from({ length: end + 2 - k }, (_, m) => at(k + m));
+          const ground = nodes.map(([x, z]) => terrain.heightAt(x, z));
+          const course = (thick: number, from: number, to: number, mat: THREE.Material) => p.add(coping(nodes, ground, thick, from, to), mat);
+          course(WALL_THICK, -2, WALL_HEIGHT, body);
+          // (The plinth is only a band of colour: a ledge or a slope there would catch slivers of sun at the edge of the wall's own shadow.)
+          course(WALL_THICK + 0.08, -2, 1.6, trim);
+          course(WALL_THICK + 0.4, WALL_HEIGHT - 2.2, WALL_HEIGHT - 1.8, trim);
+          course(WALL_THICK + 0.9, WALL_HEIGHT, WALL_HEIGHT + 0.6, cap);
+          const slab = (along: number, high: number, thick: number) => new THREE.BoxGeometry(alongX ? along : thick, high, alongX ? thick : along);
           for (let m = k; m <= end; m++) {
+            const [g0, g1] = [ground[m - k], ground[m - k + 1]];
+            // Battlements along the top, each with a capstone, and a slit to look out of.
+            for (const f of [0.25, 0.75]) {
+              const [x, z] = at(m + f);
+              const top = g0 + (g1 - g0) * f + WALL_HEIGHT + 0.5;
+              p.add(slab(2.1, 1.7, WALL_THICK), body, x, top + 0.75, z);
+              p.add(slab(2.4, 0.28, WALL_THICK + 0.3), cap, x, top + 1.7, z);
+            }
             const [mx, mz] = at(m + 0.5);
-            const ground = terrain.heightAt(mx, mz);
-            const low = Math.min(ground, terrain.heightAt(...at(m)), terrain.heightAt(...at(m + 1))) - 2;
-            const top = ground + WALL_HEIGHT;
-            const w = alongX ? PIECE : WALL_THICK;
-            const d = alongX ? WALL_THICK : PIECE;
-            p.add(new THREE.BoxGeometry(w, top - low, d), body, mx, (top + low) / 2, mz);
-            p.add(new THREE.BoxGeometry(w + (alongX ? 0 : 0.7), 0.6, d + (alongX ? 0.7 : 0)), cap, mx, top + 0.3, mz);
-            // Battlements along the top.
-            for (const o of [-PIECE / 4, PIECE / 4]) p.add(new THREE.BoxGeometry(alongX ? 2 : WALL_THICK, 1.3, alongX ? WALL_THICK : 2), body, mx + (alongX ? o : 0), top + 1.25, mz + (alongX ? 0 : o));
+            const mid = (g0 + g1) / 2;
+            p.add(slab(0.34, 2.4, WALL_THICK + 0.06), slit, mx, mid + 8, mz);
+            p.add(slab(1.1, 0.34, WALL_THICK + 0.06), slit, mx, mid + 8.2, mz);
           }
           const len = Math.hypot(ex - sx, ez - sz);
           for (let u = 0; u <= len; u += 1.6) {
@@ -155,9 +192,13 @@ export class Maze {
     for (const post of posts.values()) {
       const ground = terrain.heightAt(post.x, post.z);
       const h = WALL_HEIGHT + 2.5;
-      p.add(new THREE.CylinderGeometry(2, 2.2, h + 2, 12), plastic(shade(post.color, 0.86)), post.x, ground + h / 2 - 1, post.z);
-      p.add(new THREE.CylinderGeometry(2.5, 2.5, 0.7, 12), cap, post.x, ground + h + 0.35, post.z);
-      p.add(new THREE.ConeGeometry(2.3, 4, 12), plastic(0xe0503f), post.x, ground + h + 2.7, post.z);
+      const profile = (pts: number[][]) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), 28);
+      p.add(profile([[2.7, -2.5], [2.7, 1.3], [2.35, 1.7], [2.15, h - 1.6], [2.2, h - 1.2], [2.65, h - 0.5], [2.65, h]]), plastic(shade(post.color, 0.86)), post.x, ground, post.z);
+      p.add(new THREE.CylinderGeometry(2.85, 2.85, 0.5, 28), cap, post.x, ground + h + 0.2, post.z);
+      // A hat like a witch's: it flares at the brim, and has a knob on top.
+      p.add(profile([[2.95, 0.45], [2.9, 0.6], [2.2, 1.2], [1.5, 2.3], [0.8, 3.9], [0.16, 5.6], [0, 5.65]]), plastic(0xe0503f), post.x, ground + h, post.z);
+      p.add(new THREE.SphereGeometry(0.34, 14, 10), cap, post.x, ground + h + 5.75, post.z);
+      for (let k = 0; k < 4; k++) p.add(new THREE.BoxGeometry(0.4, 1.5, 0.3), slit, post.x + Math.sin((k * Math.PI) / 2) * 2.06, ground + h - 3.2, post.z + Math.cos((k * Math.PI) / 2) * 2.06, 0, (k * Math.PI) / 2, 0);
       terrain.solids.add({ x: post.x, z: post.z, r: 2, h });
     }
     p.buildInto(this.group);

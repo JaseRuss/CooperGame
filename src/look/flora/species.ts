@@ -36,7 +36,7 @@ interface Leafy {
   /** Metres, only used to get the proportions and the size of the leaves right. */
   tall: number;
   crown: { width: number; depth: number };
-  trunk: { radius: number; bark: Bark; lean?: number; flare?: number };
+  trunk: { radius: number; bark: Bark; lean?: number; flare?: number; /** How many fins of root hold it up. */ fins?: number };
   spray: Spray;
   /** Masses of leaves, and how big each is across. */
   clumps: number;
@@ -89,7 +89,11 @@ function leafy(g: Grower, o: Leafy, detail: Detail): void {
 
   const near = detail === 'near';
   if (!o.bush) {
-    g.stem([0, 0.18, 0.42, 0.7, 1].map(trunkAt), (t) => o.trunk.radius * (1 - t * 0.62), o.trunk.bark, { sides: near ? 9 : 5, round: 2, repeat: 2.2, flare: o.trunk.flare ?? 0.7, shade: (t) => 1 - t * 0.45 });
+    g.stem([0, 0.18, 0.42, 0.7, 1].map(trunkAt), (t) => o.trunk.radius * (1 - t * 0.62), o.trunk.bark, { sides: near ? ((o.trunk.flare ?? 0) >= 1 ? 14 : 9) : 5, round: 2, repeat: 2.2, flare: (o.trunk.flare ?? 0.7) * (near && o.trunk.fins ? 0.4 : 1), shade: (t) => 1 - t * 0.45 });
+    if (near) for (let i = 0; i < (o.trunk.fins ?? 0); i++) {
+      const r = o.trunk.radius;
+      g.buttress(trunkAt(0), o.seed + ((i + g.r(-0.22, 0.22)) / (o.trunk.fins ?? 1)) * Math.PI * 2, r, r * g.r(3.2, 5.6), r * g.r(2.1, 3.3), o.trunk.bark, 2.2);
+    }
   }
   const crownCentre = middle.clone().add(v3(bend[0], -deep * 0.35, bend[1]));
   const creeper = new THREE.Color(0xd2e8a4);
@@ -228,7 +232,14 @@ function palm(g: Grower, o: Palmy, detail: Detail): void {
     return;
   }
   const near = detail === 'near';
-  g.stem([0, 0.25, 0.5, 0.75, 1].map(at), (t) => o.radius * (1.12 - t * 0.38 + 0.25 * Math.pow(t, 14)), 'palm', { sides: near ? 9 : 5, round: 1, repeat: 2.6, flare: 0.75 });
+  g.stem([0, 0.25, 0.5, 0.75, 1].map(at), (t) => o.radius * (1.12 - t * 0.38 + 0.25 * Math.pow(t, 14)), 'palm', { sides: near ? 14 : 6, round: 1, repeat: 2.6, flare: 0.62, lobes: near ? 0.12 : 0 });
+  // The mat of thin roots it stands on.
+  if (near) for (let k = 0; k < 30; k++) {
+    const a = ((k + g.r(-0.4, 0.4)) / 30) * Math.PI * 2;
+    const out = v3(Math.cos(a), 0, Math.sin(a));
+    const high = g.r(0.05, 0.3);
+    g.stem([out.clone().multiplyScalar(o.radius * 1.6).add(v3(0, high, 0)), out.clone().multiplyScalar(o.radius * g.r(1.95, 2.5)).add(v3(0, -0.08, 0))], (t) => 0.022 - t * 0.006, 'palm', { sides: 3, repeat: 1, shade: () => g.r(0.5, 0.8) });
+  }
   const count = near ? o.fronds : Math.round(o.fronds * 0.62);
   for (let k = 0; k < count; k++) {
     // Youngest in the middle, standing up; each older one lower.
@@ -394,9 +405,9 @@ export const JUNGLE_TREES: Species[] = [
   species('palm-tall', 1.4, 1, (g, d) => palm(g, { seed: 1, tall: 10, radius: 0.2, bend: 1.2, fronds: 25, frond: 5.1, skirt: 5, nuts: 9 }, d), { sway: 0.016 }),
   species('palm-bent', 1.35, 2, (g, d) => palm(g, { seed: 2, tall: 8.6, radius: 0.21, bend: 2.9, fronds: 23, frond: 4.9, skirt: 4, nuts: 7 }, d), { sway: 0.016 }),
   species('palm-stout', 1.2, 4, (g, d) => palm(g, { seed: 4, tall: 5.6, radius: 0.34, bend: 0.5, fronds: 30, frond: 4.4, skirt: 12 }, d), { trim: 'bunch' }),
-  broad('kapok', 1.45, { seed: 21, tall: 13, crown: { width: 7.6, depth: 4.6 }, trunk: { radius: 0.34, bark: 'jungle', lean: 0.04, flare: 1.6 }, spray: 'jungle', clumps: 15, clump: 2.7, cards: 14, card: 1.65, flat: 1, rise: 0.12, vines: 6, ivy: 26 }),
-  broad('mahogany', 1.4, { seed: 23, tall: 12, crown: { width: 6.6, depth: 7.4 }, trunk: { radius: 0.27, bark: 'jungle', lean: 0.07, flare: 1 }, spray: 'jungle', clumps: 17, clump: 2.5, cards: 14, card: 1.55, flat: 0.5, tint: 0xe6f0d0, vines: 4, ivy: 14 }, { trim: 'baubles' }),
-  broad('fig', 1.2, { seed: 27, tall: 10, crown: { width: 8, depth: 5.8 }, trunk: { radius: 0.46, bark: 'jungle', lean: 0.06, flare: 1.8 }, spray: 'jungle', clumps: 17, clump: 2.8, cards: 15, card: 1.6, flat: 0.8, tint: 0xffffe0, vines: 8, ivy: 34 }),
+  broad('kapok', 1.45, { seed: 21, tall: 13, crown: { width: 7.6, depth: 4.6 }, trunk: { radius: 0.34, bark: 'jungle', lean: 0.04, flare: 1.6, fins: 6 }, spray: 'jungle', clumps: 15, clump: 2.7, cards: 14, card: 1.65, flat: 1, rise: 0.12, vines: 6, ivy: 26 }),
+  broad('mahogany', 1.4, { seed: 23, tall: 12, crown: { width: 6.6, depth: 7.4 }, trunk: { radius: 0.27, bark: 'jungle', lean: 0.07, flare: 1, fins: 4 }, spray: 'jungle', clumps: 17, clump: 2.5, cards: 14, card: 1.55, flat: 0.5, tint: 0xe6f0d0, vines: 4, ivy: 14 }, { trim: 'baubles' }),
+  broad('fig', 1.2, { seed: 27, tall: 10, crown: { width: 8, depth: 5.8 }, trunk: { radius: 0.46, bark: 'jungle', lean: 0.06, flare: 1.8, fins: 7 }, spray: 'jungle', clumps: 17, clump: 2.8, cards: 15, card: 1.6, flat: 0.8, tint: 0xffffe0, vines: 8, ivy: 34 }),
   broad('thin', 1.5, { seed: 29, tall: 12.5, crown: { width: 4.4, depth: 6 }, trunk: { radius: 0.15, bark: 'jungle', lean: 0.1, flare: 0.6 }, spray: 'birch', clumps: 12, clump: 2, cards: 12, card: 1.35, flat: 0.4, tint: 0xc8e0a8, vines: 2, ivy: 8 }),
 ];
 

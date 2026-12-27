@@ -5,7 +5,7 @@ import { plastic, shade } from '../utils/plastic';
 import { corrugatedSheet } from './yard';
 
 /** Adds things to `p` in a frame of their own, standing at (x, y, z) and turned `yaw` about Y. */
-function framed(p: PartBuilder, x: number, y: number, z: number, yaw: number) {
+export function framed(p: PartBuilder, x: number, y: number, z: number, yaw: number) {
   const frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z);
   const m = new THREE.Matrix4();
   const e = new THREE.Euler();

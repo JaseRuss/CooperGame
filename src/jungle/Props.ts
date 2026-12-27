@@ -6,7 +6,7 @@ import { lightColumn } from '../look/lights';
 import { plastic, shade } from '../utils/plastic';
 import { CHRISTMAS } from '../core/season';
 import { christmasTree, festiveMesh, put, snowman } from '../look/festive';
-import { frost, linePaint, roadMaterial, wornGround, type Worn } from '../look/ground';
+import { frost, linePaint, painted, roadMaterial, wornGround, type Worn } from '../look/ground';
 import { flagCloth, streaming } from '../look/flag';
 import { canvasCloth, ironwork, masonry, sacking, thatch, timber, windowGlass } from '../look/aged';
 import { fieldGun } from '../trench/Guns';
@@ -234,7 +234,7 @@ function flag(scene: THREE.Scene, x: number, z: number, color: number): THREE.Me
   // The halyard, and the cleat it's tied to.
   p.beam(new THREE.Vector3(x + 0.1, 1.2, z), new THREE.Vector3(x + 0.075, 8.95, z), 0.012, canvasCloth(0xcfc6a8));
   p.add(new THREE.BoxGeometry(0.05, 0.2, 0.05), paint, x + 0.11, 1.2, z);
-  p.buildInto(scene as unknown as THREE.Object3D);
+  for (const m of p.buildInto(scene as unknown as THREE.Object3D)) frost(m);
   const material = streaming(new THREE.MeshStandardMaterial({ color, roughness: 0.8 }), 3);
   const cloth = new THREE.Mesh(flagCloth(3, 1.9), material);
   cloth.position.set(x + 0.07, 7.95, z);
@@ -332,7 +332,7 @@ export function buildAirbase(scene: THREE.Scene, solids: Solids, x: number, z: n
   const bars = new PartBuilder();
   const white = linePaint(0xd8d4c4);
   for (const e of [-1, 1]) for (let i = 0; i < 8; i++) bars.add(new THREE.PlaneGeometry(6, 0.9).rotateX(-Math.PI / 2), white, x + e * 44.5, 0.036, z - 5.6 + i * 1.6);
-  bars.buildInto(scene as unknown as THREE.Object3D, false);
+  bars.buildInto(scene as unknown as THREE.Object3D, false).forEach(painted);
   // The hangar at the far end.
   const shed = hangar();
   frost(shed);
@@ -365,7 +365,7 @@ export function buildAirbase(scene: THREE.Scene, solids: Solids, x: number, z: n
     jet.scale.setScalar(0.56);
     jet.position.set(x + dx, 0.03, z + 4.5);
     jet.rotation.y = Math.PI + (i - 1) * 0.12;
-    scene.add(jet);
+    scene.add(frost(jet));
     const c = solids.box(x + dx, 1.5, z + 4.5, 4.4, 1.5, 4.2);
     jets.push(new Target(`jet ${i + 1}`, jet, new THREE.Vector3(x + dx, 1.6, z + 4.5), 5, 3, [c], solids));
   });

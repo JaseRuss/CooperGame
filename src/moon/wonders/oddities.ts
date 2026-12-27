@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { loftGeometry } from '../../utils/modelKit';
 import { ARMY_GREEN, ARMY_RED, ARMY_TAN, ARMY_BLUE } from '../../utils/plastic';
 import { createZombieFigure, ZOMBIE_COLOR } from '../../entities/Soldier';
 import { makeCrate } from '../Buggy';
 import { bulldozer, steamroller, dumpTruck, cementMixer } from '../RoadMachines';
-import { P, v3, box, ball, cyl, glow, WATER, guy, put, built, signboard, alien, greeter, signTexture, panel, ufo, twinkle, checkTexture } from './kit';
+import { P, felt, GOLD, v3, box, ball, cyl, glow, WATER, guy, put, built, signboard, alien, greeter, signTexture, panel, ufo, twinkle, checkTexture } from './kit';
+import { cottage, pirateShip as shipInto } from './models';
+import { cord, lathe, sheet } from '../../utils/shapes';
 import type { WonderTools, WonderAnim } from './types';
 import { rockGeometry, stoneMaterial } from '../../look/rock';
 
@@ -13,30 +14,52 @@ const BLACK = 0x15161a;
 
 // ---------- lost socks ----------
 
+/** An empty sock, flopped flat, about 2.8 m long: the parts in its own colour (0) and in the other one (1: heel, toe, cuff and maybe hoops). */
+function knitted(hoops: boolean): [THREE.BufferGeometry, number][] {
+  if (!KNIT.size) {
+    for (const h of [false, true]) {
+      // Down the leg, round the heel and along the foot: [distance along, how wide].
+      const line = new THREE.CatmullRomCurve3([v3(0, 1.75, 0), v3(0, 0.9, 0.03), v3(0, 0.1, 0.02), v3(0, -0.38, -0.28), v3(0, -0.5, -0.9), v3(0, -0.52, -1.5)]);
+      const band = (t0: number, t1: number, n: number, fat: number) =>
+        sheet((u, v, o) => {
+          const t = t0 + (t1 - t0) * u;
+          const a = v * Math.PI * 2;
+          const at = line.getPoint(t);
+          const along = line.getTangent(t);
+          const across = v3(0, along.z, -along.y);
+          const toe = Math.sqrt(Math.max(0, 1 - Math.max(0, (t - 0.84) / 0.16) ** 2));
+          const w = (0.42 + 0.05 * Math.sin(t * 26)) * fat * toe;
+          o.copy(at).addScaledVector(across, Math.cos(a) * w).setX(Math.sin(a) * w * 0.62);
+        }, n, 8);
+      const own: [THREE.BufferGeometry, number][] = [[band(0.1, 0.84, 9, 1), 0], [band(0, 0.13, 1, 1.1), 1], [band(0.42, 0.55, 2, 1.05), 1], [band(0.82, 1, 3, 1.03), 1]];
+      if (h) for (const t of [0.2, 0.31, 0.66]) own.push([band(t, t + 0.045, 1, 1.04), 1]);
+      KNIT.set(h, own);
+    }
+  }
+  return KNIT.get(hoops) as [THREE.BufferGeometry, number][];
+}
+const KNIT = new Map<boolean, [THREE.BufferGeometry, number][]>();
+
 /** Where all the lost socks go: a mountain of odd socks, being sorted. */
 export function lostSocks(g: THREE.Group, tools: WonderTools): WonderAnim {
   const rng = tools.rng;
   const colors = [0xe0503f, 0x3a8ae0, 0xffd24a, 0x7ac24a, 0xf7a8c8, 0xf09a2a, 0xffffff, 0x8a5ad8];
   const sock = (color: number, stripe: number) =>
     built((b) => {
-      b.add(cyl(0.38, 0.38, 2.2, 10), P(color), 0, 1.1, 0);
-      b.add(new THREE.CapsuleGeometry(0.38, 1.2, 4, 10).rotateX(Math.PI / 2), P(color), 0, 0.1, -0.6);
-      for (const y of [1.5, 1.9]) b.add(cyl(0.4, 0.4, 0.18, 10), P(stripe), 0, y, 0);
-      b.add(ball(0.4, 10, 8), P(stripe), 0, 0.1, -1.25);
+      for (const [geo, c] of knitted(true)) b.add(geo, felt(c === 0 ? color : stripe), 0, 0.6, 0);
     });
   g.add(
     built((p) => {
-      p.add(new THREE.ConeGeometry(8, 6, 18), P(0xd8d0c0), 0, 3, 0);
-      for (let i = 0; i < 110; i++) {
+      // (More of them underneath, in a heap that only shows as gaps between these.)
+      p.add(new THREE.ConeGeometry(6.6, 5.2, 24), felt(0x4a3c58), 0, 2.6, 0);
+      for (let i = 0; i < 260; i++) {
         const a = rng() * Math.PI * 2;
         const d = Math.sqrt(rng()) * 8;
-        const y = 6 * (1 - d / 8) + 0.2;
+        const y = 5.6 * (1 - d / 8) + 0.15;
         const c = colors[Math.floor(rng() * colors.length)];
         const st = colors[Math.floor(rng() * colors.length)];
         const m = new THREE.Matrix4().compose(v3(Math.cos(a) * d, y, Math.sin(a) * d), new THREE.Quaternion().setFromEuler(new THREE.Euler(rng() * 3, rng() * 3, rng() * 3)), v3(1, 1, 1));
-        p.addMatrix(cyl(0.38, 0.38, 2.2, 8).translate(0, 0.6, 0), P(c), m);
-        p.addMatrix(new THREE.CapsuleGeometry(0.38, 1.0, 3, 8).rotateX(Math.PI / 2).translate(0, -0.5, -0.5), P(c), m);
-        p.addMatrix(cyl(0.4, 0.4, 0.2, 8).translate(0, 1.2, 0), P(st), m);
+        for (const [geo, color] of knitted(i % 3 === 0)) p.addMatrix(geo, felt(color === 0 ? c : st), m);
       }
     }),
   );
@@ -245,28 +268,8 @@ export function livingRoom(g: THREE.Group, tools: WonderTools): WonderAnim {
 /** A cottage balanced on its roof: low gravity got a bit too low. */
 export function upsideDownHouse(g: THREE.Group, tools: WonderTools): WonderAnim {
   const house = new THREE.Group();
-  const roofShape = new THREE.Shape();
-  roofShape.moveTo(-3.6, 0);
-  roofShape.lineTo(3.6, 0);
-  roofShape.lineTo(0, 3);
-  roofShape.closePath();
-  house.add(
-    built((p) => {
-      // Built the right way up, then the whole thing is turned over.
-      p.add(box(6, 4, 5), P(0xf2e2c0), 0, 2, 0);
-      p.add(new THREE.ExtrudeGeometry(roofShape, { depth: 6, bevelEnabled: false }).translate(0, 0, -3).rotateY(Math.PI / 2), P(0xc84a3a), 0, 4, 0);
-      p.add(box(0.8, 2, 0.8), P(0x8a5a4a), 1.5, 6.2, 1);
-      p.add(box(1.2, 2.2, 0.1), P(0x3a6ed8), 0, 1.1, 2.52);
-      p.add(ball(0.08, 6, 5), P(0xe8c23f), 0.4, 1.1, 2.6);
-      for (const s of [-1, 1]) {
-        p.add(box(1.2, 1.1, 0.1), P(0x9fd4f0), s * 1.9, 2.5, 2.52);
-        p.add(box(1.3, 0.12, 0.14), P(0xffffff), s * 1.9, 2.5, 2.54);
-        p.add(box(0.1, 1.2, 0.14), P(0xffffff), s * 1.9, 2.5, 2.54);
-        p.add(box(1.6, 0.4, 0.5), P(0x8b5e38), s * 1.9, 1.8, 2.8);
-        for (let i = 0; i < 3; i++) p.add(ball(0.18, 8, 6), P([0xe0503f, 0xffd24a, 0xf7a8c8][i]), s * 1.9 - 0.5 + i * 0.5, 2.1, 2.8);
-      }
-    }),
-  );
+  // Built the right way up, then the whole thing is turned over.
+  house.add(built(cottage));
   house.rotation.z = Math.PI;
   house.position.y = 7;
   g.add(house);
@@ -353,9 +356,36 @@ export function manInTheMoon(g: THREE.Group, tools: WonderTools): WonderAnim {
       }
       p.add(ball(1.8, 16, 12), P(0x6a2a2a), 0, -5, R - 1.8, 0, 0, 0, 1.3, 0.8, 0.5);
       // His nightcap.
-      p.add(new THREE.ConeGeometry(7, 14, 20), P(0x3a6ed8), 0, 10, -3, -1.1);
-      p.add(new THREE.TorusGeometry(6.8, 1, 8, 24).rotateX(Math.PI / 2), P(0xffffff), 0, 6.5, 0.3, -1.1);
-      p.add(ball(1.6, 12, 10), P(0xffffff), 0, 9, -16);
+      const cap = [P(0x3a6ed8), P(0xf2eee2)];
+      const flop = new THREE.CatmullRomCurve3([v3(0, 4.6, -2.2), v3(0, 9.5, -5.2), v3(1.2, 12.4, -9.6), v3(3.2, 11.0, -14), v3(4.6, 6.8, -16.4)]);
+      for (let k = 0; k < 14; k++) {
+        p.add(sheet((u, v, o) => {
+          const t = (k + v) / 14;
+          const at = flop.getPoint(t);
+          const along = flop.getTangent(t);
+          const side = v3(1, 0, 0).addScaledVector(along, -along.x).normalize();
+          const up = side.clone().cross(along);
+          const a = -u * Math.PI * 2;
+          const r = 9.7 * (1 - t) ** 0.8 * (1 + 0.04 * Math.sin(a * 7) * t) + 0.25;
+          o.copy(at).addScaledVector(side, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r);
+        }, 44, 3), cap[k % 2]);
+      }
+      const brim = flop.getTangent(0);
+      const ring = new THREE.Matrix4().compose(flop.getPoint(0.005), new THREE.Quaternion().setFromUnitVectors(v3(0, 0, 1), brim), v3(1, 1, 1));
+      p.addMatrix(new THREE.TorusGeometry(9.85, 1.05, 16, 60), felt(0xffffff), ring);
+      p.add(ball(1.7), felt(0xffffff), 4.7, 5.6, -16.8);
+      for (const s of [-1, 1]) {
+        // Ears, and a chin.
+        p.add(ball(2.1), skin, s * (R - 0.1), -0.4, 0.5, 0, 0, 0, 0.42, 1, 0.75);
+        p.add(ball(1.2), P(0xe0c67c), s * (R + 0.45), -0.4, 0.8, 0, 0, 0, 0.4, 1, 0.7);
+      }
+      p.add(ball(3.0), skin, 0, -8, R - 5.2, 0, 0, 0, 1.2, 0.8, 0.9);
+      // Craters, as he's the Moon.
+      for (const [a, b, r] of [[0.95, 0.5, 1.2], [-1.0, 0.75, 0.9], [1.25, -0.25, 0.8], [-1.3, -0.1, 1.3], [0.55, 0.95, 0.7], [-0.62, -0.72, 0.6]]) {
+        const out = v3(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b));
+        const m = new THREE.Matrix4().compose(out.clone().multiplyScalar(R - 0.03), new THREE.Quaternion().setFromUnitVectors(v3(0, 1, 0), out), v3(1, 1, 1));
+        p.addMatrix(lathe([[r * 1.35, -0.12], [r * 1.15, 0.1], [r * 0.95, 0.16], [r * 0.78, 0.02], [0, -0.02]], 34), P(0xe0c67c), m);
+      }
     }),
   );
   const shut = built((p) => {
@@ -448,43 +478,8 @@ function jollyRoger(): THREE.CanvasTexture {
 
 /** A pirate ship stranded in a crater, its crew peering through telescopes for the sea. */
 export function pirateShip(g: THREE.Group, tools: WonderTools): WonderAnim {
-  const wood = P(0x8a5426);
-  const dark = P(0x5a3416);
   const ship = new THREE.Group();
-  ship.add(
-    built((p) => {
-      const hull = [
-        { z: -11, w: 0.6, h: 2.4, y: 3.2 },
-        { z: -8, w: 5, h: 4, y: 2.6 },
-        { z: -3, w: 7, h: 4.6, y: 2.3 },
-        { z: 3, w: 7, h: 4.6, y: 2.3 },
-        { z: 8, w: 6.2, h: 5.4, y: 2.8 },
-        { z: 10, w: 5.6, h: 6, y: 3.2 },
-      ];
-      p.add(loftGeometry(hull, 24, 2.6), wood);
-      p.add(box(6, 0.3, 17), dark, 0, 4.4, -0.5);
-      p.add(box(5.4, 2.2, 4), wood, 0, 5.6, 8);
-      for (const s of [-1, 1]) {
-        for (let i = 0; i < 4; i++) {
-          p.add(box(0.1, 0.8, 0.8), P(0x1a1a1a), s * 3.45, 3.2, -5 + i * 3);
-          p.add(cyl(0.22, 0.25, 1.2, 10).rotateZ(Math.PI / 2), P(0x2a2c31), s * 3.9, 3.2, -5 + i * 3);
-        }
-        p.add(box(0.15, 0.8, 16), dark, s * 3.0, 5, -1);
-      }
-      // Masts, yards, the bowsprit and a crow's nest.
-      for (const [z, h] of [[-3, 16], [4, 13]]) {
-        p.add(cyl(0.3, 0.35, h, 10), dark, 0, 4.4 + h / 2, z);
-        p.add(cyl(0.15, 0.15, 7, 8).rotateZ(Math.PI / 2), dark, 0, 4.4 + h * 0.85, z);
-        p.add(cyl(0.15, 0.15, 8, 8).rotateZ(Math.PI / 2), dark, 0, 4.4 + h * 0.45, z);
-      }
-      p.add(cyl(1.3, 1.1, 1, 12), wood, 0, 19.6, -3);
-      p.add(cyl(0.2, 0.25, 7, 8).rotateX(Math.PI / 2 - 0.35), dark, 0, 4.8, -13);
-      // Sails, bellied with no wind (they're just like that).
-      for (const [z, y0, y1, w] of [[-3, 8.2, 15.5, 6.6], [4, 7.4, 13.2, 5.8]]) p.add(box(w, y1 - y0, 0.25), P(0xf6f0e0), 0, (y0 + y1) / 2, z + 0.4, 0, 0, 0);
-      // The plank.
-      p.add(box(0.9, 0.15, 5), P(0xb07a3e), 4.4, 4.5, 1, 0, 0, 0);
-    }),
-  );
+  ship.add(built(shipInto));
   const flag = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.7, 6, 1).translate(1.3, 0, 0), new THREE.MeshStandardMaterial({ map: jollyRoger(), side: THREE.DoubleSide }));
   flag.position.set(0, 21.8, -3);
   ship.add(flag);
@@ -571,35 +566,71 @@ class ArchCurve extends THREE.Curve<THREE.Vector3> {
   }
 }
 
+/**
+ * The rainbow itself: one hoop of light with the colours running smoothly across it, soft at its
+ * edges, and fading out where it comes down to the ground.
+ */
+function rainbow(): THREE.Mesh {
+  const R = 316;
+  const WIDE = 15;
+  const g = new THREE.TubeGeometry(new ArchCurve(R, 137), 200, WIDE, 26, false);
+  // Squash the tube flat, front to back.
+  const at = g.attributes.position;
+  for (let i = 0; i < at.count; i++) at.setZ(i, at.getZ(i) * 0.16);
+  g.computeVertexNormals();
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `varying vec2 vAt; varying vec3 vN; varying vec3 vV;
+      void main() { vAt = position.xy; vN = normalMatrix * normal; vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = -mv.xyz; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `varying vec2 vAt; varying vec3 vN; varying vec3 vV;
+      vec3 hue(float h) { return clamp(abs(fract(h + vec3(0.0, 0.6667, 0.3333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
+      void main() {
+        // How far across the band this is: 0 on the inside (violet), 1 on the outside (red).
+        vec2 p = vec2(vAt.x + ${R.toFixed(1)}, vAt.y);
+        float a = atan(p.y / 137.0, p.x / ${R.toFixed(1)});
+        vec2 mid = vec2(${R.toFixed(1)} * cos(a), 137.0 * sin(a));
+        vec2 out_ = normalize(vec2(cos(a) * 137.0, sin(a) * ${R.toFixed(1)}));
+        float across = clamp(dot(p - mid, out_) / ${(WIDE * 2).toFixed(1)} + 0.5, 0.0, 1.0);
+        vec3 c = hue(mix(0.79, -0.015, across));
+        c = mix(vec3(dot(c, vec3(0.3, 0.5, 0.2))), c, 0.9);
+        float soft = smoothstep(0.0, 0.2, across) * smoothstep(1.0, 0.86, across);
+        float foot = smoothstep(9.0, 62.0, vAt.y);
+        float facing = abs(dot(normalize(vN), normalize(vV)));
+        gl_FragColor = vec4(c * c * 1.5, soft * smoothstep(0.02, 0.4, facing) * 0.6 * foot);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const arch = new THREE.Mesh(g, mat);
+  arch.position.set(-R + 316, -3, 0);
+  arch.renderOrder = 2;
+  arch.frustumCulled = false;
+  return arch;
+}
+
 /** A rainbow arching right over the valley, and at its end a pot of gold with a leprechaun dancing on it. */
 export function rainbowEnd(g: THREE.Group, tools: WonderTools): WonderAnim {
   // The pot sits at the rainbow's east foot; the arch reaches 660 m west to the other foot.
-  const bands = [0xff3a3a, 0xff8a1a, 0xffe03a, 0x4ad84a, 0x3a9aff, 0x5a4ad8, 0xb04ad8];
-  bands.forEach((color, k) => {
-    const r = 330 - k * 4.2;
-    const arch = new THREE.Mesh(
-      new THREE.TubeGeometry(new ArchCurve(r, 150 - k * 4.2), 160, 2.3, 6, false),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, depthWrite: false, fog: false }),
-    );
-    arch.position.set(-k * 4.2, -3, 0);
-    arch.renderOrder = 2;
-    arch.frustumCulled = false;
-    g.add(arch);
-  });
+  g.add(rainbow());
   const pot = built((p) => {
-    const pts = [[0, 0], [1.6, 0.1], [2.4, 1], [2.5, 2], [2.1, 2.9], [2.3, 3.1], [2.2, 3.2], [0, 3.2]].map(([x, y]) => new THREE.Vector2(x, y));
-    p.add(new THREE.LatheGeometry(pts, 24), P(0x1e2026), 0, 0, 0);
-    p.add(cyl(2.1, 2.1, 0.3, 24), P(0xf2c43a), 0, 3.0, 0);
+    const pts = [[0, 0.35], [1.5, 0.42], [2.4, 1.1], [2.55, 1.9], [2.2, 2.75], [2.12, 2.95], [2.4, 3.1], [2.38, 3.22], [2.05, 3.2], [1.95, 3.0]].map(([x, y]) => new THREE.Vector2(x, y));
+    p.add(new THREE.LatheGeometry(new THREE.SplineCurve(pts).getPoints(40), 48), P(0x24262c), 0, 0, 0);
+    for (const s of [-1, 1]) {
+      p.add(new THREE.TorusGeometry(0.42, 0.09, 10, 26).rotateY(Math.PI / 2), P(0x24262c), s * 2.62, 2.2, 0);
+      for (const z of [-1, 1]) p.add(cyl(0.22, 0.14, 0.7, 14), P(0x24262c), s * 1.2, 0.2, z * 1.2);
+    }
+    p.add(cyl(2.1, 2.1, 0.3, 24), GOLD, 0, 3.0, 0);
     for (let i = 0; i < 24; i++) {
       const a = i * 2.4;
       const d = (i % 6) * 0.3;
-      p.add(cyl(0.35, 0.35, 0.08, 10), P(0xf2c43a), Math.cos(a) * d, 3.3 + (5 - i % 6) * 0.25, Math.sin(a) * d, i, 0, i * 0.5);
+      p.add(cyl(0.35, 0.35, 0.08, 10), GOLD, Math.cos(a) * d, 3.3 + (5 - i % 6) * 0.25, Math.sin(a) * d, i, 0, i * 0.5);
     }
     // Spilt coins all round.
     for (let i = 0; i < 30; i++) {
       const a = i * 1.7;
       const d = 3 + (i % 5) * 0.9;
-      p.add(cyl(0.35, 0.35, 0.08, 10), P(0xf2c43a), Math.cos(a) * d, 0.06, Math.sin(a) * d, 0.1 * (i % 3), 0, 0);
+      p.add(cyl(0.35, 0.35, 0.08, 10), GOLD, Math.cos(a) * d, 0.06, Math.sin(a) * d, 0.1 * (i % 3), 0, 0);
     }
   });
   g.add(pot);
@@ -796,8 +827,13 @@ export function teaBreak(g: THREE.Group, tools: WonderTools): WonderAnim {
   g.add(built((p) => {
     // A camping stove, the kettle and crates to sit on.
     p.add(box(1, 0.6, 1), P(0x3a3e46), 0, 0.3, 2);
-    p.add(ball(0.45, 12, 10), P(0xd9dee6), 0, 0.95, 2, 0, 0, 0, 1, 0.9, 1);
-    p.beam(v3(0.4, 1.0, 2), v3(0.75, 1.3, 2), 0.1, P(0xd9dee6), true);
+    const enamel = P(0xd8443a);
+    const dark = P(0x24262c);
+    p.add(new THREE.TorusGeometry(0.3, 0.04, 6, 26).rotateX(Math.PI / 2), glow(0x4a9aff, 1.4), 0, 0.63, 2);
+    p.add(lathe([[0, 0], [0.42, 0], [0.47, 0.06], [0.45, 0.24], [0.34, 0.46], [0.22, 0.54], [0.22, 0.58], [0.12, 0.64], [0, 0.66]], 34), enamel, 0, 0.67, 2);
+    p.add(ball(0.06), dark, 0, 1.36, 2);
+    p.add(cord([[0.36, 0.84, 2], [0.56, 0.92, 2], [0.62, 1.1, 2], [0.76, 1.24, 2]], 0.065, 20, 10), enamel);
+    p.add(cord([[-0.32, 1.1, 2], [-0.3, 1.45, 2], [0, 1.6, 2], [0.3, 1.45, 2], [0.32, 1.1, 2]], 0.04, 26, 8), dark);
   }));
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2;

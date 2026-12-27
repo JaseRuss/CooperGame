@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { PartBuilder, tubeX, tubeZ } from '../utils/modelKit';
 import { pyramidRoof, spire } from './roofs';
+import { strawHeap } from './straw';
 import { plastic, shade } from '../utils/plastic';
 import { frost } from '../look/ground';
-import { ironwork, masonry, straw, thatch, tiles, timber } from '../look/aged';
+import { ironwork, masonry, thatch, tiles, timber } from '../look/aged';
 
 /**
  * The knights mission's buildings, all made in code: castle walls and towers, keeps, great halls,
@@ -20,7 +21,7 @@ const PLASTER = 0xefe4c8;
 const THATCH = 0xcfa85a;
 const IRON = 0x4a4d52;
 const GLOOM = 0x2a2620;
-const HAY = 0xe3c45a;
+const HAY = 0xc2a659;
 
 const stone = () => masonry(STONE, 0.55);
 const stoneDark = () => masonry(STONE_DARK, 0.55);
@@ -388,8 +389,7 @@ export function buildHayCart(): THREE.Group {
       for (let i = 0; i < 6; i++) p.add(box(0.1, 1.6, 0.1), wood(), s * 1.45, 0.9, 0.3, (i / 6) * Math.PI);
       p.beam(new THREE.Vector3(s * 0.6, 1.1, -2), new THREE.Vector3(s * 0.5, 0.5, -4.4), 0.14, woodDark());
     }
-    p.add(new THREE.SphereGeometry(1.5, 14, 10), straw(HAY), 0, 1.9, 0, 0, 0, 0, 0.9, 0.7, 1.4);
-    p.add(new THREE.SphereGeometry(1, 12, 8), straw(shade(HAY, 0.9)), 0.3, 2.6, 0.6, 0, 0, 0, 1, 0.6, 1);
+    strawHeap(p, 1.24, 1.75, 1.95, 0, 1.36, 0, HAY);
   });
 }
 

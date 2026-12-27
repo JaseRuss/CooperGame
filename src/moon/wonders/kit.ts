@@ -1,14 +1,23 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { waterMaterial, waterMesh } from '../../look/water';
 import { PartBuilder } from '../../utils/modelKit';
-import { plastic, shade } from '../../utils/plastic';
+import { matt, plastic, shade } from '../../utils/plastic';
 import { createPoseFigure, type Pose } from '../../entities/Soldier';
 
 /** Shorthands the tableaux are built from. */
 export const P = plastic;
 export const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-export const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
-export const ball = (r: number, ws = 14, hs = 10) => new THREE.SphereGeometry(r, ws, hs);
-export const cyl = (rt: number, rb: number, h: number, s = 14) => new THREE.CylinderGeometry(rt, rb, h, s);
+/** A box with its edges rounded over, as moulded plastic's are. */
+export function box(w: number, h: number, d: number): THREE.BufferGeometry {
+  const thin = Math.min(w, h, d);
+  return thin < 0.05 ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, Math.max(w, h, d) > 2.5 && thin > 0.3 ? 2 : 1, Math.min(0.09, thin * 0.22));
+}
+/** How many sides something round needs for its outline to look it, by its size. */
+const sides = (r: number, least: number) => Math.max(least, r > 1.6 ? 52 : r > 0.7 ? 38 : r > 0.28 ? 26 : r > 0.1 ? 18 : 12);
+export const ball = (r: number, ws = 14, hs = 10) => new THREE.SphereGeometry(r, sides(r, ws), Math.max(hs, Math.round(sides(r, ws) * 0.6)));
+/** A cylinder: round, unless it's asked to have six sides or fewer. */
+export const cyl = (rt: number, rb: number, h: number, s = 14) => new THREE.CylinderGeometry(rt, rb, h, s > 6 ? sides(Math.max(rt, rb), s) : s);
 
 const glowCache = new Map<string, THREE.MeshStandardMaterial>();
 /** A lit-up material (lamps, screens, neon), shared per colour and strength. */
@@ -22,19 +31,35 @@ export function glow(color: number, intensity = 1.2): THREE.MeshStandardMaterial
   return m;
 }
 
+/** Cloth, fur, bread, a running track. */
+export const felt = matt;
+
+/** Gold: it shines yellow, not white. */
+export const GOLD = new THREE.MeshStandardMaterial({ color: 0xf0b02c, metalness: 0.62, roughness: 0.34, emissive: 0x5a3a00, emissiveIntensity: 0.25 });
+
 /** Clear glass for the fishbowl space helmets everyone (and everything) wears up here. */
 export const GLASS = new THREE.MeshPhysicalMaterial({
-  color: 0xdff0ff,
+  color: 0xa9c8e4,
   transparent: true,
-  opacity: 0.26,
+  opacity: 0.17,
   roughness: 0.04,
   metalness: 0,
   clearcoat: 1,
   depthWrite: false,
 });
 
-/** Water (bath water, a pond in a crater): flat, glossy and a bit see-through. */
+/** Bath water: flat, glossy and a bit see-through. */
 export const WATER = new THREE.MeshPhysicalMaterial({ color: 0x4fb4e8, roughness: 0.08, metalness: 0, clearcoat: 1, transparent: true, opacity: 0.85 });
+
+/** A pond `r` across to the middle, lying on flat ground, with ripples and a bed that slopes down to the middle. */
+export function pondWater(r: number, deep = 0x0d5f86): THREE.Mesh {
+  const g = new THREE.RingGeometry(0.01, r, 48, 10).rotateX(-Math.PI / 2);
+  const at = g.attributes.position;
+  g.setAttribute('bed', new THREE.Float32BufferAttribute(Array.from({ length: at.count }, (_, i) => Math.min(2.4, (r + 0.2 - Math.hypot(at.getX(i), at.getZ(i))) * 0.7)), 1));
+  const water = waterMesh(g, waterMaterial({ deep, clear: 0.8, chop: 0.3, bed: true, offset: -4 }));
+  water.position.y = 0.2;
+  return water;
+}
 
 /** An army man in a space suit, in a pose. Faces -Z, like all the figures. */
 export function guy(color: number, pose: Pose = 'stand', space = true): THREE.Mesh {
@@ -107,16 +132,25 @@ export function signTexture(lines: string[], w: number, h: number, style: SignSt
  */
 export function signboard(lines: string[], w: number, h: number, style: SignStyle = {}, lift = 1.6, postColor = 0x8b5e38): THREE.Group {
   const g = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ map: signTexture(lines, w, h, style), roughness: 0.7 });
+  // (It glows a little, so that it can be read with the sun behind it.)
+  const map = signTexture(lines, w, h, style);
+  const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.55, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.2 });
   const front = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
-  front.position.set(0, lift + h / 2, 0.07);
+  front.position.set(0, lift + h / 2, 0.075);
+  front.receiveShadow = true;
   const back = front.clone();
-  back.position.z = -0.07;
+  back.position.z = -0.075;
   back.rotation.y = Math.PI;
   g.add(front, back);
   const p = new PartBuilder();
-  p.add(box(w + 0.2, h + 0.2, 0.12), P(postColor), 0, lift + h / 2, 0);
-  for (const x of [-w / 2 + 0.25, w / 2 - 0.25]) p.add(box(0.18, lift + h, 0.18), P(postColor), x, (lift + h) / 2, 0);
+  // The board, a frame standing proud of it, and the posts either side with a knob on top of each.
+  const wood = P(postColor);
+  p.add(box(w + 0.1, h + 0.1, 0.13), wood, 0, lift + h / 2, 0);
+  for (const y of [lift - 0.05, lift + h + 0.05]) p.add(box(w + 0.1, 0.14, 0.24), wood, 0, y, 0);
+  for (const s of [-1, 1]) {
+    p.add(box(0.2, lift + h + 0.3, 0.28), wood, s * (w / 2 + 0.1), (lift + h + 0.3) / 2, 0);
+    if (lift > 0.5) p.add(ball(0.15), wood, s * (w / 2 + 0.1), lift + h + 0.4, 0);
+  }
   p.buildInto(g);
   return g;
 }

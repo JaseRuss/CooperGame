@@ -139,6 +139,7 @@ export class Sharks {
       dress(geo.tail, tail);
       body.add(jaw, tail);
       root.add(body);
+      root.visible = false; // (until they've been told where they are: the opening flies over before that)
       this.group.add(root);
       const radius = 9 + rng() * 11;
       this.sharks.push({

@@ -179,6 +179,15 @@ export function bulbs(points: THREE.Vector3[], r: number, colors: PaintColor[] =
   });
 }
 
+/** One bulb as it is from right beside it: the glass, pointing down, and the socket it's screwed into. About 70 triangles. */
+export function lampBulb(r: number, color: PaintColor, glow: number): THREE.BufferGeometry {
+  const turned = (profile: number[][], sides: number) => new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x * r, y * r)), sides).toNonIndexed();
+  return mergeGeometries([
+    paint(turned([[0.001, -1.5], [0.5, -1.05], [0.78, -0.4], [0.7, 0.15], [0.42, 0.55]], 7), color, glow),
+    paint(turned([[0.46, 0.45], [0.46, 1.05], [0.001, 1.1]], 6), 'black'),
+  ]) as THREE.BufferGeometry;
+}
+
 /** Points along a string hung between two posts, sagging by `sag`, about `gap` apart. */
 export function strung(a: THREE.Vector3, b: THREE.Vector3, gap: number, sag = 0): THREE.Vector3[] {
   const n = Math.max(1, Math.round(a.distanceTo(b) / gap));

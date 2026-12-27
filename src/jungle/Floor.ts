@@ -71,10 +71,22 @@ export class Floor {
 
   /** What colour the ground is there. */
   color(x: number, z: number, out: THREE.Color): THREE.Color {
+    const { under, moss } = this.cover(x, z);
+    return out.copy(GRASS).lerp(mid.copy(LITTER).lerp(MOSS, moss), under);
+  }
+
+  /** How thick the grass is there, 0 to 1: rank out in the light, short on the moss, and only odd blades among the leaves. */
+  grass(x: number, z: number): number {
+    const { shade, under, moss } = this.cover(x, z);
+    const odd = Math.sin(x * 0.31 + Math.sin(z * 0.23) * 2) * Math.sin(z * 0.37 + Math.sin(x * 0.19) * 2);
+    return 0.78 * (1 - under) * (1 - 0.4 * shade) + Math.max(0.3 * moss, Math.max(0, odd - 0.25) * 0.5) * under;
+  }
+
+  /** How far it's leaves rather than grass there (`under`), and moss rather than leaves. */
+  private cover(x: number, z: number): { shade: number; under: number; moss: number } {
     const patch = noise(x * 0.16 + 9, z * 0.16) * 0.6 + noise(x * 0.47, z * 0.47 + 5) * 0.4;
-    const under = Math.min(1, Math.max(0, (this.shade(x, z) - 0.32 + (patch - 0.5) * 0.7) * 2.6));
-    mid.copy(LITTER).lerp(MOSS, Math.min(1, Math.max(0, (patch - 0.56) * 6)));
-    return out.copy(GRASS).lerp(mid, under);
+    const shade = this.shade(x, z);
+    return { shade, under: Math.min(1, Math.max(0, (shade - 0.32 + (patch - 0.5) * 0.7) * 2.6)), moss: Math.min(1, Math.max(0, (patch - 0.56) * 6)) };
   }
 
   private picture(): THREE.DataTexture {
@@ -82,8 +94,10 @@ export class Floor {
     const c = new THREE.Color();
     for (let iz = 0; iz < DOTS; iz++) {
       for (let ix = 0; ix < DOTS; ix++) {
-        this.color(((ix + 0.5) / DOTS - 0.5) * HALF * 2, ((iz + 0.5) / DOTS - 0.5) * HALF * 2, c).convertLinearToSRGB();
-        data.set([c.r * 255, c.g * 255, c.b * 255, 255], (iz * DOTS + ix) * 4);
+        const [x, z] = [((ix + 0.5) / DOTS - 0.5) * HALF * 2, ((iz + 0.5) / DOTS - 0.5) * HALF * 2];
+        this.color(x, z, c).convertLinearToSRGB();
+        // (How see-through it is says how much grass stands on it, which is how dark it is down there: see shader.ts.)
+        data.set([c.r * 255, c.g * 255, c.b * 255, Math.min(1, this.grass(x, z) * 1.5) * 255], (iz * DOTS + ix) * 4);
       }
     }
     const t = new THREE.DataTexture(data, DOTS, DOTS);

@@ -1,26 +1,30 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { PartBuilder, sandbagGeometry } from '../utils/modelKit';
-import { plastic, ARMY_GREEN, ARMY_TAN } from '../utils/plastic';
+import { PartBuilder } from '../utils/modelKit';
+import { ARMY_GREEN, ARMY_TAN } from '../utils/plastic';
 import { createFigureMesh, createCheeringFigure } from '../entities/Soldier';
 import { buildJeepParts } from '../world/Vehicles';
 import type { GuardPost } from './Facility';
 import { mulberry32 } from '../utils/rng';
 import { placement } from '../utils/instancing';
 import { FRIENDLY_BASES, BASE_RADIUS as CAMP_RADIUS } from '../core/config';
+import { CHRISTMAS } from '../core/season';
 import { HomeBase } from '../world/Base';
 import { grown } from '../world/AssetLibrary';
 import { HEDGE, HEDGE_PIECE, HEDGEROW, WOODLAND } from '../look/flora/species';
 import { groveIn } from '../look/flora/Grove';
 import { rockGeometry, stoneMaterial } from '../look/rock';
 import { toppleInstances } from '../world/WorldGenerator';
+import { roundBale } from '../world/straw';
 import { TreeManager } from '../world/TreeManager';
 import { TREE_SIZE, type Tree } from '../world/Tree';
 import { HitRegistry } from '../combat/HitRegistry';
 import { frost, groundMaterial, roadMaterial } from '../look/ground';
 import { seabed } from './Sea';
-import { beachSand, hedgeMass, ironwork, sacking, straw, timber } from '../look/aged';
-import { shining } from '../look/lights';
+import { beachSand, hedgeMass, timber } from '../look/aged';
+import { lightPool } from '../look/lights';
+import { windowPanes } from '../look/windows';
+import { baleStack, barn, driftwood, oldTractor, roadblock, shed, signpost } from './shoreProps';
 
 /**
  * The far shore: the beach the raft lands on, and a few hundred metres of fields, hedges, woods
@@ -53,6 +57,9 @@ export const SHORE_CHECKPOINTS = [
 /** Cooper's Base is this close: he's home. */
 export const HOME_REACH = 32;
 
+/** The middle of the tan army's roadblock, which is where the road is when it gets to that z. */
+const ROADBLOCK = { x: 10.7, z: -1518 };
+
 /** The tan guards out on the far shore: pale cones, long beats, a couple standing watch. */
 export const SHORE_GUARDS: GuardPost[] = [
   // The beach: two pacing the waterline either side of the landing, one watching the sea from the dunes.
@@ -66,14 +73,15 @@ export const SHORE_GUARDS: GuardPost[] = [
   { zone: 'shore', x: -64, z: -1412, yaw: -Math.PI / 2, sight: 23 },
   { zone: 'shore', x: -10, z: -1438, yaw: -Math.PI / 2, patrol: [{ x: -10, z: -1438 }, { x: 70, z: -1438 }] },
   // The roadblock across the road, and the perimeter round the base.
-  { zone: 'shore', x: -7.5, z: -1512, yaw: Math.PI, sight: 21 },
-  { zone: 'shore', x: 8, z: -1514, yaw: Math.PI, sight: 21 },
+  { zone: 'shore', x: ROADBLOCK.x - 7.5, z: ROADBLOCK.z + 6, yaw: Math.PI, sight: 21 },
+  { zone: 'shore', x: ROADBLOCK.x + 8, z: ROADBLOCK.z + 4, yaw: Math.PI, sight: 21 },
   { zone: 'shore', x: -55, z: -1566, yaw: Math.PI / 2, sight: 22, patrol: [{ x: -55, z: -1566 }, { x: 55, z: -1566 }] },
   { zone: 'shore', x: -100, z: -1535, yaw: Math.PI, patrol: [{ x: -100, z: -1535 }, { x: -100, z: -1600 }] },
 ];
 
 const ROAD_WIDTH = 8;
 const TARMAC = 0x3e3f42;
+const HAY = 0xd8b45a;
 /** Cooper's Base is mission 1's: its sandbag wall stands this far out, with the gate facing the road (south, +Z). */
 const BASE_WALL = CAMP_RADIUS + 5;
 /** The sizes mission 1's trees are planted at. */
@@ -106,7 +114,7 @@ export class Outside {
     const b = new PartBuilder();
     this.buildRoad(road);
     this.buildScenery(b, road, home);
-    this.buildFarm(b);
+    this.buildFarm();
     this.buildRoadblock(b);
     this.buildBeach(b);
     b.buildInto(this.group);
@@ -142,10 +150,8 @@ export class Outside {
     this.welcome.length = 0;
   }
 
-  /** A solid box (drawn with `b`, and something to bump into and to hide behind). */
-  private solid(b: PartBuilder, stuff: THREE.Material, x: number, z: number, sx: number, sy: number, sz: number, yaw = 0, collide = true): void {
-    b.add(this.box, stuff, x, sy / 2, z, 0, yaw, 0, sx, sy, sz);
-    if (!collide) return;
+  /** Something solid standing on the ground at (x, z), to bump into and to hide behind. */
+  private blocked(x: number, z: number, sx: number, sy: number, sz: number, yaw = 0): void {
     this.world.createCollider(
       RAPIER.ColliderDesc.cuboid(sx / 2, sy / 2, sz / 2).setTranslation(x, sy / 2, z).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }),
       this.body,
@@ -156,7 +162,7 @@ export class Outside {
   private hedge(b: PartBuilder, x: number, z: number, long: number, yaw: number, rng: () => number): void {
     const [tall, thick] = [1.9, 1.1];
     // The dark inside of it (the leaves are all over that), and what stops you.
-    b.add(this.box, hedgeMass(), x, tall * 0.46, z, 0, yaw, 0, long * 0.995, tall * 0.92, thick * 0.75);
+    b.add(this.box, CHRISTMAS ? hedgeMass(0x37432e) : hedgeMass(), x, tall * 0.46, z, 0, yaw, 0, long * 0.995, tall * 0.92, thick * 0.75);
     this.world.createCollider(
       RAPIER.ColliderDesc.cuboid(long / 2, tall / 2, thick / 2).setTranslation(x, tall / 2, z).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }),
       this.body,
@@ -164,10 +170,14 @@ export class Outside {
     const hawthorn = HEDGEROW[0];
     const n = Math.max(1, Math.round(long / (HEDGE.long * 1.25)));
     const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    const back = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw + Math.PI);
     for (let i = 0; i < n; i++) {
       const at = ((i + 0.5) / n - 0.5) * long;
       const [px, pz] = [x + Math.cos(yaw) * at, z - Math.sin(yaw) * at];
       groveIn(this.group, HEDGE_PIECE).plant(new THREE.Matrix4().compose(new THREE.Vector3(px, 0, pz), turn, new THREE.Vector3(long / n / HEDGE.long, (tall / HEDGE.tall) * (0.94 + rng() * 0.1), thick / HEDGE.thick)));
+      // (And another between each and the next, the other way round: you hide right up against these, and mustn't see into them.)
+      const [bx, bz] = [x + Math.cos(yaw) * (at + (i + 1 < n ? 0.5 : 0) * (long / n)), z - Math.sin(yaw) * (at + (i + 1 < n ? 0.5 : 0) * (long / n))];
+      groveIn(this.group, HEDGE_PIECE).plant(new THREE.Matrix4().compose(new THREE.Vector3(bx, 0, bz), back, new THREE.Vector3(long / n / HEDGE.long, (tall / HEDGE.tall) * 0.97, (thick / HEDGE.thick) * 1.04)));
       if (rng() < 0.4) groveIn(this.group, hawthorn).plant(placement(px, 0, pz, rng() * 6.3, 1.8 + rng() * 0.9));
     }
   }
@@ -177,12 +187,12 @@ export class Outside {
     const g = SHORE.ground;
     const gw = g.maxX - g.minX;
     const beachEnd = SHORE.waterZ - 44;
-    const grass = new THREE.Mesh(new THREE.PlaneGeometry(gw, beachEnd - g.minZ).rotateX(-Math.PI / 2), groundMaterial('grass', { color: 0x55703a }));
+    const grass = new THREE.Mesh(new THREE.PlaneGeometry(gw, beachEnd + 8 - g.minZ).rotateX(-Math.PI / 2), groundMaterial('grass', { color: 0x5b6b42 }));
     grass.renderOrder = -1;
-    grass.position.set(0, -0.03, (beachEnd + g.minZ) / 2);
+    grass.position.set(0, -0.03, (beachEnd + 8 + g.minZ) / 2);
     const sandMaterial = beachSand(0xb5a27a, SHORE.waterZ, -1);
-    const sand = new THREE.Mesh(new THREE.PlaneGeometry(gw, g.maxZ - beachEnd).rotateX(-Math.PI / 2), sandMaterial);
-    sand.position.set(0, -0.03, (beachEnd + g.maxZ) / 2);
+    const sand = new THREE.Mesh(new THREE.PlaneGeometry(gw, g.maxZ - beachEnd + 8).rotateX(-Math.PI / 2), beachSand(0xb5a27a, SHORE.waterZ, -1, SHORE.waterZ - beachEnd));
+    sand.position.set(0, -0.02, (beachEnd - 8 + g.maxZ) / 2);
     grass.receiveShadow = sand.receiveShadow = true;
     this.group.add(grass, sand, seabed(g, sandMaterial));
     this.world.createCollider(RAPIER.ColliderDesc.cuboid(gw / 2, 0.5, (g.maxZ - g.minZ) / 2).setTranslation(0, -0.5, (g.minZ + g.maxZ) / 2), this.body);
@@ -251,7 +261,6 @@ export class Outside {
   /** Hedges across the fields (with gaps for the road and a few others), hay bales, and fences along the road. */
   private buildScenery(b: PartBuilder, road: { x: number; z: number }[], home: { x: number; z: number }): void {
     const rng = mulberry32(5050);
-    const hay = straw(0xd8b45a);
     // Hedgerows: long lines across the way, each with gaps (the first lets the road through).
     const hedgeLine = (z: number, gaps: [number, number][]) => {
       let x = SHORE.ground.minX + 2;
@@ -273,7 +282,7 @@ export class Outside {
       const z = SHORE.waterZ - 70 - rng() * 360;
       if (!clear(x, z, ROAD_WIDTH / 2 + 4)) continue;
       // A round bale on its side, and something solid inside it to hide behind.
-      b.add(new THREE.CylinderGeometry(0.9, 0.9, 1.3, 12).rotateZ(Math.PI / 2), hay, x, 0.9, z, 0, rng() * Math.PI, 0);
+      roundBale(b, x, z, rng() * Math.PI, HAY);
       this.world.createCollider(RAPIER.ColliderDesc.cuboid(0.9, 0.9, 0.9).setTranslation(x, 0.9, z), this.body);
     }
     // Post and rail fences along both sides of the road.
@@ -290,6 +299,7 @@ export class Outside {
           const off = ROAD_WIDTH / 2 + 2.2;
           const x = a.x + ((c.x - a.x) * t) / len + nx * side * off;
           const z = a.z + ((c.z - a.z) * t) / len + nz * side * off;
+          if (Math.abs(z - ROADBLOCK.z) < 4) continue; // the sandbags are there instead
           if (Math.hypot(x - home.x, z - home.z) < BASE_WALL + 8) continue; // stops short of the base's gate towers
           b.add(this.box, wood, x, 0.55, z, 0, 0, 0, 0.14, 1.1, 0.14);
           b.add(this.box, wood, x, 0.8, z, 0, Math.atan2(c.x - a.x, c.z - a.z), 0, 0.08, 0.1, 3.05);
@@ -297,66 +307,59 @@ export class Outside {
       }
     }
     // A signpost by the road's start, pointing the way home.
-    b.add(this.box, wood, ROAD_WIDTH / 2 + 2, 1.3, -1262, 0, 0, 0, 0.16, 2.6, 0.16);
-    b.add(this.box, timber(0xe8dcb4), ROAD_WIDTH / 2 + 2.9, 2.3, -1262, 0, 0.3, 0, 2, 0.45, 0.08);
+    signpost(b, ROAD_WIDTH / 2 + 2, -1262, 0.3);
   }
 
   /** A barn and a shed with a stack of hay, off the road to the west: somewhere for a guard to stand and plenty to hide behind. */
-  private buildFarm(b: PartBuilder): void {
-    const wall = timber(0x9a3a2a);
-    const barn = { x: -84, z: -1428 };
-    this.solid(b, wall, barn.x, barn.z, 16, 6.5, 10, 0);
-    // A pitched roof of two sloping slabs, and white trim and a hayloft door on the front.
-    for (const side of [-1, 1]) {
-      b.add(this.box, ironwork(0x4a4e52, 0.9), barn.x + side * 4.2, 7.6, barn.z, 0, 0, -side * 0.42, 9.2, 0.35, 10.8);
-    }
-    b.add(this.box, timber(0xefe8d8), barn.x, 3, barn.z + 5.02, 0, 0, 0, 4.4, 5, 0.06);
-    b.add(this.box, timber(0x3a2418), barn.x, 3, barn.z + 5.06, 0, 0, 0, 0.2, 5, 0.04);
-    b.add(this.box, timber(0xefe8d8), barn.x, 5.6, barn.z + 5.02, 0, 0, 0, 1.4, 1.2, 0.06);
-    this.solid(b, timber(0x8a6a3e), -62, -1436, 7, 3.6, 5, 0);
-    // Square hay bales stacked by the barn.
+  private buildFarm(): void {
+    const farm = new PartBuilder();
+    const windows = [...barn(farm, -84, -1428), ...shed(farm, -62, -1436)];
+    this.blocked(-84, -1428, 16, 6.5, 10);
+    this.blocked(-62, -1436, 7, 3.6, 5);
+    // Square bales stacked by the barn.
     for (let i = 0; i < 6; i++) {
-      this.solid(b, straw(0xd8b45a), -74 + (i % 3) * 1.7, -1415 - Math.floor(i / 3) * 1.4, 1.5, 1.2 + (i % 2) * 1.1, 1.2, 0.1 * i);
+      const [x, z, tall] = [-74 + (i % 3) * 1.7, -1415 - Math.floor(i / 3) * 1.4, 1.2 + (i % 2) * 1.1];
+      baleStack(farm, x, z, 0.1 * i, [1.5, tall, 1.2], HAY);
+      this.blocked(x, z, 1.5, tall, 1.2, 0.1 * i);
     }
-    // A broken-down tractor-ish wagon in the yard between.
-    this.solid(b, plastic(0x6a7a3a), -70, -1396, 3.2, 1.3, 1.8, 0.4);
+    // A tractor that broke down in the yard between them, and stayed there.
+    oldTractor(farm, -70, -1396, 0.4);
+    this.blocked(-70, -1396, 3.2, 1.3, 1.8, 0.4);
+    farm.buildInto(this.group);
+    this.group.add(windowPanes(windows, 0xe6dfcf, 0, 0.5));
+    const lamp = lightPool(new THREE.Vector3(0, 5, 0), 9, 0xffd79a, { value: 7 });
+    lamp.position.set(-84, 0, -1422.4);
+    this.group.add(lamp);
   }
 
-  /** The roadblock: sandbags either side of the road, a striped barrier pole and a tan jeep, under a floodlight. */
+  /** The roadblock: sandbags either side of the road, a striped pole across it and a tan jeep, under a floodlight. */
   private buildRoadblock(b: PartBuilder): void {
-    const z = -1518;
-    const bag = sacking(0xb8a070);
-    const geo = sandbagGeometry();
-    for (const side of [-1, 1]) {
-      for (let row = 0; row < 3; row++) {
-        for (let i = 0; i < 5; i++) b.add(geo, bag, side * (ROAD_WIDTH / 2 + 2.2 + i * 0.7) + (row % 2) * 0.3, 0.3 + row * 0.5, z + side * 0.2, 0, 0.1 * side, 0);
-      }
-      this.world.createCollider(RAPIER.ColliderDesc.cuboid(2.0, 0.75, 0.5).setTranslation(side * (ROAD_WIDTH / 2 + 4.2), 0.75, z + side * 0.2), this.body);
-    }
-    // The barrier: a red-and-white pole across the road, on a post.
-    this.solid(b, ironwork(0x3a3e42), -ROAD_WIDTH / 2 - 0.6, z, 0.5, 1.1, 0.5, 0);
-    for (let i = 0; i < 8; i++) b.add(this.box, plastic(i % 2 ? 0xf2f2f2 : 0xd0302a), -ROAD_WIDTH / 2 + 0.5 + i * (ROAD_WIDTH / 8), 1.05, z, 0, 0, 0, ROAD_WIDTH / 8, 0.14, 0.14);
-    this.world.createCollider(RAPIER.ColliderDesc.cuboid(ROAD_WIDTH / 2, 0.1, 0.1).setTranslation(0.5, 1.05, z), this.body);
-    // A jeep parked beside it, and the floodlight on a pole.
+    const { x, z } = ROADBLOCK;
+    const lamps = roadblock(b, x, z, ROAD_WIDTH);
+    for (const side of [-1, 1]) this.blocked(x + side * (ROAD_WIDTH / 2 + 4.2), z + side * 0.2, 4, 1.5, 1);
+    this.blocked(x - ROAD_WIDTH / 2 - 0.6, z, 0.5, 1.1, 0.5);
+    this.world.createCollider(RAPIER.ColliderDesc.cuboid(ROAD_WIDTH / 2, 0.1, 0.1).setTranslation(x + 0.5, 1.05, z), this.body);
+    this.blocked(x - ROAD_WIDTH / 2 - 3.2, z - 1.5, 0.2, 5.5, 0.2);
+    const pool = lightPool(new THREE.Vector3(0, lamps.y, -1.5), 15, 0xfff1c4, { value: CHRISTMAS ? 2.5 : 7 });
+    pool.position.set(lamps.x + 1.5, 0.03, lamps.z + 2.6); // (over the road, which is a little above the grass)
+    this.group.add(pool);
+    // A jeep parked beside it.
     const jeep = buildJeepParts(ARMY_TAN, { driver: false, mountedGun: true });
-    jeep.group.position.set(ROAD_WIDTH / 2 + 9, 0, z + 3);
+    jeep.group.position.set(x + ROAD_WIDTH / 2 + 9, 0, z + 3);
     jeep.group.rotation.y = 0.5;
     this.group.add(jeep.group);
-    this.world.createCollider(RAPIER.ColliderDesc.cuboid(1.2, 0.9, 2.2).setTranslation(ROAD_WIDTH / 2 + 9, 0.9, z + 3).setRotation({ x: 0, y: Math.sin(0.25), z: 0, w: Math.cos(0.25) }), this.body);
-    this.solid(b, ironwork(0x3e4246), -ROAD_WIDTH / 2 - 3.2, z - 1.5, 0.2, 5.5, 0.2, 0);
-    b.add(new THREE.SphereGeometry(0.3, 10, 8), shining(0xfff1b8), -ROAD_WIDTH / 2 - 3.2, 5.6, z - 1.5);
+    this.blocked(x + ROAD_WIDTH / 2 + 9, z + 3, 2.4, 1.8, 4.4, 0.5);
   }
 
   /** The beach: driftwood logs to hide behind, a few rocks and a beached rowing boat. */
   private buildBeach(b: PartBuilder): void {
     const rng = mulberry32(333);
-    const wood = timber(0x8a7860);
     for (let i = 0; i < 9; i++) {
       const x = -120 + rng() * 240;
       const z = SHORE.waterZ - 14 - rng() * 28;
       if (Math.abs(x) < 7) continue;
       const yaw = rng() * Math.PI;
-      b.add(new THREE.CylinderGeometry(0.28, 0.32, 3.4, 8).rotateZ(Math.PI / 2), wood, x, 0.3, z, 0, yaw, 0);
+      driftwood(b, x, z, yaw, i);
       this.world.createCollider(RAPIER.ColliderDesc.cuboid(1.7, 0.3, 0.3).setTranslation(x, 0.3, z).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }), this.body);
     }
     const rock = stoneMaterial(0x6a6a66, 0.1);

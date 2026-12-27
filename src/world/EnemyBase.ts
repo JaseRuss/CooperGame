@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { equipmentHut, latticeMast, turningDish } from './mast';
 import { pyramidRoof } from './roofs';
 import { underfoot } from './footing';
 import type RAPIER from '@dimforge/rapier3d-compat';
@@ -33,7 +34,7 @@ import {
   WOOD,
   WOOD_DARK,
 } from './Medieval';
-import { yardGround, pavedMaterial } from '../look/ground';
+import { frost, yardGround, pavedMaterial } from '../look/ground';
 import { canvasCloth, masonry, thatch, timber } from '../look/aged';
 import { flyingFlag } from '../look/flag';
 
@@ -212,23 +213,8 @@ export class EnemyBase {
       // Lattice mast tapering to a railed deck, with an equipment hut at its foot.
       const mast = new PartBuilder();
       const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-      const foot = 1.8;
-      const head = 1.1;
       const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
-      for (let i = 0; i < 4; i++) {
-        const [ax, az] = corners[i];
-        const [bx, bz] = corners[(i + 1) % 4];
-        mast.beam(v(ax * foot, 0, az * foot), v(ax * head, 10, az * head), 0.26, dark);
-        for (let k = 0; k < 4; k++) {
-          const y0 = k * 2.5;
-          const y1 = y0 + 2.5;
-          const w0 = foot + (head - foot) * (y0 / 10);
-          const w1 = foot + (head - foot) * (y1 / 10);
-          mast.beam(v(ax * w0, y0, az * w0), v(bx * w1, y1, bz * w1), 0.1, dark);
-          mast.beam(v(bx * w0, y0, bz * w0), v(ax * w1, y1, az * w1), 0.1, dark);
-          mast.beam(v(ax * w1, y1, az * w1), v(bx * w1, y1, bz * w1), 0.12, dark);
-        }
-      }
+      latticeMast(mast, dark, 1.8, 1.1, 10);
       mast.add(new THREE.BoxGeometry(3.4, 0.4, 3.4), tan, 0, 10, 0);
       for (let i = 0; i < 4; i++) {
         const [ax, az] = corners[i];
@@ -236,32 +222,16 @@ export class EnemyBase {
         mast.beam(v(ax * 1.65, 11.1, az * 1.65), v(bx * 1.65, 11.1, bz * 1.65), 0.06, dark);
         mast.add(new THREE.BoxGeometry(0.06, 0.9, 0.06), dark, ax * 1.65, 10.65, az * 1.65);
       }
-      mast.add(new THREE.BoxGeometry(3, 2.2, 2.2), tan, 3.2, 1.1, 0);
-      mast.add(new THREE.BoxGeometry(3.2, 0.2, 2.4), dark, 3.2, 2.3, 0);
-      mast.add(new THREE.BoxGeometry(0.8, 1.6, 0.06), dark, 3.2, 0.8, 1.12);
-      mast.add(new THREE.CylinderGeometry(0.05, 0.05, 3, 5), dark, 4.3, 3.8, -0.7);
-      mast.buildInto(radar);
+      equipmentHut(mast, 3.2, 0, 0, 2.3, 2.05, 1.75, tan, dark);
+      mast.add(new THREE.CylinderGeometry(0.03, 0.05, 3, 6), dark, 4.2, 3.8, -0.7);
+      for (const m of mast.buildInto(radar)) frost(m);
 
       const dish = new THREE.Group();
       this.radarDish = dish;
       dish.position.y = 11;
       radar.add(dish);
-      // Ribbed dish on a yoke, with a feed horn on struts.
       const dishParts = new PartBuilder();
-      const tilt = -Math.PI / 2 + 0.4;
-      dishParts.add(new THREE.SphereGeometry(3, 18, 8, 0, Math.PI * 2, 0, Math.PI / 3), tan, 0, 1.2, 0.8, tilt);
-      const axis = new THREE.Vector3(0, 1, 0).applyAxisAngle(new THREE.Vector3(1, 0, 0), tilt); // dish's open side
-      const centre = v(0, 1.2, 0.8);
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        const rim = v(Math.cos(a) * 2.6, 1.5, Math.sin(a) * 2.6).applyAxisAngle(new THREE.Vector3(1, 0, 0), tilt).add(centre);
-        dishParts.beam(centre.clone().addScaledVector(axis, 3), rim, 0.07, dark);
-      }
-      dishParts.add(new THREE.CylinderGeometry(0.3, 0.2, 0.6, 10), dark, 0, 0, 0);
-      dishParts.add(new THREE.BoxGeometry(0.3, 1.4, 0.3), dark, 0, 0.7, 0.3);
-      const horn = centre.clone().addScaledVector(axis, 1.3);
-      dishParts.add(new THREE.CylinderGeometry(0.25, 0.12, 0.5, 8), dark, horn.x, horn.y, horn.z, tilt);
-      dishParts.add(new THREE.BoxGeometry(0.8, 0.8, 0.6), dark, 0, 0.6, -1.3); // counterweight
+      turningDish(dishParts, 2.6, tan, dark);
       dishParts.buildInto(dish);
       const rp = at(34, 8);
       const radarBuilding = plantBuilding(world, scene, hitRegistry, radar, rp.x, rp.z, yaw, 1, 25, armyColor); // one shell

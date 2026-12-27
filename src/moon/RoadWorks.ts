@@ -6,7 +6,7 @@ import { createPoseFigure } from '../entities/Soldier';
 import { MOON_G } from './Buggy';
 import { canyonX, VALLEY } from './Layout';
 import type { MoonTerrain } from './MoonTerrain';
-import { bulldozer, steamroller, dumpTruck, cementMixer, type Machine } from './RoadMachines';
+import { LOAD, bulldozer, steamroller, dumpTruck, cementMixer, type Machine } from './RoadMachines';
 import { signboard } from './wonders/kit';
 import { rockGeometry, stoneMaterial } from '../look/rock';
 
@@ -228,6 +228,7 @@ export class RoadWorks {
       this.shake = 1;
       const rng = mulberry32(17);
       for (const b of this.boulders) {
+        b.mesh.material = LOAD; // (its own markings stay where they are in the world, and it's about to leave them behind)
         const out = b.mesh.position.clone().sub(this.plugCentre).setY(0).normalize();
         b.vel.set(out.x * (4 + rng() * 8), 10 + rng() * 12, -6 - rng() * 10);
         b.spin.set(rng() * 4 - 2, rng() * 4 - 2, rng() * 4 - 2);
