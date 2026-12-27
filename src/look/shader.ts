@@ -1258,10 +1258,11 @@ float toyClear = 0.0; // (how much of this is bare glass)
             #ifdef TOY_CROSSING
               vec2 drawn = at * 0.5;
             #else
-              vec2 drawn = vec2(vRoad.x * 1.9, vRoad.y * 0.11);
+              // (Car parks and yards are drawn as very wide roads. The snow lies on those in patches, trodden and driven over any way.)
+              vec2 drawn = TOY_ROAD > 8.0 ? mat2(0.86, 0.51, -0.51, 0.86) * at * vec2(0.34, 0.23) : vec2(vRoad.x * 1.9, vRoad.y * 0.11);
             #endif
             float streaks = toyNoise(drawn + 71.0).x * 0.62 + toyNoise(drawn * vec2(2.7, 5.0) + 9.0).x * 0.38;
-            float track = smoothstep(0.82, 0.38, abs(lane - 0.95) + (streaks - 0.5) * 0.55 + (worn - 0.5) * 0.2) * wheels;
+            float track = smoothstep(0.82, 0.38, abs(lane - 0.95) + (streaks - 0.5) * 0.55 + (worn - 0.5) * 0.2) * wheels * step(TOY_ROAD, 8.0);
             float spell = smoothstep(0.3, 0.6, toyNoise(at * 0.021 + 55.0).x);
             float between = smoothstep(0.34, 0.66, streaks + (worn - 0.5) * 0.45 + spell * 0.16 - 0.1) * mix(0.5, 0.9, spell);
             float crust = between * (1.0 - track * 0.95);

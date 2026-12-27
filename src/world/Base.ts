@@ -807,9 +807,9 @@ export class HomeBase {
     const lamps = new PartBuilder();
     const bulb = shining(0xffe9b8, 2.6);
     for (const z of [-6, -2, 2, 6]) {
-      lamps.add(new THREE.CylinderGeometry(0.02, 0.02, 0.8, 4), black, 0, EAVE + RISE - 0.6, z);
-      lamps.add(new THREE.ConeGeometry(0.5, 0.4, 12, 1, true), dark, 0, EAVE + RISE - 1.1, z);
-      lamps.add(new THREE.SphereGeometry(0.17, 12, 8), bulb, 0, EAVE + RISE - 1.25, z);
+      lamps.add(new THREE.CylinderGeometry(0.02, 0.02, 0.8, 8), black, 0, EAVE + RISE - 0.6, z);
+      lamps.add(new THREE.ConeGeometry(0.5, 0.4, 32, 1, true), dark, 0, EAVE + RISE - 1.1, z);
+      lamps.add(new THREE.SphereGeometry(0.17, 28, 18), bulb, 0, EAVE + RISE - 1.25, z);
       const glow = lampGlow(1.5, 0xffd890, 0.55);
       glow.position.set(0, EAVE + RISE - 1.3, z);
       bay.add(glow);
@@ -873,8 +873,8 @@ export class HomeBase {
         this.solid(...this.bayToBase(yaw, x, 0.6, z), 0.55, 0.6, 1.6, yaw);
       }
       // Air-hose reel on a middle post.
-      kit.add(new THREE.TorusGeometry(0.45, 0.1, 6, 16), yellow, s * (HALF_W - 0.35), 2.2, 0, 0, Math.PI / 2);
-      kit.add(tubeX(0.12, 0.25, 8), steel, s * (HALF_W - 0.35), 2.2, 0);
+      kit.add(new THREE.TorusGeometry(0.45, 0.1, 12, 40), yellow, s * (HALF_W - 0.35), 2.2, 0, 0, Math.PI / 2);
+      kit.add(tubeX(0.12, 0.25, 20), steel, s * (HALF_W - 0.35), 2.2, 0);
     }
     // Outside the entrance: a trolley jack, a welding cart and a stack of spare road wheels.
     const out = HALF_L + 2.5;
