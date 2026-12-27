@@ -100,6 +100,9 @@ where the player is, by day and by night, and with and without Christmas.
 - Two players have two cameras: anything that turns to face the camera, or depends on how far off
   it is, has to do it per camera (`viewers.ts`, `onBeforeRender` or in the shader).
   The same goes for what hangs in the sky, such as the moon (`moonDisc`): it has to be round each of them.
+- What's under water mustn't shine: wet sand is glossy above the waterline only, or the moon glares up off the bottom.
+- Merge what's spread over a whole island or town in stretches, not all in one, so that what's out of view isn't drawn;
+  and what's under a roof needn't cast a shadow (`buildInto(group, false)`).
 - A crack or a groove in a texture or a bump has to be a few dots across, or it comes out as a string of beads.
 - `src/world/Fields.ts` lays out the countryside's fields and hedges, and `src/jungle/Floor.ts` what
   grows on the jungle's floor.

@@ -267,6 +267,8 @@ export class Facility {
   readonly layout: FacilityLayout;
   private readonly body: RAPIER.RigidBody;
   private parts = new PartBuilder();
+  /** Furniture and lamps in rooms: under a roof, so there's no moon for them to stand in the way of. */
+  private fittings = new PartBuilder();
   private readonly panes: Glazing[] = [];
   private readonly pools = LAMPS.map(() => ({ value: LAMP_POOL }));
   private readonly box = new THREE.BoxGeometry(1, 1, 1);
@@ -401,9 +403,11 @@ export class Facility {
   /** Builds some of the prison as one lot of meshes, with snow (at Christmas) on whatever's higher than `above`. */
   private finish(above: number, build: () => void): void {
     this.parts = new PartBuilder();
+    this.fittings = new PartBuilder();
     build();
     const g = new THREE.Group();
     this.parts.buildInto(g);
+    this.fittings.buildInto(g, false);
     this.group.add(frost(g, above));
   }
 
@@ -574,7 +578,7 @@ export class Facility {
     const g = GROUND;
     const edge = COMPOUND.minZ - WALL - 1.5;
     const gw = g.maxX - g.minX;
-    const grass = new THREE.Mesh(new THREE.PlaneGeometry(gw, g.maxZ - edge + 8).rotateX(-Math.PI / 2), groundMaterial('grass', { color: 0x59693f }));
+    const grass = new THREE.Mesh(new THREE.PlaneGeometry(gw, g.maxZ - edge + 8).rotateX(-Math.PI / 2), groundMaterial('grass', { color: 0x5f6450 }));
     grass.position.set((g.minX + g.maxX) / 2, -0.03, (edge - 8 + g.maxZ) / 2);
     grass.receiveShadow = true;
     const sandMaterial = beachSand(0xb5a27a, g.minZ - 4, 1);
@@ -789,8 +793,11 @@ export class Facility {
     const rng = mulberry32(404);
     const boulders = [stoneMaterial(0x6a6c66, 0.15), stoneMaterial(0x55584f, 0.25), stoneMaterial(0x7a7a72, 0.1)];
     let boulderKind = 0;
+    // (Each stretch of it is a heap of its own, so that what's behind you needn't be drawn.)
+    let heap = new PartBuilder();
+    const shore = new THREE.Group();
     const boulder = (x: number, z: number, r: number, low = 0) => {
-      this.parts.add(rockGeometry(boulderKind++, r > 2.6), boulders[Math.floor(rng() * 3)], x, r * 0.25 - low, z, rng() * 6, rng() * 6, rng() * 6, r, r * (0.6 + rng() * 0.35), r * (0.75 + rng() * 0.4));
+      heap.add(rockGeometry(boulderKind++, r > 2.6), boulders[Math.floor(rng() * 3)], x, r * 0.25 - low, z, rng() * 6, rng() * 6, rng() * 6, r, r * (0.6 + rng() * 0.35), r * (0.75 + rng() * 0.4));
     };
     // The sea defence: big blocks tipped along the shore and heaped on each other, smaller ones
     // jammed in between, and a straggle of them out in the water.
@@ -801,10 +808,15 @@ export class Facility {
       for (let m = 1; m < long; m += 2.4) at(m + rng() * 1.8, 3.4 + rng() * 1.3, 1.1 + rng() * 1.6, 0.35);
       for (let m = 0; m < long; m += 1.5) at(m + rng() * 1.4, 0.4 + rng() * 5.4, 0.35 + rng() * 0.5, 0.05);
       for (let m = 2; m < long; m += 5.5) at(m + rng() * 4, 5.6 + rng() * 3.5, 0.6 + rng() * 1.2, 0.6);
+      heap.buildInto(shore);
+      heap = new PartBuilder();
     };
-    defend(g.minX, g.maxZ, g.maxX, g.maxZ, 0, 1);
+    const middle = (g.minX + g.maxX) / 2;
+    defend(g.minX, g.maxZ, middle, g.maxZ, 0, 1);
+    defend(middle, g.maxZ, g.maxX, g.maxZ, 0, 1);
     defend(g.minX, g.minZ + 2, g.minX, g.maxZ, -1, 0);
     defend(g.maxX, g.minZ + 2, g.maxX, g.maxZ, 1, 0);
+    this.group.add(frost(shore));
     // A few crates for cover in the new parts.
     const boxes = (x: number, z: number, stack = 1) => {
       for (let i = 0; i < stack; i++) {
@@ -960,7 +972,7 @@ export class Facility {
       this.blocker(x + DOOR_TO, 0, corridor - 0.05, x + CELL_WIDTH - 0.15, 3.6, corridor + 0.05);
       this.blocker(x + 0.5, 0, rowBack - 1, x + 2.6, 0.55, rowBack - 0.1);
       const vent = VENT_CELLS.includes(i);
-      fitCell(this.parts, {
+      fitCell(this.fittings, {
         x, x0: i ? x + 0.15 : x, x1: x + CELL_WIDTH < maxX ? x + CELL_WIDTH - 0.15 : maxX, back: rowBack, seed: i, vent,
         // (Dummies in the beds of the first three, to fool the guards.)
         lived: i !== 4, dummy: vent, lit: LIT_CELLS.includes(i), bulb: { z: corridor + BULB, y: CEILING },
@@ -983,7 +995,7 @@ export class Facility {
       this.barsX(x + DOOR_TO, x + CELL_WIDTH - 0.15, BACK_ROW.front, 3.6);
       this.blocker(x + DOOR_TO, 0, BACK_ROW.front - 0.05, x + CELL_WIDTH - 0.15, 3.6, BACK_ROW.front + 0.05);
       this.blocker(x + 0.5, 0, BACK_ROW.back + 0.1, x + 2.6, 0.55, BACK_ROW.back + 1);
-      fitCell(this.parts, { x, x0: x > minX ? x + 0.15 : x, x1: x + CELL_WIDTH < maxX ? x + CELL_WIDTH - 0.15 : maxX, back: BACK_ROW.back, flip: true, lived: false, bulb: { z: BACK_ROW.front - BULB, y: CEILING }, seed: 20 + x });
+      fitCell(this.fittings, { x, x0: x > minX ? x + 0.15 : x, x1: x + CELL_WIDTH < maxX ? x + CELL_WIDTH - 0.15 : maxX, back: BACK_ROW.back, flip: true, lived: false, bulb: { z: BACK_ROW.front - BULB, y: CEILING }, seed: 20 + x });
     }
 
     // The pipe chase: pipes along both walls, valves, a dim bulb or two, and the ladder of pipes
@@ -1019,7 +1031,7 @@ export class Facility {
 
     // Lamps down the front and back corridors, and one or two in the aisles that join them.
     const bulb = shining(LAMP);
-    for (const r of [INDOORS.front, INDOORS.rear, ...INDOORS.aisles]) for (let i = 0; i < r.count; i++) corridorLamp(this.parts, r.x + i * r.step, r.y, r.z, h - r.y - 0.1, bulb);
+    for (const r of [INDOORS.front, INDOORS.rear, ...INDOORS.aisles]) for (let i = 0; i < r.count; i++) corridorLamp(this.fittings, r.x + i * r.step, r.y, r.z, h - r.y - 0.1, bulb);
   }
 
   /**
@@ -1288,10 +1300,10 @@ export class Facility {
       this.blocker(x + DOOR_TO, 0, corridor - 0.05, x + CELL_WIDTH - 0.15, h, corridor + 0.05);
       this.blocker(x + 0.5, 0, maxZ - 1, x + 2.6, 0.55, maxZ - 0.1);
       this.blocker(x + 3.6, 0, maxZ - 0.9, x + 4.2, 0.45, maxZ - 0.3);
-      fitCell(this.parts, { x, x0: x > minX ? x + 0.15 : x, x1: x + CELL_WIDTH < maxX ? x + CELL_WIDTH - 0.15 : maxX, back: maxZ, lived: true, bulb: { z: corridor + BULB, y: h }, seed: x });
+      fitCell(this.fittings, { x, x0: x > minX ? x + 0.15 : x, x1: x + CELL_WIDTH < maxX ? x + CELL_WIDTH - 0.15 : maxX, back: maxZ, lived: true, bulb: { z: corridor + BULB, y: h }, seed: x });
     }
     const r = INDOORS.blockB.lamps;
-    for (let i = 0; i < r.count; i++) corridorLamp(this.parts, r.x + i * r.step, r.y, r.z, 0, shining(LAMP));
+    for (let i = 0; i < r.count; i++) corridorLamp(this.fittings, r.x + i * r.step, r.y, r.z, 0, shining(LAMP));
   }
 
   /** The guards' barracks: a long hut with a door facing the yard, bunks and lockers inside, and a flagpole on the roof. */
@@ -1325,18 +1337,18 @@ export class Facility {
     for (let x = minX + 1; x < maxX - 4; x += 3.5) {
       for (const [z0, z1] of [[minZ + 0.2, minZ + 1.2], [maxZ - 1.2, maxZ - 0.2]]) {
         this.blocker(x, 0, z0, x + 2.1, 0.5, z1);
-        bunkBed(this.parts, x, z0, z1, -1, Math.round(x - minX + (z0 - minZ) * 2));
+        bunkBed(this.fittings, x, z0, z1, -1, Math.round(x - minX + (z0 - minZ) * 2));
       }
     }
     for (let z = minZ + 3; z < maxZ - 2.5; z += 1) {
       this.blocker(minX + 0.1, 0, z, minX + 0.7, 2, z + 0.9);
-      locker(this.parts, minX + 0.1, z, 0x6a7a5a, Math.round(z + 40));
+      locker(this.fittings, minX + 0.1, z, 0x6a7a5a, Math.round(z + 40));
     }
     // Beams across under the roof, and one down the middle that the lamps hang from.
     for (let x = minX + 3; x < maxX - 1; x += 3) this.parts.add(this.box, timber(0x6e5a3c), x, h - 0.1, (minZ + maxZ) / 2, 0, 0, 0, 0.16, 0.2, maxZ - minZ);
     this.parts.add(this.box, timber(0x6e5a3c), (minX + maxX) / 2, h - 0.14, (minZ + maxZ) / 2, 0, 0, 0, maxX - minX, 0.28, 0.2);
     const r = INDOORS.barracks.lamps;
-    for (let i = 0; i < r.count; i++) corridorLamp(this.parts, r.x + i * r.step, r.y, r.z, h - r.y - 0.3, shining(LAMP));
+    for (let i = 0; i < r.count; i++) corridorLamp(this.fittings, r.x + i * r.step, r.y, r.z, h - r.y - 0.3, shining(LAMP));
     // The flagpole (the flag itself is in Flag).
     const pole = new THREE.CylinderGeometry(0.07, 0.09, 6, 8);
     this.parts.add(pole, plastic(0xc8c8c0), (minX + maxX) / 2, h + 0.35 + 3, (minZ + maxZ) / 2);

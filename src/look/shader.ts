@@ -729,7 +729,8 @@ float toyClear = 0.0; // (how much of this is bare glass)
       c = mix(c * vec3(0.4, 0.365, 0.335), c, dry);
       c = mix(c, vec3(0.09, 0.075, 0.045), tide * 0.7);
       tall = (trodden * 0.05 + grain * 0.0012) * mix(0.12, 1.0, dry) * (1.0 - 0.6 * blown) + ripple * 0.007 * blown;
-      roughnessFactor = mix(0.22, 1.0, smoothstep(0.0, 0.5, dry));
+      // (Only in the air does it shine: on the bottom the sea's as wet as it is, and the moon would glare up from under the water.)
+      roughnessFactor = mix(mix(1.0, 0.22, smoothstep(-0.33, -0.24, toyAt.y)), 1.0, smoothstep(0.0, 0.5, dry));
     #endif
     #ifdef TOY_HEDGE
       // The mass of a hedge, seen from too far off to make out its leaves.
@@ -1147,7 +1148,7 @@ float toyClear = 0.0; // (how much of this is bare glass)
         diffuseColor.a *= smoothstep(0.0, 0.55, left + (0.5 - turf.a) * 0.5 * toyNear);
         float wetness = smoothstep(1.15, 0.1, vRoad.x + crumble * 0.22);
         diffuseColor.rgb *= mix(1.0, 0.4, wetness);
-        roughnessFactor = mix(roughnessFactor, 0.32, wetness);
+        roughnessFactor = mix(roughnessFactor, 0.32, wetness * smoothstep(-0.2, 0.05, vRoad.x)); // (nothing shines on the bottom)
         toySlope *= 1.0 - wetness * 0.5;
         #ifdef TOY_WINTER
           float edging = smoothstep(1.5, 0.35, left + (toyNoise(at * 3.7 + 4.0).x - 0.5) * 1.3);
