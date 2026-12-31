@@ -1,3 +1,4 @@
+import type { Who } from '../look/outfit';
 import { award } from '../core/medals';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -707,7 +708,7 @@ export class PrisonGame {
     if (guard.state === 'down' && byPlayer) this.hud.showCallout('GUARD DOWN!', '#ffd24a');
     // Shot at, a guard knows exactly where the shooter is.
     if (byPlayer) {
-      this.guards.provoke(guard, this.player.position);
+      this.guards.provoke(guard, this.player.position, this.who);
       if (guard.state === 'down') this.stats.guardsHit++;
     }
   }
@@ -852,9 +853,9 @@ export class PrisonGame {
   private updateSearchlights(dt: number): void {
     const p = this.player.position;
     const p2 = this.player2?.position;
-    this.spotted = this.searchlights.update(dt, p, !(this.climbing && this.climbOwner === 1) && this.facility.layout.onRoof(p.x, p.y, p.z), p2 ? [{
+    this.spotted = this.searchlights.update(dt, p, !(this.climbing && this.climbOwner === 1) && this.facility.layout.onRoof(p.x, p.y, p.z), p2 ? {
       position: p2, onRoof: !(this.climbing && this.climbOwner === 2) && this.facility.layout.onRoof(p2.x, p2.y, p2.z),
-    }] : []);
+    } : null);
     if (this.spotted < 1) return;
     this.sound.music.alarm();
     this.hud.showBanner('SPOTTED!', 'Back to the ventilator. Keep to the shadows behind the vents and the skylights');
@@ -1276,8 +1277,8 @@ export class PrisonGame {
         player: exposed ? p : null,
         sneaking: this.player.sneaking,
         players: [
-          ...(exposed ? [{ position: p, sneaking: this.player.sneaking }] : []),
-          ...(p2Exposed && p2 ? [{ position: p2, sneaking: this.player2?.sneaking ?? false }] : []),
+          ...(exposed ? [{ position: p, sneaking: this.player.sneaking, who: 0 as const }] : []),
+          ...(p2Exposed && p2 ? [{ position: p2, sneaking: this.player2?.sneaking ?? false, who: 1 as const }] : []),
         ],
         targets,
         sees: (a, b) => this.sees(a, b),
@@ -1386,11 +1387,34 @@ export class PrisonGame {
     }
   }
 
+  /** Whose turn it is in the code: player 2 inside `withPlayer2`. */
+  private get who(): Who {
+    return this.player === this.player2 ? 1 : 0;
+  }
+
+  /** The climb this player's on, if any. */
+  private get myClimb(): PrisonGame['climbing'] {
+    return this.climbOwner === this.who + 1 ? this.climbing : null;
+  }
+
+  /** What the guards make of this player. The other one may be the one they're after. */
+  private get noticed(): { alarmed: number; suspicion: number } {
+    return this.guards.readingFor(this.player2 ? this.who : null);
+  }
+
+  /** How far a searchlight's got with spotting this player, or null if they aren't up on the roof. */
+  private get inTheLight(): number | null {
+    if (!this.player2) return this.stage === 'roof' ? this.spotted : null;
+    const { x, y, z } = this.player.position;
+    return (this.stage === 'roof' || this.stage === 'out') && this.facility.layout.onRoof(x, y, z) ? this.searchlights.on[this.who] : null;
+  }
+
   /** How the stealth meter reads: the guards' (or the helicopters', or the searchlights') suspicion of him. */
   private stealthMeter(): PrisonHUD['stealth'] {
-    if (this.climbing || this.player.isDown) return null;
-    if (this.stage === 'roof') {
-      return this.spotted > 0 ? { level: this.spotted, label: 'IN THE LIGHT!', color: '#ff8a3a' } : { level: 0, label: 'IN THE SHADOWS', color: '#9be27a' };
+    if (this.myClimb || this.player.isDown) return null;
+    const light = this.inTheLight;
+    if (light !== null) {
+      return light > 0 ? { level: light, label: 'IN THE LIGHT!', color: '#ff8a3a' } : { level: 0, label: 'IN THE SHADOWS', color: '#9be27a' };
     }
     if (this.stage === 'raft') {
       const r = this.heliReport;
@@ -1401,8 +1425,7 @@ export class PrisonGame {
       return { level: r.exposure, label: this.raft.flat > 0.5 ? 'LYING LOW' : 'UNSEEN', color: r.exposure > 0.05 ? '#ffc040' : '#9be27a' };
     }
     if (this.stage !== 'out' && this.stage !== 'shore') return null;
-    const alarmed = this.guards.alarmed;
-    const level = this.guards.suspicion;
+    const { alarmed, suspicion: level } = this.noticed;
     const creeping = this.player.sneaking ? ' · CREEPING' : '';
     if (alarmed > 0) return { level: 1, label: `SPOTTED: ${alarmed} GUARD${alarmed === 1 ? '' : 'S'} ON TO YOU`, color: '#ff4a38' };
     if (level > 0.05) return { level, label: `SUSPICIOUS${creeping}`, color: '#ffc040' };
@@ -1419,28 +1442,28 @@ export class PrisonGame {
     let prompt: string | null = null;
 
     const ventNear = this.cells.ventsLeft.find((v) => v.cell !== 0 && Math.hypot((v.x0 + v.x1) / 2 - p.x, v.z - p.z) < VENT_PROMPT_RANGE);
-    const alarmed = this.guards.alarmed > 0;
+    const { alarmed, suspicion } = this.noticed;
+    const creepKey = !input.keyboardEnabled ? 'RB' : input.keyboardPlayer === 2 ? 'Right Shift' : 'Shift';
     const missing = this.gear.missing.map((id) => GEAR_INFO[id].name.toLowerCase());
-    if (this.climbing) {
-      prompt = this.climbing.up ? 'Climbing up the pipes…' : 'Sliding down the bakery pipe…';
+    if (this.myClimb) {
+      prompt = this.myClimb.up ? 'Climbing up the pipes…' : 'Sliding down the bakery pipe…';
     } else if (this.stage === 'raft') {
       const r = this.heliReport;
-      const lieFlatKey = !input.keyboardEnabled ? 'RB' : input.keyboardPlayer === 2 ? 'Right Shift' : 'Shift';
       if (this.raftPhase === 'inflating') prompt = 'Pumping up the raft…';
       else if (this.raftPhase === 'sinking') prompt = 'The raft is going down…';
       else if (this.leaking) {
         const pump = input.keyboardEnabled ? input.keyboardPlayer === 2 ? 'Numpad 0' : 'Space / click' : 'A';
         prompt = this.air <= 0 ? `FLAT! Mash ${pump} to pump!` : `The raft is losing air! MASH ${pump} to pump it up!`;
       }
-      else if (r?.hunting) prompt = `They've found you! Head for a white mist bank and lie flat (${lieFlatKey})`;
-      else if (r?.lit) prompt = `You're in a searchlight! Paddle out of it, or lie flat (${lieFlatKey})`;
+      else if (r?.hunting) prompt = `They've found you! Head for a white mist bank and lie flat (${creepKey})`;
+      else if (r?.lit) prompt = `You're in a searchlight! Paddle out of it, or lie flat (${creepKey})`;
       else if (this.raft.atEdge) prompt = 'The current is pushing you back: keep to the channel';
       else if (this.raftTimer < 14) prompt = input.keyboardEnabled && input.keyboardPlayer === 2
         ? 'Up paddle · Down back water · Left/right steer · mouse swings the camera · Right Shift lie flat'
         : input.keyboardEnabled
           ? 'W paddle · A D steer · mouse swings the camera · Shift lie flat'
           : 'Left stick paddle / steer · RB lie flat';
-    } else if (this.stage === 'roof' && this.spotted > 0) {
+    } else if (this.inTheLight) {
       prompt = "You're in the light! Get out of it!";
     } else if (down > 0) {
       prompt = `Knocked down! Back on your feet in ${Math.ceil(down)}…`;
@@ -1453,8 +1476,8 @@ export class PrisonGame {
       prompt = 'Climb the pipes at the far (east) end of the pipe chase';
     } else if (this.stage === 'roof') {
       prompt = 'Keep out of the searchlights! Get to the bakery pipe at the far (west) end';
-    } else if (alarmed) {
-      prompt = 'The guards are on to you! Break line of sight and creep away (Shift), or fight';
+    } else if (alarmed > 0) {
+      prompt = `The guards are on to you! Break line of sight and creep away (${creepKey}), or fight`;
     } else if (friendDown) {
       const who = friendDown.name ?? 'A friend';
       prompt = friendDown.progress > 0 ? `Helping ${who} up… ${Math.round(friendDown.progress * 100)}%` : `${who} is down: stand right next to them to help them up`;
@@ -1463,10 +1486,10 @@ export class PrisonGame {
       if (this.seaGate.opened && !this.gear.complete && toLaunch < 30) prompt = `You still need: ${missing.join(', ')}`;
       else if (this.gear.complete && !this.seaGate.opened) prompt = 'You have it all: shoot the padlock on the sea gate (it\'s loud!)';
       else if (this.gear.complete && this.seaGate.opened) prompt = 'Out along the jetty to launch the raft';
-      else if (this.guards.suspicion > 0.3) prompt = 'A guard is getting suspicious: get out of his vision cone!';
+      else if (suspicion > 0.3) prompt = 'A guard is getting suspicious: get out of his vision cone!';
       else if (this.gear.collected.length === 0) prompt = 'Find the escape gear: follow the golden beams, and keep out of the guards\' vision cones';
     } else if (this.stage === 'shore') {
-      if (this.guards.suspicion > 0.3) prompt = 'A guard is getting suspicious: get out of his vision cone!';
+      if (suspicion > 0.3) prompt = 'A guard is getting suspicious: get out of his vision cone!';
       else if (this.time - this.shoreSince < 10) prompt = "Cooper's Base is straight up the road. Stay out of the vision cones, behind the hedges and hay bales";
     }
 

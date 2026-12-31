@@ -263,7 +263,15 @@ const STYLE = `
 .hud .bases { position:absolute; left:50%; top:12px; transform:translateX(-50%); padding:7px 16px 8px; text-align:center; }
 .hud .bases .title, .hud .plan .title { font-size:13px; color:#e8d9a4; }
 .hud .bases .goal { margin-top:3px; font-size:13.5px; font-weight:700; white-space:nowrap; }
-.hud .bases .note { margin-top:3px; font-size:12px; color:#c9d3dc; }
+.hud .bases .note, .hud .sense .note { margin-top:3px; font-size:12px; color:#c9d3dc; }
+.hud .stealth { margin-top:6px; font-size:11px; letter-spacing:0.1em; }
+.hud .stealthbar { height:7px; background:rgba(255,255,255,0.16); border-radius:4px; overflow:hidden; }
+.hud .stealthbar div { height:100%; }
+.hud .sense { position:absolute; top:92px; width:220px; box-sizing:border-box; padding:1px 12px 9px; text-align:center; }
+.hud.coop-primary .sense { right:10px; }
+.hud.coop-secondary .sense { left:10px; }
+.hud.wide .sense { left:50%; right:auto; transform:translateX(-50%); }
+.hud.wide.coop-secondary .sense { top:12px; }
 .hud .maprow { display:grid; grid-template-columns:minmax(0, 1fr) auto minmax(0, 1fr); gap:14px; align-items:start; width:96vw; }
 .hud .maprow.nomap { display:block; width:auto; }
 .hud .maprow:not(.nomap) ~ .legend { max-width:min(1100px, 96vw); }
@@ -506,6 +514,8 @@ export class HUD {
   private readonly letterbox: HTMLDivElement[];
   private readonly cinematicLabel: HTMLDivElement;
   private readonly baseCounter: HTMLDivElement;
+  /** This player's own stealth meter and warnings, when there are two. */
+  private readonly sense: HTMLDivElement;
   private readonly checklist: HTMLDivElement;
   private readonly banner: HTMLDivElement;
   private readonly victory: HTMLDivElement;
@@ -643,6 +653,8 @@ export class HUD {
 
     // --- enemy base counter (top-centre) ---
     this.baseCounter = el('div', 'panel bases', root);
+    this.sense = el('div', 'panel sense', root);
+    this.sense.style.display = 'none';
 
     // --- minimap (top-right) ---
     const minimapWrap = el('div', 'minimap', root);
@@ -766,7 +778,7 @@ export class HUD {
     this.jeepFill = el('div', 'fill', el('div', 'bar', this.jeepTimer));
     this.jeepFill.style.background = 'linear-gradient(90deg,#2fb8ff,#8fe0ff)';
 
-    this.hudBits = [card, this.keys, minimapWrap, this.promptLabel, this.baseCounter, this.checklist, this.jeepTimer, this.news.panel];
+    this.hudBits = [card, this.keys, minimapWrap, this.promptLabel, this.baseCounter, this.sense, this.checklist, this.jeepTimer, this.news.panel];
     this.showPage('map');
   }
 
@@ -1538,15 +1550,22 @@ export class HUD {
     this.banner.style.opacity = `${bannerT < 0.1 ? bannerT * 10 : Math.max(0, (1 - bannerT) * 2.5)}`;
     this.banner.style.transform = `translateX(-50%) scale(${1 + Math.max(0, 0.15 - this.bannerAge) * 2})`;
 
+    // How it stands with this player: at the top along with the goals, or if there are two, each in their own half.
+    const own = prison
+      ? (prison.note ? `<div class="note">${prison.note}</div>` : '') +
+        (prison.stealth
+          ? `<div class="stealth" style="color:${prison.stealth.color}">${prison.stealth.label}</div>` +
+            `<div class="stealthbar"><div style="width:${Math.round(prison.stealth.level * 100)}%; background:${prison.stealth.color}"></div></div>`
+          : '')
+      : '';
+    const coop = this.root.classList.contains('coop');
+    this.sense.style.display = coop && own ? '' : 'none';
+    if (coop) this.setHTML(this.sense, own);
     if (prison) {
       this.showGoals(
         prison.title,
         prison.next ?? prison.objectives.filter((o) => !o.done && !o.optional).map((o) => o.label),
-          (prison.note ? `<div class="note">${prison.note}</div>` : '') +
-          (prison.stealth
-            ? `<div style="margin-top:6px; font-size:11px; letter-spacing:0.1em; color:${prison.stealth.color}">${prison.stealth.label}</div>` +
-              `<div style="height:7px; background:rgba(255,255,255,0.16); border-radius:4px; overflow:hidden"><div style="height:100%; width:${Math.round(prison.stealth.level * 100)}%; background:${prison.stealth.color}"></div></div>`
-            : ''),
+        coop ? '' : own,
       );
       this.checklist.style.display = 'none';
     } else if (state.zombies) {

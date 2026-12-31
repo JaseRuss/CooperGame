@@ -10,6 +10,8 @@ const CALL_RADIUS = 26;
 const WALK = 1.4;
 const RUN = 3.4;
 const FIRE_EVERY = 1.35;
+/** Players this close (m) are in the same trouble. */
+const TOGETHER = 40;
 /** An alerted soldier closes to this far from what he's shooting at, then stands and fires. */
 const ENGAGE = 17;
 const FIRE_RANGE = 34;
@@ -88,6 +90,13 @@ export class Enemies {
   /** Soldiers on the alert right now. */
   get alerted(): number {
     return this.list.filter((b) => b.t.active && b.alert > 0).length;
+  }
+
+  /** How many of those are over this player and not their `partner`: by where they're looking, or for both if the two are together. */
+  alertedOver(me: THREE.Vector3, partner: THREE.Vector3 | null): number {
+    if (!partner) return this.alerted;
+    const from = (at: THREE.Vector3, p: THREE.Vector3) => Math.hypot(at.x - p.x, at.z - p.z);
+    return this.list.filter((b) => b.t.active && b.alert > 0 && (!b.last || from(b.last, me) < from(b.last, partner) + TOGETHER)).length;
   }
 
   update(dt: number, battle: Battle): void {

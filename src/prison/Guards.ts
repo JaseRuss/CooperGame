@@ -5,6 +5,7 @@ import { createJammedTag } from '../combat/JamCannon';
 import { ARMY_TAN, plastic } from '../utils/plastic';
 import type { GuardPost } from './Facility';
 import type { NavGraph } from './NavGraph';
+import type { Who } from '../look/outfit';
 import { ENEMY_GROUPS, WALLS_ONLY } from './groups';
 
 const RADIUS = 0.3;
@@ -76,8 +77,8 @@ export interface GuardWorld {
   /** Where the player's feet are, or null when he can't be seen (down, mid-climb). */
   player: THREE.Vector3 | null;
   sneaking: boolean;
-  /** Each visible player is checked independently for suspicion and stealth. */
-  players?: { position: THREE.Vector3; sneaking: boolean }[];
+  /** Each visible player is checked independently for suspicion and stealth. `position` is the same vector as in `targets`. */
+  players?: { position: THREE.Vector3; sneaking: boolean; who: Who }[];
   /** Who an alarmed guard can shoot at: the player and the squad. */
   targets: THREE.Vector3[];
   /** A clear line between two points (walls and bars, not people). */
@@ -112,6 +113,9 @@ export class Guard {
   returning = false;
   /** Sees the player this very moment (inside the cone and in the clear). */
   seeing = false;
+  /** Which players he sees, and which he's after (null: he doesn't know). Only their stealth meters go by these. */
+  readonly inSight: [boolean, boolean] = [false, false];
+  after: Who | null = null;
   /** How fast suspicion climbs while he can see the player (set when he spots him). */
   suspicionRate = 0;
   readonly sight: number;
@@ -288,6 +292,22 @@ export class Guards {
     return worst;
   }
 
+  /**
+   * How many are on to one of two players, and how sure the most suspicious of them is: only those who can see
+   * that one, or are after them. `null` is for when there's only the one player: all the guards.
+   */
+  readingFor(who: Who | null): { alarmed: number; suspicion: number } {
+    if (who === null) return { alarmed: this.alarmed, suspicion: this.suspicion };
+    let alarmed = 0;
+    let suspicion = 0;
+    for (const g of this.list) {
+      if (g.state !== 'active' || !g.root.visible || !(g.inSight[who] || g.after === who || g.after === null)) continue;
+      if (g.alert === 'alarmed') alarmed++;
+      suspicion = Math.max(suspicion, g.alert === 'alarmed' ? 1 : g.suspicion);
+    }
+    return { alarmed, suspicion };
+  }
+
   /** Some guard has a bead on the player this second. */
   get anySeeing(): boolean {
     return this.list.some((g) => g.state === 'active' && g.root.visible && g.seeing);
@@ -374,6 +394,8 @@ export class Guards {
       g.alert = 'calm';
       g.suspicion = 0;
       g.seeing = false;
+      g.inSight[0] = g.inSight[1] = false;
+      g.after = null;
       g.target = null;
       g.route = [];
       g.stuckFor = 0;
@@ -391,8 +413,9 @@ export class Guards {
   }
 
   /** Somebody shot (or jammed) this guard: he's on to the player, wherever he is. */
-  provoke(g: Guard, at: THREE.Vector3): void {
+  provoke(g: Guard, at: THREE.Vector3, who: Who): void {
     if (g.state !== 'active') return;
+    g.after = who;
     g.lastKnown = at.clone();
     this.raise(g, at);
   }
@@ -429,6 +452,7 @@ export class Guards {
       if (Math.hypot(o.pos.x - g.pos.x, o.pos.z - g.pos.z) > ALERT_RADIUS) continue;
       o.lastKnown = at.clone();
       o.suspicion = Math.max(o.suspicion, 0.6);
+      o.after = g.after;
       this.search(o, at, SEARCH_TIME + 4);
     }
   }
@@ -468,7 +492,8 @@ export class Guards {
     if (g.scanTimer <= 0) {
       g.scanTimer = SCAN_EVERY;
       g.seeing = false;
-      const players = w.players ?? (w.player ? [{ position: w.player, sneaking: w.sneaking }] : []);
+      g.inSight[0] = g.inSight[1] = false;
+      const players = w.players ?? (w.player ? [{ position: w.player, sneaking: w.sneaking, who: 0 as Who }] : []);
       let highestRate = 0;
       for (const player of players) {
         const p = player.position;
@@ -483,11 +508,13 @@ export class Guards {
         eye.copy(g.pos).setY(g.pos.y + EYE);
         if (!w.sees(eye, aim0.copy(p).setY(p.y + 1.2))) continue;
         g.seeing = true;
+        g.inSight[player.who] = true;
         const rate = (0.5 + 1.5 * (1 - Math.min(1, d / reach))) * (player.sneaking ? 0.75 : 1);
         if (rate >= highestRate) {
           highestRate = rate;
           g.lastKnown = (g.lastKnown ?? new THREE.Vector3()).copy(p);
           g.suspicionRate = rate;
+          g.after = player.who;
         }
       }
     }
@@ -567,6 +594,7 @@ export class Guards {
       if (best) {
         g.alertLeft = ALARM_TIME;
         g.lastKnown = (g.lastKnown ?? new THREE.Vector3()).copy(best);
+        g.after = w.players?.find((p) => p.position === best)?.who ?? g.after; // (or it's one of the squad)
       }
     }
     const t = g.target;

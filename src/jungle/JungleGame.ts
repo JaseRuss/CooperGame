@@ -195,6 +195,8 @@ export class JungleGame {
   /** The cutscene of an ammo dump going up, while it runs. */
   private cut: { t: number; outpost: Outpost; angle: number } | null = null;
   private player!: PlayerSoldier;
+  /** Player 1, whoever `player` is just now. */
+  private playerOne!: PlayerSoldier;
   private player2: PlayerSoldier | null = null;
   private cam!: ShoulderCam;
   private cam2!: ShoulderCam;
@@ -359,7 +361,7 @@ export class JungleGame {
     this.scene.background = this.weather.skyColor;
 
     // The player and his squad.
-    this.player = new PlayerSoldier(this.world, START.x, START.z, START.yaw);
+    this.player = this.playerOne = new PlayerSoldier(this.world, START.x, START.z, START.yaw);
     this.scene.add(this.player.root);
     this.cam = new ShoulderCam(this.camera, this.world);
     if (this.settings.player2Controller !== -2) {
@@ -1210,7 +1212,8 @@ export class JungleGame {
     const standing = this.squad.standing;
     const status = [`Squad ${standing} / ${this.squad.list.length}${this.squad.holding ? ' (HOLDING)' : ''}  ·  Trees felled ${this.forest.fallen}`];
     if (this.weather.raining) status.push(`STORM: you can see about ${this.weather.seeMetres} m`);
-    const alerted = this.enemies.alerted;
+    const partner = this.player === this.player2 ? this.playerOne : this.player2;
+    const alerted = this.enemies.alertedOver(p, partner?.position ?? null);
     return {
       title: 'JUNGLE PATROL',
       objectives: this.objectives(),

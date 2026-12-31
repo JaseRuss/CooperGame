@@ -1460,7 +1460,7 @@ export class TownGame {
     const patrols = this.standing(this.patrolMen);
     status.push(`${k.gun === 'rifle' ? 'Assault rifle' : 'Pistol'}${k.armour ? ' · body armour' : ''}  ·  ${patrols ? `${patrols} patrolling the streets` : 'Streets clear of patrols'}`);
     if (street) status.push(street);
-    const alerted = this.enemies.alerted;
+    const alerted = this.enemies.alertedOver(p, mate?.position ?? null);
     return {
       title: TITLE,
       objectives: this.objectives(),

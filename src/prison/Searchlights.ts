@@ -23,6 +23,8 @@ interface Light {
   readonly beam: THREE.Mesh;
   readonly pool: THREE.Mesh;
   readonly light: THREE.SpotLight;
+  /** Which players were in it last. */
+  readonly caught: [boolean, boolean];
 }
 
 /** Shared, so nothing here is disposed. */
@@ -38,6 +40,8 @@ export class Searchlights {
   readonly group = new THREE.Group();
   private readonly lights: Light[] = [];
   private active = true;
+  /** How far the lights have got with spotting each player (0 to 1). The alarm goes by `update`, whichever of them it is. */
+  readonly on: [number, number] = [0, 0];
   /** Low graphics: the beams are drawn, but there are no real lights (each one costs every pixel on screen). */
   private lite = false;
   private readonly to = new THREE.Vector3();
@@ -62,7 +66,7 @@ export class Searchlights {
         const b = spot.path[(i + 1) % spot.path.length];
         loop += Math.hypot(b.x - a.x, b.z - a.z);
       }
-      this.lights.push({ spot, along: Math.random() * loop, loop, aim: new THREE.Vector3(), lamp, housing, beam, pool, light });
+      this.lights.push({ spot, along: Math.random() * loop, loop, aim: new THREE.Vector3(), lamp, housing, beam, pool, light, caught: [false, false] });
     }
     this.group.visible = false;
   }
@@ -87,7 +91,8 @@ export class Searchlights {
    * Sweeps the beams. `player` is where the player's feet are; returns how close he is to being
    * spotted (0 safe, 1 spotted: the alarm goes).
    */
-  update(dt: number, player: THREE.Vector3, onRoof: boolean, additional: { position: THREE.Vector3; onRoof: boolean }[] = []): number {
+  update(dt: number, player: THREE.Vector3, onRoof: boolean, second: { position: THREE.Vector3; onRoof: boolean } | null = null): number {
+    this.on[0] = this.on[1] = 0;
     if (!this.active) return 0;
     let worst = 0;
     for (const l of this.lights) {
@@ -102,10 +107,13 @@ export class Searchlights {
       l.housing.lookAt(l.aim);
       l.light.target.position.copy(l.aim);
 
-      let inPool = onRoof && Math.hypot(player.x - l.aim.x, player.z - l.aim.z) < RADIUS && this.seen(l.lamp, player);
-      for (const target of additional) {
-        if (inPool) break;
-        inPool = target.onRoof && Math.hypot(target.position.x - l.aim.x, target.position.z - l.aim.z) < RADIUS && this.seen(l.lamp, target.position);
+      const caught = (at: THREE.Vector3) => Math.hypot(at.x - l.aim.x, at.z - l.aim.z) < RADIUS && this.seen(l.lamp, at);
+      const one = onRoof && caught(player);
+      const two = !!second?.onRoof && caught(second.position);
+      const inPool = one || two;
+      if (inPool) {
+        l.caught[0] = one;
+        l.caught[1] = two;
       }
       const was = l.pool.userData.seen ?? 0;
       const seen = inPool ? Math.min(1, was + dt / GRACE) : Math.max(0, was - dt * 2);
@@ -114,6 +122,7 @@ export class Searchlights {
       (l.pool.material as THREE.MeshBasicMaterial).color.copy(tint);
       (l.beam.material as THREE.MeshBasicMaterial).color.copy(tint);
       worst = Math.max(worst, seen);
+      for (const who of [0, 1] as const) if (l.caught[who]) this.on[who] = Math.max(this.on[who], seen);
     }
     return worst;
   }
