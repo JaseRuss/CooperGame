@@ -211,25 +211,31 @@ export function createPoseFigure(color: number, pose: Pose, space = false): THRE
   return mesh;
 }
 
-/** Just the geometry of an army man in a pose, shared by everyone in it: for changing a soldier from one pose to another. */
-export function figureGeometry(color: number, pose: Pose, space = false): THREE.BufferGeometry {
-  const key = `${pose}${space ? '-space' : ''}`;
+/**
+ * Just the geometry of an army man in a pose, shared by everyone in it: for changing a soldier from one pose to another.
+ * `under` is what's on his head: his helmet, with a Santa hat on it at Christmas, or `bare` to go under something from the Toy Box.
+ */
+export function figureGeometry(color: number, pose: Pose, space = false, under: 'santa' | 'helmet' | 'bare' = 'santa'): THREE.BufferGeometry {
+  const bare = under === 'bare' && !space;
+  const key = `${pose}${space ? '-space' : bare ? '-bare' : ''}`;
   let geo = poseGeometries.get(key);
   if (!geo) {
-    if (!space && (pose === 'stand' || pose === 'kneel')) geo = FIGURES[pose === 'kneel' ? 1 : 0];
+    if (!space && !bare && (pose === 'stand' || pose === 'kneel')) geo = FIGURES[pose === 'kneel' ? 1 : 0];
     else {
+      const hat = bare ? 'cap' : 'helmet';
       const make = () => {
-        if (pose === 'kneel') return kneelingFigure(space);
+        if (pose === 'kneel') return kneelingFigure(space, hat);
         if (pose === 'cheer') return cheeringFigure(space);
-        if (pose === 'charge') return chargingFigure();
+        if (pose === 'charge') return chargingFigure(hat);
         if (pose === 'officer') return standingFigure('pistol', false, 'cap');
         if (pose === 'officerKneel') return kneelingFigure(false, 'cap', 'pistol');
-        return standingFigure(pose === 'stand' ? 'rifle' : pose, space);
+        return standingFigure(pose === 'stand' ? 'rifle' : pose, space, hat);
       };
       geo = figure(make);
     }
     poseGeometries.set(key, geo);
   }
+  if (under !== 'santa') return geo;
   return dressed(geo, color, HIPS[pose === 'kneel' || pose === 'officerKneel' ? 1 : 0], space ? 'bubble' : 'helmet');
 }
 

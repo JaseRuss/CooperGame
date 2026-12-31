@@ -1,3 +1,4 @@
+import { award } from '../core/medals';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { lightColumn } from '../look/lights';
@@ -399,7 +400,7 @@ export class TrenchGame {
     this.player.teleport(RESPAWN.x, RESPAWN.z, RESPAWN.yaw, heightAt(RESPAWN.x, RESPAWN.z));
     this.scene.add(this.player.root);
     this.cam = new ShoulderCam(this.camera, this.world, CAMERA_GAP);
-    this.player2 = this.settings.player2Controller === -2 ? null : new PlayerSoldier(this.world, RESPAWN.x + 1.8, RESPAWN.z, RESPAWN.yaw);
+    this.player2 = this.settings.player2Controller === -2 ? null : new PlayerSoldier(this.world, RESPAWN.x + 1.8, RESPAWN.z, RESPAWN.yaw, 1);
     if (this.player2) {
       this.player2.regenerates = false;
       this.player2.teleport(RESPAWN.x + 1.8, RESPAWN.z, RESPAWN.yaw, heightAt(RESPAWN.x + 1.8, RESPAWN.z));
@@ -507,7 +508,7 @@ export class TrenchGame {
     if (!this.player || !this.world) return;
     const enabled = this.settings.player2Controller !== -2;
     if (enabled && !this.player2) {
-      this.player2 = new PlayerSoldier(this.world, this.player.position.x, this.player.position.z, this.player.yaw);
+      this.player2 = new PlayerSoldier(this.world, this.player.position.x, this.player.position.z, this.player.yaw, 1);
       this.player2.regenerates = false;
       // Right where the first player is (there may be no room beside him in a trench): they walk through each other.
       this.player2.teleport(this.player.position.x, this.player.position.z, this.player.yaw, this.player.position.y);
@@ -646,6 +647,7 @@ export class TrenchGame {
     }
     this.phase = 'won';
     this.victoryAt = this.time;
+    award('win-8');
     this.announceVictory("Their trench is ours! All five of their officers are down.", NEXT ? '' : 'Pick another level from the pause menu (Start / M)');
     this.sound.music.fanfare();
     this.scoped = false;
@@ -958,6 +960,7 @@ export class TrenchGame {
   private fireGun(): void {
     if (this.gunShells <= 0) return;
     this.gunShells--;
+    award('big-gun');
     this.cooldown = 1.6;
     const muzzle = new THREE.Vector3(0, 0, -GUN_MUZZLE).applyEuler(new THREE.Euler(this.gunBarrel.rotation.x, this.gunYaw, 0, 'YXZ')).add(GUN).setY(GUN.y + GUN_PIVOT_Y + GUN_MUZZLE * Math.sin(this.gunBarrel.rotation.x));
     this.gunKick = 1;
@@ -1826,15 +1829,7 @@ export class TrenchGame {
     const kbMenu = this.input.keyboardMenu();
     input.mapTogglePressed ||= kbMenu.mapTogglePressed;
     if (this.hud.paused) {
-      this.hud.handleMenu({
-        up: input.menu.up || kbMenu.menu.up || !!input2?.menu.up,
-        down: input.menu.down || kbMenu.menu.down || !!input2?.menu.down,
-        left: input.menu.left || kbMenu.menu.left || !!input2?.menu.left,
-        right: input.menu.right || kbMenu.menu.right || !!input2?.menu.right,
-        confirm: input.menu.confirm || kbMenu.menu.confirm || !!input2?.menu.confirm,
-        back: input.menu.back || kbMenu.menu.back || !!input2?.menu.back,
-        options: input.menu.options || kbMenu.menu.options || !!input2?.menu.options,
-      });
+      this.hud.handleMenu(input.menu, input2?.menu, kbMenu.menu, p2Index === -1);
       if ((input.mapTogglePressed || input2?.mapTogglePressed) && this.hud.paused) this.hud.toggleBigMap();
       this.hud.update(this.hudState(input));
       if (input2 && this.player2) this.withPlayer2(() => this.hud2.update(this.hudState(input2)));

@@ -1,15 +1,16 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ball, chestOf, headOf, pad, shape, sweep, v3, wear, type Ring, type V } from '../entities/armyMen';
+import { ball, helmetCover, pad, shape, sweep, v3, wear, type Ring, type V } from '../entities/armyMen';
+import { greatHelm } from '../entities/knights';
 import { cord, insideOut, sheet } from '../utils/shapes';
 import { CHRISTMAS } from '../core/season';
-import { ARMY_GREEN, plastic } from '../utils/plastic';
+import { ARMY_GREEN, plastic, shade } from '../utils/plastic';
 import { shining } from './lights';
 import { paintable, plainSkyInGlass } from './shader';
 
 /**
- * The Toy Box: hats for the player's soldier, and other plastics to cast him in. (Nothing in the
- * game uses these yet: see docs/plans/meta-progression.md.)
+ * The Toy Box: hats for the player's soldier, and other plastics to cast him in. How they're won is
+ * in `src/core/medals.ts`, and how they're put on him in `outfit.ts`.
  *
  * You see your own man from behind and a little to the right, so that's the side each of these has
  * to be recognisable from. They're measured from the middle of the head, facing -Z, or for what goes
@@ -25,26 +26,53 @@ export interface Toy {
   link?: (head: THREE.Matrix4, chest: THREE.Matrix4) => THREE.Mesh;
   /** He keeps his helmet on under it. */
   overHelmet?: boolean;
+  /** And at Christmas his Santa hat goes on over it. */
+  underSanta?: boolean;
 }
 
-/** Puts a toy on a figure, in whatever pose it's in. Do it again when the pose changes. */
-export function dressUp(figure: THREE.Mesh, toy: Toy): void {
-  const [head, chest] = [headOf(figure.geometry), chestOf(figure.geometry)];
-  if (!head || !chest) return;
-  wear(toy.head, head);
-  figure.add(toy.head);
-  if (toy.chest) {
-    wear(toy.chest, chest);
-    figure.add(toy.chest);
+/** One of each hat, made when it's first wanted: everyone who wears it shares its shapes. */
+const made = new Map<ToyName, Toy>();
+function toy(name: ToyName): Toy {
+  let t = made.get(name);
+  if (!t) made.set(name, (t = TOYS[name]()));
+  return t;
+}
+/** What everybody's got on. */
+const wearing = new WeakMap<THREE.Object3D, { name: ToyName; head: THREE.Group; chest?: THREE.Group; link?: THREE.Mesh }>();
+/** The pieces of whatever hat somebody's got on. */
+export function hatOn(figure: THREE.Object3D): THREE.Object3D[] {
+  const on = wearing.get(figure);
+  return on ? [on.head, on.chest, on.link].filter((p) => p !== undefined) : [];
+}
+/** Whether he keeps his helmet on under a hat, and at Christmas his Santa hat on top. */
+export const worn = (name: ToyName): Pick<Toy, 'overHelmet' | 'underSanta'> => toy(name);
+
+/**
+ * Puts a hat on somebody (or takes it off: null), given where his head and chest are. Do it again when
+ * he changes pose: it only moves what's on him already.
+ */
+export function dressUp(figure: THREE.Object3D, name: ToyName | null, head: THREE.Matrix4 | undefined, chest: THREE.Matrix4 | undefined): void {
+  let on = wearing.get(figure);
+  if (on && on.name !== name) {
+    for (const part of [on.head, on.chest, on.link]) part?.removeFromParent();
+    wearing.delete(figure);
+    on = undefined;
   }
-  figure.getObjectByName(LINK)?.removeFromParent();
-  if (toy.link) {
-    const link = toy.link(head, chest);
-    link.name = LINK;
-    figure.add(link);
+  if (!name || !head || !chest) return;
+  if (!on) {
+    const t = toy(name);
+    wearing.set(figure, (on = { name, head: t.head.clone(), chest: t.chest?.clone() }));
+    figure.add(on.head);
+    if (on.chest) figure.add(on.chest);
+  }
+  wear(on.head, head);
+  if (on.chest) wear(on.chest, chest);
+  const link = toy(name).link?.(head, chest);
+  if (link && on.link?.geometry !== link.geometry) {
+    on.link?.removeFromParent();
+    figure.add((on.link = link.clone()));
   }
 }
-const LINK = 'toy link';
 
 // ---------- making them ----------
 
@@ -237,7 +265,7 @@ export function crown(): Toy {
     metal.push(new THREE.TorusGeometry(0.021, 0.005, 5, 12).rotateY(Math.PI - a).translate(...spot(a, 0.128, 0.002).toArray()));
     jewels.push(dyed(ball(0.02, v3(0, 0, 0), 1, 1.15, 0.6, 8).rotateY(Math.PI - a).translate(...spot(a, 0.128, 0.007).toArray()), colors[i % 4]));
   }
-  const head = group(mesh(metal, goldPlastic()), mesh(jewels, PAINTED));
+  const head = group(mesh(metal, goldPlastic(1)), mesh(jewels, PAINTED));
   head.rotation.set(0.05, 0, -0.07);
   return { head: group(head) };
 }
@@ -482,8 +510,9 @@ export function cupcake(): Toy {
   return { head: group(mesh(parts, PAINTED)) };
 }
 
-/** Uncle Steven's: half a football for a hat, and a bar scarf thrown over his shoulder and down his pack. */
-export function footballFan(home = 0x15171b, away = 0xf6f6f2): Toy {
+/** Uncle Steven's: half a football for a hat, and a bar scarf thrown over his shoulder and down his pack, in Falkirk's navy, white and red. */
+export function footballFan(): Toy {
+  const [navy, white, red] = [0x16244f, 0xf6f6f2, 0xc8102e];
   // Each side of a twenty-sided ball in six: its panels' edges then fall along the triangles' own.
   const f = 6;
   const g = new THREE.IcosahedronGeometry(1, f - 1);
@@ -538,12 +567,12 @@ export function footballFan(home = 0x15171b, away = 0xf6f6f2): Toy {
   shell.computeVertexNormals();
   const [rw, rd, ry] = [0.176 * Math.sqrt(1 - bottom * bottom), 0.192 * Math.sqrt(1 - bottom * bottom), 0.075 + bottom * 0.168];
   const lip = new THREE.TorusGeometry(1, 0.045, 6, 36).rotateX(Math.PI / 2).scale(rw, 0.2, rd).translate(0, ry, 0.012);
-  const head = group(mesh([dyed(shell, (face) => (colors[face] ? 0x17181b : 0xf8f8f4)), dyed(lip, 0x17181b)], PAINTED));
+  const head = group(mesh([dyed(shell, (face) => (colors[face] ? navy : 0xf8f8f4)), dyed(lip, red)], PAINTED));
 
   // The scarf, in bars, twice round his neck: one end over his shoulder and down the back of his pack.
   const bars = (rings: Ring[], side: V, long: number): THREE.BufferGeometry => {
     const segs = 8;
-    return dyed(sweep(rings, segs, side, [0, 0], 4), (face) => (Math.floor(Math.floor(face / (segs * 2)) / long) % 2 ? home : away));
+    return dyed(sweep(rings, segs, side, [0, 0], 4), (face) => (Math.floor(Math.floor(face / (segs * 2)) / long) % 2 ? navy : white));
   };
   const neck: Ring[] = [];
   for (let i = 0; i <= 48; i++) {
@@ -558,7 +587,7 @@ export function footballFan(home = 0x15171b, away = 0xf6f6f2): Toy {
   const front = [v3(-0.05, 0.225, -0.1), v3(-0.075, 0.16, -0.165), v3(-0.08, 0.05, -0.196), v3(-0.08, -0.06, -0.19)];
   const parts = [bars(neck, v3(0, 1, 0), 4), bars(fall(back, 28), v3(1, 0, 0), 4), bars(fall(front, 16), v3(1, 0, 0), 4)];
   for (const end of [back[back.length - 1], front[front.length - 1]]) {
-    for (let i = 0; i < 8; i++) parts.push(dyed(new THREE.CylinderGeometry(0.0062, 0.0045, 0.045, 5).translate(end.x - 0.05 + i * 0.0143, end.y - 0.022, end.z), i % 2 ? home : away));
+    for (let i = 0; i < 8; i++) parts.push(dyed(new THREE.CylinderGeometry(0.0062, 0.0045, 0.045, 5).translate(end.x - 0.05 + i * 0.0143, end.y - 0.022, end.z), red));
   }
   return { head, chest: group(mesh(parts, WOOLLY)) };
 }
@@ -808,8 +837,113 @@ export function mortarboard(): Toy {
   return { head: group(head) };
 }
 
-/** Every hat, by the name it's saved under. */
-export const TOYS = { crown, heartBoppers, chefsHat, dinosaurHood, bobbleHat, flatCap, cupcake, footballFan, tinHat, gasMask, tartanBunnet, saucer, mortarboard } as const;
+/** A knight's great helm, all steel and brass, with a red plume down the back: nobody on the other side has one of those. */
+export function knightsHelm(): Toy {
+  const [steel, brass] = [0xa3adb6, 0xd9a02c];
+  const parts = greatHelm().map((g, i) => dyed(g, i >= 1 && i <= 3 ? brass : steel));
+  // The dark of the slits, between the two bars.
+  parts.push(dyed(sweep(Array.from({ length: 13 }, (_, i) => {
+    const a = -1.2 + (i / 12) * 2.4;
+    return [v3(Math.sin(a) * 0.1295, 0.018, -Math.cos(a) * 0.1505), 0.011, 0.005] as Ring;
+  }), 5, v3(0, 1, 0), [0.2, 0.2], 3), 0x0c0d10));
+  const socket = v3(0, 0.15, 0.03);
+  parts.push(dyed(new THREE.CylinderGeometry(0.016, 0.024, 0.05, 12).translate(socket.x, socket.y + 0.015, socket.z), brass));
+  // Feathers: one long one down his back between two shorter, each a flat blade with a notched edge.
+  const reds = [0xc8102e, 0xa50d25];
+  [[0, 0, 1], [-0.55, 0.012, 0.82], [0.55, 0.012, 0.82], [-0.26, -0.008, 0.93], [0.26, -0.008, 0.93]].forEach(([lean, down, long], k) => {
+    const line = [v3(0, 0.03, 0), v3(0, 0.15, 0.01), v3(0, 0.222, 0.075), v3(0, 0.205, 0.165), v3(0, 0.1, 0.235), v3(0, -0.03, 0.262)].map((p) => {
+      p.multiplyScalar(long).applyAxisAngle(v3(0, 0, 1), lean * 0.42 * Math.min(1, p.length() * 5));
+      return p.add(socket).setY(p.y - down);
+    });
+    const path = new THREE.CatmullRomCurve3(line);
+    const n = 34;
+    parts.push(dyed(sweep(Array.from({ length: n + 1 }, (_, i) => {
+      const t = i / n;
+      const wide = 0.012 + 0.034 * Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.5) * (1 - Math.max(0, t - 0.8) * 3.6);
+      return [path.getPointAt(t), wide * (i % 2 ? 1 : 0.84), 0.011] as Ring;
+    }), 6, v3(1, 0, 0), [0.3, 0.6]), reds[k % 2]));
+  });
+  const head = group(mesh(parts, PAINTED));
+  head.scale.set(1.03, 1.08, 1.03); // (room for his hair)
+  return { head: group(head) };
+}
+
+/** A moonwalker's helmet with a gold visor, and the pack that keeps him breathing. */
+export function spaceHelmet(): Toy {
+  const [white, grey, orange] = [0xf2f2ee, 0x8d949c, 0xe8691c];
+  const parts = [
+    dyed(new THREE.SphereGeometry(0.212, 32, 22).scale(1, 0.98, 1.04).translate(0, 0.028, 0.014), white),
+    // The visor, in a frame that stands proud of the shell.
+    dyed(new THREE.SphereGeometry(0.186, 28, 18).scale(1, 0.74, 0.9).translate(0, 0.035, -0.078), 0xf0a818),
+    dyed(new THREE.TorusGeometry(1, 0.075, 8, 40).scale(0.182, 0.14, 0.2).translate(0, 0.034, -0.108), grey),
+    dyed(new THREE.TorusGeometry(0.142, 0.024, 8, 32).rotateX(Math.PI / 2).translate(0, -0.158, 0.014), grey),
+    // Red stripes, as the commander of each landing had, so you could tell who was who.
+    ...[-1, 1].map((s) => dyed(new THREE.TorusGeometry(0.2115, 0.0075, 5, 40, Math.PI).rotateY(Math.PI / 2).scale(1, 0.98, 1.04).translate(0, 0.03, 0.014).rotateZ(s * 0.13), 0xd2232a)),
+    dyed(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 16).rotateZ(Math.PI / 2).translate(0.208, 0.03, 0.02), grey),
+    dyed(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 16).rotateZ(Math.PI / 2).translate(-0.208, 0.03, 0.02), grey),
+    dyed(new THREE.CylinderGeometry(0.006, 0.006, 0.17, 6).translate(0.205, 0.15, 0.05), grey),
+    dyed(ball(0.017, v3(0.205, 0.24, 0.05), 1, 1, 1, 10), orange),
+  ];
+  // The pack goes over his own.
+  const [z, y] = [0.31, 0.02];
+  const pack = [
+    dyed(pad(0.4, 0.5, 0.22, 0, y, z), white),
+    dyed(pad(0.3, 0.09, 0.16, 0, y + 0.275, z), white),
+    dyed(pad(0.41, 0.03, 0.2, 0, y + 0.12, z + 0.014), grey),
+    dyed(pad(0.13, 0.085, 0.02, 0.09, y + 0.02, z + 0.112), 0x2c5fc0),
+    ...[-0.115, -0.045].map((x, i) => dyed(new THREE.CylinderGeometry(0.021, 0.021, 0.025, 12).rotateX(Math.PI / 2).translate(x, y + 0.02, z + 0.112), i ? 0xd2232a : orange)),
+    dyed(new THREE.CapsuleGeometry(0.056, 0.17, 5, 14).rotateZ(Math.PI / 2).translate(0, y - 0.15, z + 0.095), grey),
+    ...[-1, 1].map((s) => dyed(cord([[s * 0.12, y + 0.29, z], [s * 0.17, y + 0.33, z - 0.13], [s * 0.15, 0.27, 0.06], [s * 0.13, 0.215, -0.02]], 0.017, 16, 8), grey)),
+  ];
+  return { head: group(mesh(parts, PAINTED)), chest: group(mesh(pack, PAINTED)) };
+}
+
+/** The prison jailers' tall hat, with a buckle on the band and the keys to every cell hung on the back. */
+export function jailersHat(): Toy {
+  const [felt, band, brass, iron] = [0x2b2622, 0x7a1f1f, 0xd9a02c, 0xc9ced4];
+  const rows: Row[] = [
+    [0.052, 0.116, 0.134], [0.05, 0.17, 0.186], [0.046, 0.222, 0.236], [0.05, 0.231, 0.245], [0.058, 0.231, 0.245], [0.063, 0.222, 0.236], [0.064, 0.17, 0.186],
+    [0.072, 0.142, 0.158], [0.13, 0.133, 0.149], [0.22, 0.122, 0.137], [0.31, 0.113, 0.127], [0.356, 0.109, 0.123], [0.371, 0.1, 0.113], [0.374, 0.05, 0.057],
+  ];
+  const at = (a: number, i: number) => {
+    const [y, w, d] = rows[i];
+    const brim = THREE.MathUtils.clamp((w - 0.15) / 0.08, 0, 1);
+    return round(a, [y + brim * (0.03 * Math.sin(a) ** 2 - 0.016 * Math.cos(a) ** 2), w, d]);
+  };
+  const parts = [dyed(wrap(40, rows.length, at, v3(0, 0.372, 0.014)), felt)];
+  const belt: Row[] = [[0.078, 0.1425, 0.1585], [0.081, 0.146, 0.162], [0.122, 0.1405, 0.1565], [0.125, 0.136, 0.152]];
+  parts.push(dyed(wrap(40, belt.length, (a, i) => round(a, belt[i])), band));
+  const buckle = (z: number, turn: number) => {
+    for (const [w, h, x, y] of [[0.07, 0.013, 0, 0.0265], [0.07, 0.013, 0, -0.0265], [0.013, 0.066, 0.0285, 0], [0.013, 0.066, -0.0285, 0]]) parts.push(dyed(pad(w, h, 0.013, x, y, 0).rotateX(turn).translate(0, 0.101, z), brass));
+  };
+  buckle(-0.149, -0.06);
+  // The keys: a ring through a loop on the band, with three big ones fanned out on it, hanging over the brim.
+  const ring = v3(0, 0.062, 0.196);
+  parts.push(dyed(new THREE.TorusGeometry(0.046, 0.0075, 7, 26).rotateX(-0.42).translate(ring.x, ring.y, ring.z), iron));
+  parts.push(dyed(pad(0.026, 0.05, 0.016, 0, 0.1, 0.177), brass));
+  [-0.62, 0.02, 0.6].forEach((fan, i) => {
+    const long = 0.16 + (i % 2) * 0.03;
+    const key = [
+      new THREE.TorusGeometry(0.027, 0.0085, 6, 18).scale(1, 0.85, 1).translate(0, -0.018, 0),
+      new THREE.CylinderGeometry(0.0085, 0.0085, long, 8).translate(0, -0.038 - long / 2, 0),
+      ball(0.0135, v3(0, -0.05, 0), 1, 0.7, 1, 8),
+      pad(0.042, 0.016, 0.012, 0.022, -0.038 - long + 0.012, 0),
+      pad(0.034, 0.016, 0.012, 0.018, -0.038 - long + 0.042, 0),
+    ];
+    for (const g of key) parts.push(dyed(g.rotateZ(fan).rotateX(-0.1).translate(ring.x + Math.sin(fan) * 0.03, ring.y - 0.034, ring.z + 0.034 + i * 0.009), i === 1 ? brass : iron));
+  });
+  const head = group(mesh(parts, PAINTED));
+  head.rotation.x = -0.05;
+  return { head: group(head) };
+}
+
+/** What player 2 starts in: a bright cover stretched over his helmet, so the two of you never look the same. */
+export function orangeCover(): Toy {
+  return { head: group(mesh([dyed(helmetCover(), 0xee6a12)], PAINTED)), overHelmet: true, underSanta: true };
+}
+
+/** Every hat, by the name it's saved under: never change or reuse one of those. */
+export const TOYS = { orangeCover, knightsHelm, spaceHelmet, jailersHat, crown, heartBoppers, chefsHat, dinosaurHood, bobbleHat, flatCap, cupcake, footballFan, tinHat, gasMask, tartanBunnet, saucer, mortarboard } as const;
 export type ToyName = keyof typeof TOYS;
 
 // ---------- other plastics ----------
@@ -838,13 +972,24 @@ function finished(name: string, mat: THREE.MeshPhysicalMaterial, change: (shader
   return mat;
 }
 
-let gold: THREE.MeshPhysicalMaterial | null = null;
+/** One of each finish for every shade it's wanted in: `shade` is how much lighter or darker than the army's green the part it's for was. */
+const finishes = new Map<string, THREE.MeshPhysicalMaterial>();
+function shaded(name: string, shade: number, make: () => THREE.MeshPhysicalMaterial): THREE.MeshPhysicalMaterial {
+  const key = `${name} ${shade.toFixed(2)}`;
+  let mat = finishes.get(key);
+  if (!mat) {
+    finishes.set(key, (mat = make()));
+    mat.color.multiplyScalar(shade);
+  }
+  return mat;
+}
+
 /**
  * Gold: not all metal, as that goes brown under a lamp at night, with nothing bright to
  * reflect; all yellow looks like the tan army.
  */
-export function goldPlastic(): THREE.MeshPhysicalMaterial {
-  return (gold ??= finished('gold', new THREE.MeshPhysicalMaterial({ color: 0xffb526, metalness: 0.7, roughness: 0.24, clearcoat: 0.6, clearcoatRoughness: 0.15 }), (shader) => {
+function goldPlastic(shade: number): THREE.MeshPhysicalMaterial {
+  return shaded('gold', Math.min(1.1, shade ** 0.6), () => finished('gold', new THREE.MeshPhysicalMaterial({ color: 0xffb526, metalness: 0.7, roughness: 0.24, clearcoat: 0.6, clearcoatRoughness: 0.15 }), (shader) => {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n if (PAINTED_ON) metalnessFactor = 0.0;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -854,11 +999,12 @@ export function goldPlastic(): THREE.MeshPhysicalMaterial {
   }));
 }
 
-let camouflage: THREE.MeshPhysicalMaterial | null = null;
-/** Jungle camouflage: brush strokes of brown and black over green and a little sand, painted on the figure so that they go where he goes. */
-export function camouflagePlastic(): THREE.MeshPhysicalMaterial {
-  return (camouflage ??= finished('camouflage', new THREE.MeshPhysicalMaterial({ color: ARMY_GREEN, roughness: 0.5, clearcoat: 0.4, clearcoatRoughness: 0.35 }), (shader) => {
-    shader.vertexShader = `varying vec3 vCamo;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCamo = position;');
+/** Jungle camouflage: brush strokes of brown and black over green and a little sand, painted on the figure so that they go where he goes. A tank's are `broad`. */
+function camouflagePlastic(shade: number, broad: boolean): THREE.MeshPhysicalMaterial {
+  const name = broad ? 'broad camouflage' : 'camouflage';
+  const across = broad ? '0.42' : '1.0';
+  return shaded(name, shade, () => finished(name, new THREE.MeshPhysicalMaterial({ color: ARMY_GREEN, roughness: 0.5, clearcoat: 0.4, clearcoatRoughness: 0.35 }), (shader) => {
+    shader.vertexShader = `varying vec3 vCamo;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>\n vCamo = position * ${across};`);
     shader.fragmentShader = `varying vec3 vCamo;
       float camoHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
       float camoNoise(vec3 x) {
@@ -877,17 +1023,17 @@ export function camouflagePlastic(): THREE.MeshPhysicalMaterial {
       }
       ${shader.fragmentShader}`.replace('#include <color_fragment>', `#include <color_fragment>
       if (!PAINTED_ON) {
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.38, 0.32, 0.14), camoBlotch(vCamo + 31.0, 0.8, 0.68));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.06, 0.028), camoBlotch(vCamo + 11.0, 1.05, 0.56));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.014, 0.01), camoBlotch(vCamo + 53.0, 0.8, 0.63));
+      float camoShade = diffuse.g / ${new THREE.Color(ARMY_GREEN).g.toFixed(4)}; // (darker on the darker parts)
+      diffuseColor.rgb = mix(diffuseColor.rgb, camoShade * vec3(0.38, 0.32, 0.14), camoBlotch(vCamo + 31.0, 0.8, 0.68));
+      diffuseColor.rgb = mix(diffuseColor.rgb, camoShade * vec3(0.115, 0.06, 0.028), camoBlotch(vCamo + 11.0, 1.05, 0.56));
+      diffuseColor.rgb = mix(diffuseColor.rgb, camoShade * vec3(0.012, 0.014, 0.01), camoBlotch(vCamo + 53.0, 0.8, 0.63));
       }`);
   }));
 }
 
-let ghost: THREE.MeshPhysicalMaterial | null = null;
 /** See-through green plastic, clear in the middle and thick at the edges: a deep green, or over pale ground he's the colour of a zombie. Only through `castIn`, or you see all his insides. */
-function ghostPlastic(): THREE.MeshPhysicalMaterial {
-  return (ghost ??= finished('ghost', new THREE.MeshPhysicalMaterial({ color: 0x1f9a2c, transparent: true, opacity: 0.9, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05 }), (shader) => {
+function ghostPlastic(shade: number): THREE.MeshPhysicalMaterial {
+  return shaded('ghost', shade, () => finished('ghost', new THREE.MeshPhysicalMaterial({ color: 0x1f9a2c, transparent: true, opacity: 0.9, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05 }), (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       float edgeOn = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
       diffuseColor.a = PAINTED_ON ? 1.0 : diffuseColor.a * (0.38 + 0.62 * pow(edgeOn, 1.4));`);
@@ -896,24 +1042,65 @@ function ghostPlastic(): THREE.MeshPhysicalMaterial {
 const hollow = new THREE.MeshBasicMaterial({ colorWrite: false });
 const HOLLOW = 'toy hollow';
 
-/** Black, but not so black that he's a hole in the picture at night. */
-const NIGHT_BLACK = 0x393a3d;
+/**
+ * The plain colours. The game tells you who to shoot by colour, so there's nothing here like the tan
+ * or blue army, the red one (who are friends) or the zombies' pale green, yellow and lilac. Black isn't so black
+ * that he's a hole in the picture at night. Like the hats, these names are what's saved.
+ */
+const PLAIN = { green: ARMY_GREEN, black: 0x393a3d, pink: 0xf0489a, orange: 0xee6a12, white: 0xf4f4f0, purple: 0x5e2a9e, chocolate: 0x4f2b18 } as const;
+export type Finish = keyof typeof PLAIN | 'camouflage' | 'gold' | 'ghost';
+export const FINISHES = [...Object.keys(PLAIN), 'camouflage', 'gold', 'ghost'] as Finish[];
 
-export type Finish = 'green' | 'black' | 'camouflage' | 'gold' | 'ghost';
+function finishPlastic(finish: Finish, tone: number, broad: boolean): THREE.MeshPhysicalMaterial {
+  if (finish === 'gold') return goldPlastic(tone);
+  if (finish === 'camouflage') return camouflagePlastic(tone, broad);
+  if (finish === 'ghost') return ghostPlastic(tone);
+  return plastic(tone === 1 ? PLAIN[finish] : shade(PLAIN[finish], tone));
+}
+
+/** Puts a mesh in one of the plastics. */
+function recast(mesh: THREE.Mesh, material: THREE.Material, ghostly: boolean): void {
+  mesh.children.find((c) => c.name === HOLLOW)?.removeFromParent();
+  mesh.material = material;
+  mesh.renderOrder = ghostly ? 2 : 0;
+  if (!ghostly) return;
+  // Only his nearest surface is drawn, not everything inside him, so his depth goes in first.
+  const first = new THREE.Mesh(mesh.geometry, hollow);
+  Object.defineProperty(first, 'geometry', { get: () => mesh.geometry }); // (he changes it as he moves)
+  first.name = HOLLOW;
+  first.renderOrder = 1;
+  mesh.add(first);
+}
+
 /** Casts a figure in another plastic. */
 export function castIn(figure: THREE.Mesh, finish: Finish): void {
-  figure.getObjectByName(HOLLOW)?.removeFromParent();
-  figure.renderOrder = 0;
-  if (finish === 'ghost') {
-    // Only his nearest surface is drawn, not everything inside him, so his depth goes in first.
-    figure.material = ghostPlastic();
-    figure.renderOrder = 2;
-    const first = new THREE.Mesh(figure.geometry, hollow);
-    Object.defineProperty(first, 'geometry', { get: () => figure.geometry }); // (he changes it as he moves)
-    first.name = HOLLOW;
-    first.renderOrder = 1;
-    figure.add(first);
-  } else {
-    figure.material = finish === 'gold' ? goldPlastic() : finish === 'camouflage' ? camouflagePlastic() : plastic(finish === 'black' ? NIGHT_BLACK : ARMY_GREEN);
+  recast(figure, finishPlastic(finish, 1, false), finish === 'ghost');
+}
+
+/** How much lighter or darker a plastic is than the army's green, or 0 if it isn't green at all. */
+function greenness(mat: THREE.Material | THREE.Material[]): number {
+  const hex = Array.isArray(mat) ? undefined : (mat.userData.plastic as number | undefined);
+  if (hex === undefined) return 0;
+  const tone = new THREE.Color(hex).g / new THREE.Color(ARMY_GREEN).g;
+  const again = shade(ARMY_GREEN, tone);
+  return [16, 8, 0].every((bit) => Math.abs(((hex >> bit) & 255) - ((again >> bit) & 255)) <= 3) ? tone : 0;
+}
+
+/** Casts everything on a vehicle that's in the army's green, light or dark, in another plastic. It can be changed again later. */
+export function repaint(root: THREE.Object3D, finish: Finish): void {
+  const green: THREE.Mesh[] = [];
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || o.name === HOLLOW) return;
+    if (!asMade.has(o)) asMade.set(o, { mat: o.material as THREE.Material, tone: greenness(o.material) });
+    if (asMade.get(o)!.tone) green.push(o);
+  });
+  // (Not while it's looking through them, as see-through ones get another mesh each.)
+  for (const mesh of green) {
+    const { mat, tone } = asMade.get(mesh)!;
+    // Big patches on a hull, and small ones on whoever's in it, or they'd be all one colour.
+    mesh.geometry.computeBoundingSphere();
+    recast(mesh, finish === 'green' ? mat : finishPlastic(finish, tone, mesh.geometry.boundingSphere!.radius > 1.5), finish === 'ghost');
   }
 }
+/** What each part of a vehicle was made of before it was repainted. */
+const asMade = new WeakMap<THREE.Mesh, { mat: THREE.Material; tone: number }>();

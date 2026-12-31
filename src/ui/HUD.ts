@@ -1,11 +1,18 @@
 import type { WorldMap, MapView } from './WorldMap';
 import type { AimTarget } from './AimGuide';
 import type { ArmorZone } from '../entities/Tank';
-import type { MenuInput } from '../input/InputManager';
+import { joinMenus, type MenuInput } from '../input/InputManager';
+import { hasMedal, newToys, prizeFor, whenWon, type ToyInfo } from '../core/medals';
+import { ToyBox, TOY_BOX_STYLE } from './ToyBox';
 import type { TankerHUD } from '../world/TankerRun';
 import { OPTION_ROWS, DEFAULT_BUDDY_NAMES, BUDDY_NAME_MAX, cleanBuddyName, type Settings } from '../core/Settings';
 import { WORLD_SIZE, MISSION, MISSIONS, KNIGHTS, ZOMBIES, type Mission } from '../core/config';
 import { CHRISTMAS } from '../core/season';
+
+type Page = 'map' | 'levels' | 'toys' | 'options';
+const PAGES: readonly Page[] = ['map', 'levels', 'toys', 'options'];
+/** How long a NEW TOY card stays up. */
+const TOY_CARD_TIME = 7;
 
 /** The pause menu's clicks and beeps. */
 export type MenuSound = 'move' | 'change' | 'back' | 'open' | 'confirm';
@@ -309,6 +316,7 @@ const STYLE = `
 .hud .tab { padding:6px 22px; border-radius:6px 6px 0 0; font-size:15px; cursor:pointer; background:rgba(0,0,0,0.35); color:rgba(238,243,248,0.6);
   border:1px solid rgba(214,196,138,0.3); border-bottom:none; }
 .hud .tab.on { background:rgba(214,196,138,0.9); color:#1c2414; }
+.hud .tab.new::after { content:'NEW'; margin-left:8px; padding:1px 6px; border-radius:8px; background:#ff75d8; color:#1c2414; font-size:10px; vertical-align:2px; }
 .hud .page { display:none; }
 .hud .page.on { display:flex; flex-direction:column; align-items:center; gap:8px; max-height:calc(100vh - 160px); overflow-y:auto; }
 .hud .legend { font-size:12.5px; opacity:0.9; display:flex; gap:14px; flex-wrap:wrap; justify-content:center; max-width:760px; }
@@ -324,7 +332,18 @@ const STYLE = `
 .hud .opt.first-name { margin-top:8px; border-top-color:rgba(214,196,138,0.25); }
 .hud .options .section { margin:12px 14px 2px; padding-top:8px; border-top:1px solid rgba(214,196,138,0.25); font-size:13px; color:#e8d9a4; }
 .hud .opt.level { padding:8px 14px; }
+.hud .opt .medal { font-size:20px; line-height:18px; color:rgba(238,243,248,0.35); }
+.hud .opt .medal.won { color:#ffd24a; text-shadow:0 0 8px rgba(255,200,60,0.6); }
+.hud .hint .prize { font-weight:700; color:#ffd24a; }
+.hud .hint .prize.won { color:#9be27a; }
+.hud .toycard { position:absolute; left:0; top:40%; z-index:6; display:none; align-items:center; gap:14px; padding:10px 20px 11px 16px; border-left:none; border-radius:0 10px 10px 0; }
+.hud .toycard.low { top:auto; bottom:4%; }
+.hud .toycard .star { font-size:44px; line-height:44px; color:#ffd24a; text-shadow:0 0 16px rgba(255,200,60,0.8); }
+.hud .toycard .big { font-size:22px; color:#ff9ae2; text-shadow:0 2px 6px #000; }
+.hud .toycard .what { font-size:17px; font-weight:800; color:#ffd24a; }
+.hud .toycard .small { font-size:12px; opacity:0.85; margin-top:2px; }
 .hud .credits { max-width:min(780px, 94vw); padding:5px 14px 6px; font-size:11px; line-height:1.5; text-align:center; opacity:0.85; }
+.hud .overlay.full .credits { display:none; }
 .hud .credits .head { font-size:11.5px; color:#e8d9a4; }
 .hud .credits a { color:#ffd24a; font-weight:700; text-decoration:none; }
 .hud .opt .val b.pen { color:#9be27a; }
@@ -456,8 +475,10 @@ export class HUD {
   private readonly minimapCtx: CanvasRenderingContext2D;
   private readonly fps: HTMLDivElement;
   private readonly overlay: HTMLDivElement;
-  private readonly tabs: Record<'map' | 'options' | 'levels', HTMLDivElement>;
-  private readonly pages: Record<'map' | 'options' | 'levels', HTMLDivElement>;
+  private readonly tabs: Record<Page, HTMLDivElement>;
+  private readonly pages: Record<Page, HTMLDivElement>;
+  private readonly toyBox: ToyBox;
+  private readonly toyCard: HTMLDivElement;
   private readonly bigMapCanvas: HTMLCanvasElement;
   private readonly bigMapCtx: CanvasRenderingContext2D;
   private readonly optionList: HTMLDivElement;
@@ -502,7 +523,7 @@ export class HUD {
   private onFootHasMap = false;
   private lastDrawnMap: MapView | null = null;
   private pausedOpen = false;
-  private page: 'map' | 'options' | 'levels' = 'map';
+  private page: Page = 'map';
   private optionIndex = 0;
   private levelIndex = 0;
   /** The buddy name being edited on the options screen, if any. */
@@ -516,6 +537,9 @@ export class HUD {
   private viewportTop = 0;
   private hitMarkerAge = HIT_MARKER_TIME;
   private bannerAge = BANNER_TIME;
+  /** Toys won that haven't been shown off yet, a card at a time, and how long the one that's up has been. */
+  private readonly toysToShow: ToyInfo[][] = [];
+  private toyCardAge = TOY_CARD_TIME;
   private lastUpdate = performance.now();
   private fpsSampleStart: number | null = null;
   private fpsFrames = 0;
@@ -523,7 +547,7 @@ export class HUD {
   constructor(container: HTMLElement, secondary = false) {
     this.secondary = secondary;
     const style = document.createElement('style');
-    style.textContent = CHRISTMAS ? STYLE + CHRISTMAS_STYLE : STYLE;
+    style.textContent = STYLE + TOY_BOX_STYLE + (CHRISTMAS ? CHRISTMAS_STYLE : '');
     document.head.appendChild(style);
     const root = el('div', secondary ? 'hud secondary' : 'hud', container);
     root.classList.toggle('christmas', CHRISTMAS);
@@ -638,13 +662,15 @@ export class HUD {
     this.tabs = {
       map: el('div', 'stencil tab', tabRow, 'MAP'),
       levels: el('div', 'stencil tab', tabRow, 'LEVELS'),
+      toys: el('div', 'stencil tab', tabRow, 'TOY BOX'),
       options: el('div', 'stencil tab', tabRow, 'OPTIONS'),
     };
-    this.tabs.map.addEventListener('click', () => this.showPage('map'));
-    this.tabs.options.addEventListener('click', () => this.showPage('options'));
-    this.tabs.levels.addEventListener('click', () => this.showPage('levels'));
+    for (const page of PAGES) this.tabs[page].addEventListener('click', () => this.showPage(page));
 
-    this.pages = { map: el('div', 'page', this.overlay), options: el('div', 'page', this.overlay), levels: el('div', 'page', this.overlay) };
+    this.pages = { map: el('div', 'page', this.overlay), options: el('div', 'page', this.overlay), levels: el('div', 'page', this.overlay), toys: el('div', 'page', this.overlay) };
+    this.toyBox = new ToyBox(this.pages.toys, (kind) => this.sfx(kind), () => this.markNewToys());
+    this.toyCard = el('div', 'panel toycard', root);
+    if (!secondary) whenWon((toys) => this.showNewToys(toys));
     this.bigMapCanvas = el('canvas', '', this.pages.map);
     this.bigMapCanvas.style.cssText = 'border:3px solid rgba(214,196,138,0.7); border-radius:8px; box-shadow:0 4px 18px rgba(0,0,0,0.6);';
     this.bigMapCtx = this.bigMapCanvas.getContext('2d') as CanvasRenderingContext2D;
@@ -771,6 +797,7 @@ export class HUD {
     this.root.classList.toggle('coop', enabled);
     this.root.classList.toggle('coop-primary', enabled && !this.secondary);
     this.root.classList.toggle('coop-secondary', enabled && this.secondary);
+    this.toyBox.setPlayers(enabled ? 2 : 1);
     if (!enabled) this.root.style.removeProperty('--prompt-top');
     this.renderOnFootControls();
   }
@@ -893,11 +920,23 @@ export class HUD {
   }
 
   /**
-   * Controller/keyboard navigation while paused: X / O opens options, B / Esc backs out,
-   * D-pad or stick picks a row and changes it.
+   * Controller/keyboard navigation while paused: X / O goes on to the next page, B / Esc backs out,
+   * D-pad or stick picks a row and changes it. Either player can work any page, except that in the Toy
+   * Box they each dress their own soldier, so their buttons come separately, and the keyboard's as well.
    */
-  handleMenu(menu: MenuInput): void {
+  handleMenu(one: MenuInput, two: MenuInput | null | undefined, keyboard: MenuInput, keyboardIsSecond: boolean): void {
     if (!this.pausedOpen) return;
+    const menu = joinMenus(one, two, keyboard);
+    if (this.page === 'toys') {
+      if (menu.back || menu.options) {
+        this.showPage(menu.back ? 'map' : 'options');
+        this.sfx(menu.back ? 'back' : 'move');
+      } else if (this.toyBox.twoPlayers) {
+        this.toyBox.handle(0, joinMenus(one, keyboardIsSecond ? null : keyboard));
+        this.toyBox.handle(1, joinMenus(two, keyboardIsSecond ? keyboard : null));
+      } else this.toyBox.handle(0, menu);
+      return;
+    }
     if (this.page === 'map') {
       if (menu.options || menu.right) {
         this.showPage('levels');
@@ -917,7 +956,7 @@ export class HUD {
         return;
       }
       if (menu.right || menu.options) {
-        this.showPage('options');
+        this.showPage('toys');
         this.sfx('move');
         return;
       }
@@ -934,7 +973,7 @@ export class HUD {
       return;
     }
     if (menu.options) {
-      this.showPage('levels');
+      this.showPage('map');
       this.sfx('move');
       return;
     }
@@ -1040,10 +1079,10 @@ export class HUD {
     this.sfx('confirm');
   }
 
-  private showPage(page: 'map' | 'options' | 'levels'): void {
+  private showPage(page: Page): void {
     this.page = page;
     this.lastDrawnMap = null;
-    for (const p of ['map', 'options', 'levels'] as const) {
+    for (const p of PAGES) {
       this.tabs[p].classList.toggle('on', p === page);
       this.pages[p].classList.toggle('on', p === page);
     }
@@ -1051,12 +1090,53 @@ export class HUD {
       page === 'map'
         ? 'Start / M: resume  ·  X / O: levels  ·  B / Esc: resume'
         : page === 'levels'
-          ? 'D-pad / arrows: choose  ·  A / Enter: start from the beginning  ·  →: options  ·  B / Esc: back to map'
+          ? 'D-pad / arrows: choose  ·  A / Enter: start from the beginning  ·  →: Toy Box  ·  B / Esc: back to map'
+        : page === 'toys'
+          ? `D-pad / arrows: ↑↓ plastic or hat, ←→ change it${this.toyBox.twoPlayers ? ' (each of you moves your own)' : ''}  ·  X / O: options  ·  B / Esc: back to map`
           : this.nameEdit
           ? 'Type, or D-pad ↑↓: letter  ·  ←→: move  ·  X / Backspace: delete  ·  A / Enter: save  ·  B / Esc: cancel'
-          : 'D-pad / arrows: choose and change  ·  A / Enter: change  ·  X / O: levels  ·  B / Esc: back to map';
+          : 'D-pad / arrows: choose and change  ·  A / Enter: change  ·  X / O or B / Esc: back to map';
     if (page === 'options') this.renderOptions();
     if (page === 'levels') this.renderLevels();
+    this.overlay.classList.toggle('full', page === 'toys' || page === 'levels'); // (they need the credits' room)
+    if (page === 'toys' && !this.secondary) this.toyBox.show();
+    else this.toyBox.hide();
+    this.markNewToys();
+  }
+
+  /** A pink dot on the Toy Box's tab while there's something in it that hasn't been looked at. */
+  private markNewToys(): void {
+    this.tabs.toys.classList.toggle('new', newToys().size > 0);
+  }
+
+  /** Shows off what's just been won, on both players' screens, after whatever's being shown off already. */
+  private showNewToys(toys: ToyInfo[]): void {
+    this.mirror?.showNewToys(toys);
+    this.toysToShow.push(toys);
+  }
+
+  private updateToyCard(dt: number): void {
+    if (this.pausedOpen) {
+      this.toyCard.style.display = 'none';
+      return;
+    }
+    this.toyCardAge += dt;
+    if (this.toyCardAge >= TOY_CARD_TIME && this.bannerAge >= BANNER_TIME && this.toysToShow.length) {
+      const toys = this.toysToShow.shift()!;
+      this.toyCard.replaceChildren();
+      el('div', 'star', this.toyCard, '★');
+      const words = el('div', '', this.toyCard);
+      el('div', 'stencil big', words, toys.length > 1 ? 'NEW TOYS!' : 'NEW TOY!');
+      for (const toy of toys) el('div', 'what', words, toy.title);
+      el('div', 'small', words, 'Pause and open the TOY BOX to wear it');
+      this.toyCardAge = 0;
+      this.sfx('confirm');
+    }
+    const t = this.toyCardAge;
+    const out = Math.max(0, 1 - t / 0.35, 1 - (TOY_CARD_TIME - t) / 0.35);
+    this.toyCard.style.display = t < TOY_CARD_TIME ? 'flex' : 'none';
+    this.toyCard.classList.toggle('low', this.victory.style.display === 'flex'); // clear of the words
+    this.toyCard.style.transform = `translateX(${-110 * Math.min(1, out)}%)`;
   }
 
   private cycleOption(index: number, dir: 1 | -1): void {
@@ -1174,7 +1254,10 @@ export class HUD {
       const playing = level.mission === MISSION;
       const line = el('div', `opt level${n === this.levelIndex ? ' sel' : ''}`, this.levelList);
       el('div', 'name', line, `${n + 1} · ${level.title}`);
-      el('b', playing ? 'pen' : '', el('div', 'val', line), playing ? 'PLAYING' : 'START ▶');
+      const won = hasMedal(`win-${level.mission}`);
+      const val = el('div', 'val', line);
+      el('span', `medal${won ? ' won' : ''}`, val, won ? '★' : '☆');
+      el('b', playing ? 'pen' : '', val, playing ? 'PLAYING' : 'START ▶');
       line.addEventListener('mouseenter', () => {
         if (this.levelIndex === n) return;
         this.levelIndex = n;
@@ -1185,6 +1268,11 @@ export class HUD {
         this.levelHint.textContent = playing
           ? `${level.blurb} (You're playing this one now.)`
           : `${level.blurb} Press A / Enter to start it from the beginning.`;
+        const prize = prizeFor(`win-${level.mission}`);
+        if (prize) {
+          const line = el('div', `prize${won ? ' won' : ''}`, undefined, won ? `★ You won it, and the toy: ${prize.title}` : `☆ Win it for a toy: ${prize.title}`);
+          this.levelHint.prepend(line);
+        }
       }
     });
   }
@@ -1439,6 +1527,7 @@ export class HUD {
     this.hitMarker.style.opacity = `${Math.max(0, 1 - this.hitMarkerAge / HIT_MARKER_TIME)}`;
     this.hitMarker.style.transform = `translateX(-50%) translateY(${-this.hitMarkerAge * 20}px)`;
 
+    this.updateToyCard(dt);
     this.bannerAge += dt;
     const bannerT = this.bannerAge / BANNER_TIME;
     this.banner.style.opacity = `${bannerT < 0.1 ? bannerT * 10 : Math.max(0, (1 - bannerT) * 2.5)}`;

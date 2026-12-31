@@ -49,6 +49,12 @@ export interface MenuInput {
   options: boolean;
 }
 
+/** Everything any of these have pressed, as one. */
+export function joinMenus(...menus: (MenuInput | null | undefined)[]): MenuInput {
+  const any = (key: keyof MenuInput) => menus.some((m) => m?.[key]);
+  return { up: any('up'), down: any('down'), left: any('left'), right: any('right'), confirm: any('confirm'), back: any('back'), options: any('options') };
+}
+
 interface EdgeLatches {
   cameraKey: boolean;
   cameraPad: boolean;

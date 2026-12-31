@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { createFigureMesh, figureGeometry, showDetail, MUZZLE_AT, type Pose } from '../entities/Soldier';
 import { chestOf, headOf, wear } from '../entities/armyMen';
+import { castIn, dressUp } from '../look/toys';
+import { dressAs, poseFigure, type Look, type Who } from '../look/outfit';
 import { ARMY_GREEN, ARMY_TAN, plastic, shade } from '../utils/plastic';
 import { clamp } from '../utils/math';
 import type { InputState } from '../input/InputManager';
@@ -67,6 +69,9 @@ export class PlayerSoldier {
   private hat: THREE.Group | null = null;
   private vest: THREE.Group | null = null;
   private pose: Pose = 'stand';
+  /** What the Toy Box says he's wearing. */
+  private look: Look = { finish: 'green', hat: null };
+  private readonly undress: () => void;
   /** Seconds since his last shot, and left of a throw. */
   private sinceShot = AIM_HOLD;
   private throwing = 0;
@@ -82,7 +87,8 @@ export class PlayerSoldier {
   private sinceHit = REGEN_DELAY;
   private readonly pos = new THREE.Vector3();
 
-  constructor(private readonly world: RAPIER.World, x: number, z: number, yaw: number) {
+  /** `who` he is says whose outfit he wears (see the Toy Box). */
+  constructor(private readonly world: RAPIER.World, x: number, z: number, yaw: number, who: Who = 0) {
     this.yaw = yaw;
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(x, 0.9 + SKIN, z));
     this.collider = world.createCollider(RAPIER.ColliderDesc.capsule(HALF_HEIGHT, RADIUS).setCollisionGroups(FRIEND_GROUPS), this.body);
@@ -93,6 +99,10 @@ export class PlayerSoldier {
     this.figure = createFigureMesh(0, ARMY_GREEN);
     this.root.add(this.figure);
     this.pos.set(x, 0, z);
+    this.undress = dressAs(who, (look) => {
+      this.look = look;
+      this.redress();
+    });
     this.applyTransform(0);
   }
 
@@ -131,11 +141,23 @@ export class PlayerSoldier {
     this.recast();
   }
 
+  /** Into the figure for the pose he's in. */
   private recast(): void {
-    const geo = figureGeometry(this.wearing ? ARMY_TAN : ARMY_GREEN, this.pose); // at Christmas the armies' hats differ
-    this.figure.geometry = geo;
+    if (this.wearing) this.figure.geometry = figureGeometry(ARMY_TAN, this.pose); // at Christmas the armies' hats differ
+    else poseFigure(this.figure, this.pose, this.look.hat);
+    const geo = this.figure.geometry;
     if (this.hat) wear(this.hat, headOf(geo));
     if (this.vest) wear(this.vest, chestOf(geo));
+  }
+
+  /** Into his own outfit, or the jailer's colours, which cover it while he's got them on. */
+  private redress(): void {
+    castIn(this.figure, this.wearing ? 'green' : this.look.finish);
+    if (this.wearing) {
+      this.figure.material = plastic(ARMY_TAN);
+      dressUp(this.figure, null, undefined, undefined);
+    }
+    this.recast();
   }
 
   get disguised(): boolean {
@@ -146,7 +168,6 @@ export class PlayerSoldier {
   setDisguised(on: boolean): void {
     if (on === this.wearing) return;
     this.wearing = on;
-    this.figure.material = plastic(on ? ARMY_TAN : ARMY_GREEN);
     if (on && !this.hat) {
       const hat = new THREE.Group();
       const dark = plastic(shade(ARMY_TAN, 0.55));
@@ -159,7 +180,7 @@ export class PlayerSoldier {
       this.figure.add(hat);
     }
     if (this.hat) this.hat.visible = on;
-    this.recast();
+    this.redress();
   }
 
   setVisible(visible: boolean): void {
@@ -351,6 +372,7 @@ export class PlayerSoldier {
   }
 
   dispose(): void {
+    this.undress();
     this.world.removeCharacterController(this.controller);
     this.world.removeRigidBody(this.body);
   }

@@ -779,6 +779,22 @@ to a knocked-down partner helps them back up (otherwise it's back to the checkpo
   `tools/town-map/extras.json`; the script's header has the area and the start and school
   coordinates.
 
+## The Toy Box
+
+Pause and go to **Toy Box** (after Map and Levels) to dress your army man. Winning a level, calling in at each of the
+family's bases, and a few other things win **medals**, and medals win **toys**: hats, and new plastic. What you
+pick goes with you through the whole game: on foot, up in the tank's hatch (the tank's repainted too), in
+the jeep, chopper and on the motorbike, on the raft and in the Moon buggy.
+
+- Everything can be looked at from the start. What you haven't won is a grey shape, and it says how to win it.
+- They only change how you look. No level is locked, and nothing makes you stronger.
+- With two players, either of you can win a medal and it counts for both, and each of you has your own outfit: your own
+  controller moves only your side of the page. Player 2 starts with an orange helmet cover, to tell you apart.
+- It's saved in your browser, on this computer. The wonders you've found on the Moon are kept too.
+
+(`src/core/medals.ts` has the list of toys and how each is won, `src/look/toys.ts` makes them, and
+`docs/plans/meta-progression.md` has what might come next.)
+
 ## Level select
 
 Pause, open **Options** and pick a level under **Level select** at the bottom,

@@ -829,6 +829,10 @@ export function wear(item: THREE.Object3D, at: THREE.Matrix4 | undefined): void 
   at.decompose(item.position, item.quaternion, item.scale);
 }
 
+let hairy: THREE.BufferGeometry | null = null;
+/** Only a bare head, measured from the middle of it, to go under a hat on somebody who isn't one of these figures. */
+export const bareHead = (): THREE.BufferGeometry => (hairy ??= cast(head('cap'), { hips: v3(0, 0, 0) }));
+
 /** Just the helmet, a touch bigger, to go over his own as a cover in another colour. */
 export const helmetCover = (): THREE.BufferGeometry => helmet()[0].scale(1.06, 1.05, 1.06);
 

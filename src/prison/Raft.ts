@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createFigureMesh } from '../entities/Soldier';
 import { nameTag } from '../entities/AllyTank';
 import { ARMY_GREEN } from '../utils/plastic';
+import { dressAs, dressFigure, type Who } from '../look/outfit';
 import { clamp } from '../utils/math';
 import type { InputState } from '../input/InputManager';
 import { SEA_LEVEL } from './Sea';
@@ -47,6 +48,8 @@ export class Raft {
   private readonly tarp: THREE.Mesh;
   private readonly crew: THREE.Group[] = [];
   private readonly paddles: THREE.Group[] = [];
+  /** Stops each player's figure following the Toy Box. */
+  private readonly undress: (() => void)[] = [];
   /** Which side each paddle is on (-1 left, 1 right). */
   private readonly paddleSides: number[] = [];
   /** The sides of the paddles that dipped into the water this frame (for the splashes). */
@@ -97,20 +100,18 @@ export class Raft {
     this.group.visible = false;
   }
 
-  /** Sets who's aboard: the player (always), the buddies by name. */
-  setCrew(buddyNames: string[], showTags: boolean): void {
-    for (const c of this.crew) this.body.remove(c);
-    for (const p of this.paddles) this.body.remove(p);
-    this.paddleSides.length = 0;
-    this.crew.length = 0;
-    this.paddles.length = 0;
+  /** Sets who's aboard: player 1 (always), player 2 if there is one, and the buddies by name. */
+  setCrew(players: 1 | 2, buddyNames: string[], showTags: boolean): void {
+    this.clearCrew();
     const wood = new THREE.MeshStandardMaterial({ color: 0xb08a52, roughness: 0.7, metalness: 0 });
-    ['Cooper', ...buddyNames].forEach((name, i) => {
+    [...['Player 1', 'Player 2'].slice(0, players), ...buddyNames].forEach((name, i) => {
       const seat = SEAT[i % SEAT.length];
       const g = new THREE.Group();
-      const man = createFigureMesh(1, i === 0 ? ARMY_GREEN : BUDDY_COLOR);
+      const playing = i < players;
+      const man = createFigureMesh(1, playing ? ARMY_GREEN : BUDDY_COLOR);
       g.add(man);
-      if (i > 0 && showTags) {
+      if (playing) this.undress.push(dressAs(i as Who, (look) => dressFigure(man, 'kneel', look)));
+      if (!playing && showTags) {
         const tag = nameTag(name);
         tag.scale.set(2, 0.5, 1);
         tag.position.y = 1.8;
@@ -150,6 +151,7 @@ export class Raft {
 
   /** Everyone's off: an empty raft. */
   clearCrew(): void {
+    for (const undress of this.undress.splice(0)) undress();
     for (const c of [...this.crew, ...this.paddles]) this.body.remove(c);
     this.paddleSides.length = 0;
     this.crew.length = 0;
