@@ -9,6 +9,8 @@ export interface Outfit {
   /** Names from `FINISHES` and `TOYS` (`src/look/toys.ts`); no hat is null. */
   plastic: string;
   hat: string | null;
+  /** Whether new toys wait in the Toy Box, and don't go on as soon as they're won. */
+  waits?: boolean;
 }
 
 export interface Profile {

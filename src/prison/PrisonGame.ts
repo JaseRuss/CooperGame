@@ -1471,17 +1471,25 @@ export class PrisonGame {
     }
 
     const status: string[] = [];
+    let next: string[] | undefined;
+    let note: string | null = null;
+    if (this.stage === 'out' && !this.gear.complete) {
+      const all = Object.keys(GEAR_INFO).length;
+      next = [`Find the escape gear (${this.gear.collected.length} / ${all})`, ...(this.seaGate.opened ? [] : ['Shoot the padlock on the sea gate'])];
+    }
     if (this.stage === 'raft' && this.raftPhase !== 'inflating') {
       const landingZ = SHORE.waterZ + BEACH_REACH;
       const left = Math.max(0, this.raft.position.z - landingZ);
       status.push(`Raft ${'●'.repeat(this.hull)}${'○'.repeat(HULL_MAX - this.hull)} (${Math.min(this.hull, JACKETS)} life jackets)`);
-      if (this.leaking) status.push(`Air ${'▮'.repeat(Math.round(this.air * 10))}${'▯'.repeat(10 - Math.round(this.air * 10))}`);
+      if (this.leaking) note = `Leaking! Air ${'▮'.repeat(Math.round(this.air * 10))}${'▯'.repeat(10 - Math.round(this.air * 10))}`;
       status.push(`Far shore ${Math.round(left)} m · about ${clock(left / CRUISE)}`);
     }
     if (this.ending !== null) prompt = null;
     return {
       title: `PRISON BREAK · ${this.stageTitle()}${squad && this.stage !== 'raft' ? ` · SQUAD ${this.followers.standing}${this.followers.isHolding ? ' (HOLDING)' : ''}` : ''}`,
       objectives: this.objectives(),
+      next,
+      note,
       prompt,
       downFor: down,
       jam: this.jamTank,

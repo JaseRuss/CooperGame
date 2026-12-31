@@ -865,7 +865,7 @@ export class JailbreakGame {
     } else prompt = 'All the cells are open: lead them out of the gate!';
     if (!prompt && this.entered && this.opened > 0 && p.z > 20) prompt = 'Out of the gate, with everyone behind you';
     const status: string[] = [];
-    if (this.player.disguised) status.push(`Disguised: ${this.player === this.player2 && this.settings.player2Controller === -1 ? 'Numpad 7' : 'X'} takes it off · don't run, keep away from the jailers`);
+    const note = this.player.disguised ? `Disguised: ${this.player === this.player2 && this.settings.player2Controller === -1 ? 'Numpad 7' : 'X'} takes it off · don't run, keep away from the jailers` : null;
     const downed = this.guards.list.filter((g) => g.state === 'down').length;
     if (downed > 0) status.push(`${downed} jailer${downed === 1 ? '' : 's'} knocked out`);
     return {
@@ -874,6 +874,7 @@ export class JailbreakGame {
         { label: `Open the cells (${this.opened}/${cells.length})`, done: this.opened === cells.length },
         { label: `Lead them out of the gate (${this.freedCount} of ${this.request.held} free)`, done: this.done !== null && this.freedCount > 0 },
       ],
+      note,
       prompt,
       downFor: down,
       jam: this.jamTank,

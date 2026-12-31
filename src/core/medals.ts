@@ -1,6 +1,7 @@
 import { changeProfile, profile } from './Profile';
 import type { Finish, ToyName } from '../look/toys';
-import type { Keepsake, Mission } from './config';
+import type { Who } from '../look/outfit';
+import { FRIENDLY_BASES, MISSION, type Keepsake, type Mission } from './config';
 
 /** Everything there's a medal for. These ids are what's saved: add to them, but never change or reuse one. */
 export type MedalId = `win-${Mission}` | `base-${Keepsake}` | 'big-gun' | 'ghost';
@@ -67,8 +68,38 @@ function owns(medals: Record<string, number>, toy: ToyInfo): boolean {
 export const owned = (toy: ToyInfo): boolean => owns(profile().medals, toy);
 export const hasMedal = (id: MedalId): boolean => has(profile().medals, id);
 export const medalCount = (): number => Object.keys(profile().medals).length;
-/** What a medal wins by itself. */
-export const prizeFor = (id: MedalId): ToyInfo | undefined => TOY_LIST.find((t) => t.needs === id);
+export const toyNamed = (id: string): ToyInfo | undefined => TOY_LIST.find((t) => t.id === id);
+export const isPlastic = (toy: ToyInfo): toy is ToyInfo<Finish> => (PLASTICS as ToyInfo[]).includes(toy);
+/** What a medal wins by itself, and then any set it'd be the last of. */
+export const toysFor = (id: MedalId): ToyInfo[] => [
+  ...TOY_LIST.filter((t) => t.needs === id),
+  ...TOY_LIST.filter((t) => Array.isArray(t.needs) && t.needs.includes(id) && t.needs.every((n) => n === id || hasMedal(n))),
+];
+
+const BASES = FRIENDLY_BASES.map((b): MedalId => `base-${b.keepsake}`);
+/** The medals each level has to give. */
+const ON_LEVEL: Record<Mission, readonly MedalId[]> = {
+  1: ['win-1', ...BASES],
+  2: ['win-2'],
+  3: ['win-3', ...BASES],
+  4: ['win-4', ...BASES],
+  5: ['win-5', 'ghost'],
+  6: ['win-6', ...BASES],
+  7: ['win-7'],
+  8: ['big-gun', 'win-8'],
+  9: ['win-9'],
+};
+/** The ones it still has. */
+export const leftOn = (mission: Mission): MedalId[] => ON_LEVEL[mission].filter((id) => !hasMedal(id));
+/** The same for the level being played, kept up to date, so that it can be asked every frame. */
+export const toFind = new Set<MedalId>(leftOn(MISSION));
+/** The toys some medals would win, in words, with the family's hats all in one. */
+export function inWords(ids: MedalId[]): string {
+  const hats = ids.filter((id) => BASES.includes(id));
+  const rest = ids.filter((id) => !hats.includes(id));
+  return [...(hats.length > 1 ? rest : ids).flatMap(toysFor).map((t) => t.title), ...(hats.length > 1 ? [`${hats.length} family hats`] : [])].join(', ');
+}
+
 export const toyCount = (): { won: number; all: number } => {
   const { medals } = profile();
   const toWin = TOY_LIST.filter((t) => t.needs !== undefined);
@@ -88,20 +119,24 @@ export function markSeen(id: string): void {
 /** The medals asked for already on this page, so that asking every frame costs nothing. */
 const asked = new Set<MedalId>();
 
-type WonListener = (toys: ToyInfo[]) => void;
+type WonListener = (toys: ToyInfo[], winners: readonly Who[]) => void;
 let onWon: WonListener | null = null;
 /** What to do when toys are won: the HUD shows a card. */
 export function whenWon(run: WonListener): void {
   onWon = run;
 }
 
-/** Gives a medal, the first time it's earned. Call it as often as you like. */
-export function award(id: MedalId): void {
+/**
+ * Gives a medal, the first time it's earned. Call it as often as you like. It counts for both players,
+ * but the toy goes on whoever won it: say who, unless it was both of them.
+ */
+export function award(id: MedalId, winners: readonly Who[] = [0, 1]): void {
   if (asked.has(id)) return;
   asked.add(id);
+  toFind.delete(id);
   if (hasMedal(id)) return;
   const before = new Set(TOY_LIST.filter(owned));
   changeProfile((p) => (p.medals[id] = Date.now()));
   const won = TOY_LIST.filter((t) => !before.has(t) && owned(t));
-  if (won.length) onWon?.(won);
+  if (won.length) onWon?.(won, winners);
 }

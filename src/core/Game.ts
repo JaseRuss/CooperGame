@@ -3583,7 +3583,8 @@ export class Game {
     }
     if (insideBase && !besieged) this.player.heal(BASE_HEAL_RATE * dt);
     // Each family has a hat for whoever calls in on them, in either tank.
-    for (const { position } of this.allPlayers()) if (isInsideBase(position)) award(`base-${nearestFriendlyBase(position.x, position.z).keepsake}`);
+    const calledOn = this.allPlayers().map(({ position }) => (isInsideBase(position) ? nearestFriendlyBase(position.x, position.z).keepsake : null));
+    for (const family of calledOn) if (family) award(`base-${family}`, ([0, 1] as const).filter((who) => calledOn[who] === family));
     if (this.player2) {
       const p2Home = nearestFriendlyBase(this.player2.position.x, this.player2.position.z);
       if (this.atHome(this.player2.position) && !(this.warfront?.isBesieged(p2Home) ?? false)) this.player2.heal(BASE_HEAL_RATE * dt);
