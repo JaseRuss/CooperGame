@@ -31,6 +31,8 @@ shipped once so it doesn't ship again.
 - It has the next thing or two to do and no more, on every level: `showGoals` in `HUD.ts`. An on-foot level gives all its
   `objectives` (`optional` ones are left out), or says what's `next` itself. `note` is one line for what has to be known that second.
 - Everything else (the whole list, scores, `status`) is beside the map on the pause screen: `wholePlan`.
+- With two players the goals are shared, but each has their own `stealth` meter and `note` in their own half (`sense`). So work them, and
+  the prompts, out for that player: `guards.readingFor(who)` or `enemies.alertedOver(me, partner)`, not all the guards' together.
 
 ## The look of things: `src/look/`
 

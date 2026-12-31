@@ -486,7 +486,7 @@ export class JailbreakGame {
     if (guard) {
       this.sound.play('thud', { at: end, volume: 0.6, rate: 1.3, minGap: 0.05 });
       if (guard.state === 'down') this.hud.showCallout('JAILER DOWN!', '#ffd24a');
-      this.guards.provoke(guard, this.player.position);
+      this.guards.provoke(guard, this.player.position, this.player === this.player2 ? 1 : 0);
     } else {
       this.sound.play('clang', { at: end, volume: 0.15, rate: 2.2, minGap: 0.08 });
     }
@@ -585,7 +585,7 @@ export class JailbreakGame {
       return;
     }
     if (this.guards.alarmed > 0 || this.guards.anySeeing) {
-      this.hud.showCallout("CAN'T DISGUISE: THEY'RE ON TO YOU", '#ff9a8a');
+      this.hud.showCallout(!this.player2 || this.noticed.suspicion > 0 ? "CAN'T DISGUISE: THEY'RE ON TO YOU" : "CAN'T DISGUISE: THEY'RE AFTER YOUR PARTNER", '#ff9a8a');
       return;
     }
     this.player.setDisguised(true);
@@ -808,7 +808,7 @@ export class JailbreakGame {
     const world: GuardWorld = {
       player: exposed ? p : null,
       sneaking: this.player.sneaking,
-      players: [...(exposed ? [{ position: p, sneaking: this.player.sneaking }] : []), ...(p2Exposed && p2 ? [{ position: p2, sneaking: this.player2!.sneaking }] : [])],
+      players: [...(exposed ? [{ position: p, sneaking: this.player.sneaking, who: 0 as const }] : []), ...(p2Exposed && p2 ? [{ position: p2, sneaking: this.player2!.sneaking, who: 1 as const }] : [])],
       targets: [...(exposed ? [p] : []), ...(p2Exposed && p2 ? [p2] : [])],
       sees: (a, b) => this.sees(a, b),
       nav: null,
@@ -832,6 +832,11 @@ export class JailbreakGame {
 
   // ---------- HUD ----------
 
+  /** What the jailers make of this player. The other one may be the one they're after. */
+  private get noticed(): { alarmed: number; suspicion: number } {
+    return this.guards.readingFor(!this.player2 ? null : this.player === this.player2 ? 1 : 0);
+  }
+
   private stealthMeter(): PrisonHUD['stealth'] {
     if (this.player.isDown) return null;
     if (this.player.disguised) {
@@ -839,9 +844,8 @@ export class JailbreakGame {
         ? { level: this.suspicion, label: 'A JAILER IS LOOKING YOU OVER…', color: '#ff8a3a' }
         : { level: 0, label: 'DISGUISED AS A JAILER', color: '#9be27a' };
     }
-    const alarmed = this.guards.alarmed;
+    const { alarmed, suspicion: level } = this.noticed;
     if (alarmed > 0) return { level: 1, label: `SPOTTED: ${alarmed} JAILER${alarmed === 1 ? '' : 'S'} ON TO YOU`, color: '#ff4a38' };
-    const level = this.guards.suspicion;
     const creeping = this.player.sneaking ? ' · CREEPING' : '';
     if (level > 0.05) return { level, label: `SUSPICIOUS${creeping}`, color: '#ffc040' };
     return { level: 0, label: `UNSEEN${creeping}`, color: '#9be27a' };
@@ -857,11 +861,11 @@ export class JailbreakGame {
     else if (this.caught > 0) prompt = 'Caught!';
     else if (this.done !== null) prompt = null;
     else if (unlocking) prompt = 'Unlocking the cell…';
-    else if (this.guards.alarmed > 0) prompt = `The jailers are on to you! Break line of sight and creep away (${!input.keyboardEnabled ? 'RB' : input.keyboardPlayer === 2 ? 'Right Shift' : 'Shift'}), or fight`;
+    else if (this.noticed.alarmed > 0) prompt = `The jailers are on to you! Break line of sight and creep away (${!input.keyboardEnabled ? 'RB' : input.keyboardPlayer === 2 ? 'Right Shift' : 'Shift'}), or fight`;
     else if (this.opened < cells.length) {
       const next = cells.find((c) => !c.opening);
       const toCells = next ? Math.hypot(p.x - next.x, p.z - DOOR_Z) : 99;
-      prompt = this.opened === 0 && toCells > 12 ? `Get to the cells at the north end of the yard. Press ${this.player === this.player2 && this.settings.player2Controller === -1 ? 'Numpad 7' : 'X'} to put on a jailer disguise (not when they have seen you)` : toCells < 8 ? 'Stand at a cell door to unlock it' : null;
+      prompt = this.opened === 0 && toCells > 12 ? `Get to the cells at the north end of the yard${this.player.disguised ? '' : `. Press ${this.player === this.player2 && this.settings.player2Controller === -1 ? 'Numpad 7' : 'X'} to put on a jailer disguise (not when they have seen you)`}` : toCells < 8 ? 'Stand at a cell door to unlock it' : null;
     } else prompt = 'All the cells are open: lead them out of the gate!';
     if (!prompt && this.entered && this.opened > 0 && p.z > 20) prompt = 'Out of the gate, with everyone behind you';
     const status: string[] = [];
