@@ -162,7 +162,8 @@ about how the game plays is different.
   and **blue** are the enemy.
 - There are **5 enemy bases** to destroy, held by the **tan** and **blue**
   armies. The red arrow on the minimap points to the nearest one, and the gold
-  arrow to the nearest family base (with the distance to each). Get close and
+  arrow to the nearest family base (with the distance to each). The top of the screen
+  has the next thing or two to do; pause for the whole list, beside the map. Get close and
   a checklist shows what's left to knock down.
 - Once a base falls, **green troops and bunkers** move in and fight anything
   nearby.
@@ -787,6 +788,10 @@ pick goes with you through the whole game: on foot, up in the tank's hatch (the 
 the jeep, chopper and on the motorbike, on the raft and in the Moon buggy.
 
 - Everything can be looked at from the start. What you haven't won is a grey shape, and it says how to win it.
+- **Toys to win here**, in the bottom corner of the screen, says what the level you're on still has, and goes once you've
+  won it all. A star on the map marks each family base that still has a hat for you, and the Levels page has every level's.
+- A new toy goes straight on whoever won it (both of you, for winning a level). For the next 30 seconds, pausing goes straight to
+  the Toy Box, to swap it. To have new toys wait in the box, turn off **Wear new toys** there: each player has their own.
 - They only change how you look. No level is locked, and nothing makes you stronger.
 - With two players, either of you can win a medal and it counts for both, and each of you has your own outfit: your own
   controller moves only your side of the page. Player 2 starts with an orange helmet cover, to tell you apart.

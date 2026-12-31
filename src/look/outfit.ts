@@ -41,6 +41,12 @@ export function setLook(who: Who, change: Partial<Look>): void {
   for (const w of [...wearers]) if (w.who === who) w.dress(look);
 }
 
+/** Whether a toy goes on as soon as this player wins it. */
+export const wearsNew = (who: Who): boolean => profile().outfits[who].waits !== true;
+export function setWearsNew(who: Who, on: boolean): void {
+  changeProfile((p) => (p.outfits[who].waits = !on));
+}
+
 /** What he has on his head under a hat: his helmet, his helmet and his Santa hat (at Christmas), or only hair. */
 export type Under = 'santa' | 'helmet' | 'bare';
 export function under(hat: ToyName | null): Under {

@@ -1,9 +1,11 @@
-import type { WorldMap, MapView } from './WorldMap';
+import { TOY_STAR, type WorldMap, type MapView } from './WorldMap';
 import type { AimTarget } from './AimGuide';
 import type { ArmorZone } from '../entities/Tank';
 import { joinMenus, type MenuInput } from '../input/InputManager';
-import { hasMedal, newToys, prizeFor, whenWon, type ToyInfo } from '../core/medals';
-import { ToyBox, TOY_BOX_STYLE } from './ToyBox';
+import { hasMedal, inWords, leftOn, newToys, whenWon, type ToyInfo } from '../core/medals';
+import type { Who } from '../look/outfit';
+import { ToyBox, TOY_BOX_STYLE, type Row } from './ToyBox';
+import { ToyNews, TOY_NEWS_STYLE } from './ToyNews';
 import type { TankerHUD } from '../world/TankerRun';
 import { OPTION_ROWS, DEFAULT_BUDDY_NAMES, BUDDY_NAME_MAX, cleanBuddyName, type Settings } from '../core/Settings';
 import { WORLD_SIZE, MISSION, MISSIONS, KNIGHTS, ZOMBIES, type Mission } from '../core/config';
@@ -11,8 +13,6 @@ import { CHRISTMAS } from '../core/season';
 
 type Page = 'map' | 'levels' | 'toys' | 'options';
 const PAGES: readonly Page[] = ['map', 'levels', 'toys', 'options'];
-/** How long a NEW TOY card stays up. */
-const TOY_CARD_TIME = 7;
 
 /** The pause menu's clicks and beeps. */
 export type MenuSound = 'move' | 'change' | 'back' | 'open' | 'confirm';
@@ -32,6 +32,8 @@ const CREDITS: { site: string; url: string; items: string }[] = [
 export interface ObjectiveLine {
   label: string;
   done: boolean;
+  /** Only listed on the pause screen. */
+  optional?: boolean;
 }
 
 /** The zombie mission's scoreboard. */
@@ -59,7 +61,12 @@ export interface ZombieHUD {
 /** The bonus prison level, on foot: what to do next and the zones taken so far. */
 export interface PrisonHUD {
   title: string;
+  /** All of them. The first two still to do go at the top of the screen, and the whole list on the pause screen. */
   objectives: ObjectiveLine[];
+  /** What to do next, best first, where that isn't just the next ones in the list. */
+  next?: string[];
+  /** A line under them, for something that has to be known right now. */
+  note?: string | null;
   /** A hint in the middle of the screen, or null. */
   prompt: string | null;
   /** Seconds left before the player is back on their feet, while knocked down (0 when standing). */
@@ -70,7 +77,7 @@ export interface PrisonHUD {
   jam: number;
   /** The stealth meter: how close the guards (or the search helicopters) are to being sure of you, with a word for how it stands. Null when it doesn't apply. */
   stealth?: { level: number; label: string; color: string } | null;
-  /** Extra lines under the checklist (the raft's distance and hull, say). */
+  /** Extra lines under the list on the pause screen. */
   status?: string[];
   /** A grenade launcher: rounds left, the magazine, and the reload (seconds left, and how long it takes). Shown in the weapon card. */
   launcher?: { shots: number; max: number; reloadLeft: number; reloadTime: number; name?: string };
@@ -156,7 +163,7 @@ export interface HUDState {
   /** The bomb tanker objective on the first mission, or null on the others. */
   tanker: TankerHUD | null;
   /** The siege level's prisoners (knights locked up, ours still held), or null on the other missions. */
-  siege: { captives: number; ours: number; surrendered: number; carrying: number; wave: { text: string; left: number } | null; prompt: string | null; garrison: { name: string; knights: number; towers: number } | null } | null;
+  siege: { captives: number; ours: number; surrendered: number; carrying: number; wave: { text: string; left: number; chased: boolean } | null; prompt: string | null; garrison: { name: string; knights: number; towers: number } | null } | null;
   /** Set on the bonus prison level, where the player is on foot. */
   prison: PrisonHUD | null;
   driveStyle: Settings['driveStyle'];
@@ -172,6 +179,8 @@ const HIT_MARKER_TEXT: Record<ArmorZone, { text: string; color: string }> = {
   rear: { text: 'REAR HIT ×2!', color: '#ff6a5a' },
 };
 const HIT_MARKER_TIME = 1.1;
+const clock = (t: number): string => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+const count = (n: number, what: string): string => `${n} ${what}${n === 1 ? '' : 's'}`;
 const BANNER_TIME = 4;
 const HULL_SEGMENTS = 20;
 const FULLSCREEN_ROW_INDEX = OPTION_ROWS.length + DEFAULT_BUDDY_NAMES.length;
@@ -252,10 +261,19 @@ const STYLE = `
 .hud .key:first-child { margin-left:0; }
 
 .hud .bases { position:absolute; left:50%; top:12px; transform:translateX(-50%); padding:7px 16px 8px; text-align:center; }
-.hud .bases .title { font-size:13px; color:#e8d9a4; }
+.hud .bases .title, .hud .plan .title { font-size:13px; color:#e8d9a4; }
+.hud .bases .goal { margin-top:3px; font-size:13.5px; font-weight:700; white-space:nowrap; }
+.hud .bases .note { margin-top:3px; font-size:12px; color:#c9d3dc; }
+.hud .maprow { display:grid; grid-template-columns:minmax(0, 1fr) auto minmax(0, 1fr); gap:14px; align-items:start; width:96vw; }
+.hud .maprow.nomap { display:block; width:auto; }
+.hud .maprow:not(.nomap) ~ .legend { max-width:min(1100px, 96vw); }
+.hud .plan { justify-self:end; box-sizing:border-box; max-width:400px; padding:10px 14px 12px; font-size:12.5px; line-height:1.4; }
+.hud .plan .line { margin-top:4px; padding-left:15px; text-indent:-15px; }
+.hud .plan .line.done { color:#9be27a; }
+.hud .plan .line i { opacity:0.7; }
+.hud .plan .note { margin-top:5px; color:#c9d3dc; }
+.hud .plan .flags { flex-wrap:wrap; }
 .hud .flags { display:flex; gap:8px; justify-content:center; margin-top:4px; }
-.hud .sides { margin-top:5px; padding-top:4px; border-top:1px solid rgba(214,196,138,0.25); font-size:10.5px; font-weight:700; letter-spacing:0.5px; white-space:nowrap; }
-.hud .sides i { display:inline-block; width:9px; height:9px; border-radius:50%; margin:0 3px 0 6px; vertical-align:-1px; border:1px solid rgba(0,0,0,0.5); }
 .hud .flag { display:flex; flex-direction:column; align-items:center; font-size:9.5px; font-weight:800; letter-spacing:0.5px; }
 
 .hud .minimap { position:absolute; right:18px; top:16px; width:${MINIMAP_SIZE + 12}px; height:${MINIMAP_SIZE + 12}px; border-radius:50%; padding:6px;
@@ -266,7 +284,8 @@ const STYLE = `
 .hud.coop-primary .minimap { left:18px; right:auto; }
 .hud.coop-primary .bases { position:fixed; left:50%; }
 .hud.coop-secondary .bases { display:none !important; }
-.hud.coop-primary .checklist { position:fixed; left:50%; right:auto; top:190px; transform:translateX(-50%); width:220px; }
+.hud.coop-primary .checklist { position:fixed; left:50%; right:auto; top:104px; transform:translateX(-50%); width:220px; }
+.hud.wide.coop-primary .checklist { left:auto; right:18px; top:12px; transform:none; }
 .hud.coop-secondary .checklist { display:none !important; }
 .hud .fps { position:absolute; right:0; top:-8px; padding:3px 6px; border-radius:4px; background:rgba(10,16,10,0.85);
   font-size:11px; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
@@ -332,16 +351,11 @@ const STYLE = `
 .hud .opt.first-name { margin-top:8px; border-top-color:rgba(214,196,138,0.25); }
 .hud .options .section { margin:12px 14px 2px; padding-top:8px; border-top:1px solid rgba(214,196,138,0.25); font-size:13px; color:#e8d9a4; }
 .hud .opt.level { padding:8px 14px; }
+.hud .opt .left { font-size:11.5px; font-weight:700; color:#ff9ae2; }
 .hud .opt .medal { font-size:20px; line-height:18px; color:rgba(238,243,248,0.35); }
 .hud .opt .medal.won { color:#ffd24a; text-shadow:0 0 8px rgba(255,200,60,0.6); }
 .hud .hint .prize { font-weight:700; color:#ffd24a; }
 .hud .hint .prize.won { color:#9be27a; }
-.hud .toycard { position:absolute; left:0; top:40%; z-index:6; display:none; align-items:center; gap:14px; padding:10px 20px 11px 16px; border-left:none; border-radius:0 10px 10px 0; }
-.hud .toycard.low { top:auto; bottom:4%; }
-.hud .toycard .star { font-size:44px; line-height:44px; color:#ffd24a; text-shadow:0 0 16px rgba(255,200,60,0.8); }
-.hud .toycard .big { font-size:22px; color:#ff9ae2; text-shadow:0 2px 6px #000; }
-.hud .toycard .what { font-size:17px; font-weight:800; color:#ffd24a; }
-.hud .toycard .small { font-size:12px; opacity:0.85; margin-top:2px; }
 .hud .credits { max-width:min(780px, 94vw); padding:5px 14px 6px; font-size:11px; line-height:1.5; text-align:center; opacity:0.85; }
 .hud .overlay.full .credits { display:none; }
 .hud .credits .head { font-size:11.5px; color:#e8d9a4; }
@@ -401,13 +415,6 @@ const STYLE = `
 .hud .zstats b { color:#ffd24a; font-weight:800; }
 .hud .zalarm { color:#c8ff7a; animation:hudPulse 0.4s ease-in-out infinite alternate; }
 `;
-
-/** Who's who, always shown under the enemy-bases counter. On the zombie mission every army is a friend. */
-const ARMY_KEY = ZOMBIES
-  ? '<div class="sides"><span style="color:#9be27a">FRIENDS</span><i style="background:#4b7a2e"></i>Green<i style="background:#b8392e"></i>Red' +
-    '<i style="background:#c4a468"></i>Tan<i style="background:#3d6fc4"></i>Blue<span style="color:#ff8a7a; margin-left:12px">ENEMY</span><i style="background:#9fb98a"></i>Zombies</div>'
-  : '<div class="sides"><span style="color:#9be27a">FRIENDS</span><i style="background:#4b7a2e"></i>Green<i style="background:#b8392e"></i>Red' +
-    '<span style="color:#ff8a7a; margin-left:12px">ENEMIES</span><i style="background:#c4a468"></i>Tan<i style="background:#3d6fc4"></i>Blue</div>';
 
 /** Side view of a helicopter, for the AA lock tag. */
 const HELI_ICON = `<svg width="20" height="14" viewBox="0 0 20 14" fill="#8fd3ff"><rect x="1" y="1" width="16" height="1.4" rx=".7"/>
@@ -478,7 +485,10 @@ export class HUD {
   private readonly tabs: Record<Page, HTMLDivElement>;
   private readonly pages: Record<Page, HTMLDivElement>;
   private readonly toyBox: ToyBox;
-  private readonly toyCard: HTMLDivElement;
+  private readonly news: ToyNews;
+  private readonly mapRow: HTMLDivElement;
+  private readonly plan: HTMLDivElement;
+  private lastState: HUDState | null = null;
   private readonly bigMapCanvas: HTMLCanvasElement;
   private readonly bigMapCtx: CanvasRenderingContext2D;
   private readonly optionList: HTMLDivElement;
@@ -537,9 +547,7 @@ export class HUD {
   private viewportTop = 0;
   private hitMarkerAge = HIT_MARKER_TIME;
   private bannerAge = BANNER_TIME;
-  /** Toys won that haven't been shown off yet, a card at a time, and how long the one that's up has been. */
-  private readonly toysToShow: ToyInfo[][] = [];
-  private toyCardAge = TOY_CARD_TIME;
+  private started = false;
   private lastUpdate = performance.now();
   private fpsSampleStart: number | null = null;
   private fpsFrames = 0;
@@ -547,7 +555,7 @@ export class HUD {
   constructor(container: HTMLElement, secondary = false) {
     this.secondary = secondary;
     const style = document.createElement('style');
-    style.textContent = STYLE + TOY_BOX_STYLE + (CHRISTMAS ? CHRISTMAS_STYLE : '');
+    style.textContent = STYLE + TOY_BOX_STYLE + TOY_NEWS_STYLE + (CHRISTMAS ? CHRISTMAS_STYLE : '');
     document.head.appendChild(style);
     const root = el('div', secondary ? 'hud secondary' : 'hud', container);
     root.classList.toggle('christmas', CHRISTMAS);
@@ -669,9 +677,14 @@ export class HUD {
 
     this.pages = { map: el('div', 'page', this.overlay), options: el('div', 'page', this.overlay), levels: el('div', 'page', this.overlay), toys: el('div', 'page', this.overlay) };
     this.toyBox = new ToyBox(this.pages.toys, (kind) => this.sfx(kind), () => this.markNewToys());
-    this.toyCard = el('div', 'panel toycard', root);
-    if (!secondary) whenWon((toys) => this.showNewToys(toys));
-    this.bigMapCanvas = el('canvas', '', this.pages.map);
+    this.news = new ToyNews(root, secondary ? 1 : 0, () => this.sfx('confirm'));
+    if (!secondary) {
+      whenWon((toys, winners) => this.showNewToys(toys, winners));
+      window.addEventListener('pagehide', () => this.news.keep());
+    }
+    this.mapRow = el('div', 'maprow', this.pages.map);
+    this.plan = el('div', 'panel plan', this.mapRow);
+    this.bigMapCanvas = el('canvas', '', this.mapRow);
     this.bigMapCanvas.style.cssText = 'border:3px solid rgba(214,196,138,0.7); border-radius:8px; box-shadow:0 4px 18px rgba(0,0,0,0.6);';
     this.bigMapCtx = this.bigMapCanvas.getContext('2d') as CanvasRenderingContext2D;
     this.mapLegends.push(el('div', 'legend shadow', this.pages.map));
@@ -683,10 +696,11 @@ export class HUD {
     this.mapLegends.push(el('div', 'legend shadow', this.pages.map));
     this.mapLegends[1].innerHTML =
       '<span><i style="background:#5fe05f"></i>You</span><span><i style="background:#9be27a"></i>Buddies &amp; friendly troops</span>' +
-      '<span><i style="background:#ffcc33"></i>Family bases</span><span><i style="background:#d23c32"></i>Enemy bases</span>' +
+      '<span><i style="background:#ffcc33"></i>Family bases</span>' +
+      `<span style="color:${TOY_STAR}">★ Has a hat to win</span>` +
+      '<span><i style="background:#d23c32"></i>Enemy bases</span>' +
       '<span><i style="background:linear-gradient(90deg,#ffd44a,#dc2a1a)"></i>Enemies gathered</span>' +
-      `<span><i style="background:#ff75d8"></i>${KNIGHTS ? 'Dragon' : 'Enemy helicopter'}</span><span><i style="background:#2fb8ff; border-radius:2px"></i>Jeep station</span>' +
-      '<span><i style="background:#ff9a2f"></i>Chopper station</span>`;
+      `<span><i style="background:#ff75d8"></i>${KNIGHTS ? 'Dragon' : 'Enemy helicopter'}</span><span><i style="background:#2fb8ff; border-radius:2px"></i>Jeep station</span><span><i style="background:#ff9a2f"></i>Chopper station</span>`;
 
     this.optionList = el('div', 'panel options', this.pages.options);
     this.optionHint = el('div', 'hint shadow', this.pages.options);
@@ -752,12 +766,13 @@ export class HUD {
     this.jeepFill = el('div', 'fill', el('div', 'bar', this.jeepTimer));
     this.jeepFill.style.background = 'linear-gradient(90deg,#2fb8ff,#8fe0ff)';
 
-    this.hudBits = [card, this.keys, minimapWrap, this.promptLabel, this.baseCounter, this.checklist, this.jeepTimer];
+    this.hudBits = [card, this.keys, minimapWrap, this.promptLabel, this.baseCounter, this.checklist, this.jeepTimer, this.news.panel];
     this.showPage('map');
   }
 
   /** Restricts this HUD to one local co-op viewport. Coordinates inside it remain viewport-local. */
   setViewport(viewport: { left: number; top: number; width: number; height: number } | null): void {
+    this.root.classList.toggle('wide', !!viewport && viewport.height < window.innerHeight * 0.75); // (one above the other)
     if (viewport && this.root.classList.contains('coop')) {
       this.root.style.setProperty('--prompt-top', viewport.width < window.innerWidth * 0.75 ? '60%' : '73%');
     } else {
@@ -814,6 +829,7 @@ export class HUD {
     this.onFootHasMap = !!withMap;
     this.minimapWrap.style.display = withMap ? '' : 'none';
     this.bigMapCanvas.style.display = withMap ? '' : 'none';
+    this.mapRow.classList.toggle('nomap', !withMap);
     this.tabs.map.textContent = withMap ? 'MAP' : 'CONTROLS';
     this.mapLegends[0].innerHTML = withMap
       ? withMap.legend
@@ -908,7 +924,10 @@ export class HUD {
     this.resetFps();
     this.sfx(this.pausedOpen ? 'open' : 'back');
     this.overlay.style.display = this.pausedOpen ? 'flex' : 'none';
-    this.showPage('map');
+    // Straight to the Toy Box, for a while after something's been won.
+    const offers = [this, this.mirror].map((hud) => hud?.news.takeOffer() ?? false);
+    if (this.pausedOpen && offers.includes(true)) this.showPage('toys', [this.news.row, this.mirror?.news.row ?? 'hat']);
+    else this.showPage('map');
     // Free the mouse so the options can be clicked.
     if (this.pausedOpen && document.pointerLockElement) document.exitPointerLock();
   }
@@ -1079,7 +1098,8 @@ export class HUD {
     this.sfx('confirm');
   }
 
-  private showPage(page: Page): void {
+  /** `rows` is where each player starts in the Toy Box. */
+  private showPage(page: Page, rows?: [Row, Row]): void {
     this.page = page;
     this.lastDrawnMap = null;
     for (const p of PAGES) {
@@ -1092,14 +1112,14 @@ export class HUD {
         : page === 'levels'
           ? 'D-pad / arrows: choose  ·  A / Enter: start from the beginning  ·  →: Toy Box  ·  B / Esc: back to map'
         : page === 'toys'
-          ? `D-pad / arrows: ↑↓ plastic or hat, ←→ change it${this.toyBox.twoPlayers ? ' (each of you moves your own)' : ''}  ·  X / O: options  ·  B / Esc: back to map`
+          ? `D-pad / arrows: ↑↓ choose, ←→ change it${this.toyBox.twoPlayers ? ' (each of you moves your own)' : ''}  ·  X / O: options  ·  B / Esc: back to map`
           : this.nameEdit
           ? 'Type, or D-pad ↑↓: letter  ·  ←→: move  ·  X / Backspace: delete  ·  A / Enter: save  ·  B / Esc: cancel'
           : 'D-pad / arrows: choose and change  ·  A / Enter: change  ·  X / O or B / Esc: back to map';
     if (page === 'options') this.renderOptions();
     if (page === 'levels') this.renderLevels();
     this.overlay.classList.toggle('full', page === 'toys' || page === 'levels'); // (they need the credits' room)
-    if (page === 'toys' && !this.secondary) this.toyBox.show();
+    if (page === 'toys' && !this.secondary) this.toyBox.show(rows);
     else this.toyBox.hide();
     this.markNewToys();
   }
@@ -1110,33 +1130,9 @@ export class HUD {
   }
 
   /** Shows off what's just been won, on both players' screens, after whatever's being shown off already. */
-  private showNewToys(toys: ToyInfo[]): void {
-    this.mirror?.showNewToys(toys);
-    this.toysToShow.push(toys);
-  }
-
-  private updateToyCard(dt: number): void {
-    if (this.pausedOpen) {
-      this.toyCard.style.display = 'none';
-      return;
-    }
-    this.toyCardAge += dt;
-    if (this.toyCardAge >= TOY_CARD_TIME && this.bannerAge >= BANNER_TIME && this.toysToShow.length) {
-      const toys = this.toysToShow.shift()!;
-      this.toyCard.replaceChildren();
-      el('div', 'star', this.toyCard, '★');
-      const words = el('div', '', this.toyCard);
-      el('div', 'stencil big', words, toys.length > 1 ? 'NEW TOYS!' : 'NEW TOY!');
-      for (const toy of toys) el('div', 'what', words, toy.title);
-      el('div', 'small', words, 'Pause and open the TOY BOX to wear it');
-      this.toyCardAge = 0;
-      this.sfx('confirm');
-    }
-    const t = this.toyCardAge;
-    const out = Math.max(0, 1 - t / 0.35, 1 - (TOY_CARD_TIME - t) / 0.35);
-    this.toyCard.style.display = t < TOY_CARD_TIME ? 'flex' : 'none';
-    this.toyCard.classList.toggle('low', this.victory.style.display === 'flex'); // clear of the words
-    this.toyCard.style.transform = `translateX(${-110 * Math.min(1, out)}%)`;
+  private showNewToys(toys: ToyInfo[], winners: readonly Who[]): void {
+    if (this.toyBox.twoPlayers) this.mirror?.news.tell(toys, winners);
+    this.news.tell(toys, winners);
   }
 
   private cycleOption(index: number, dir: 1 | -1): void {
@@ -1256,6 +1252,8 @@ export class HUD {
       el('div', 'name', line, `${n + 1} · ${level.title}`);
       const won = hasMedal(`win-${level.mission}`);
       const val = el('div', 'val', line);
+      const left = leftOn(level.mission);
+      if (left.length) el('span', 'left', val, `${left.length} to win`);
       el('span', `medal${won ? ' won' : ''}`, val, won ? '★' : '☆');
       el('b', playing ? 'pen' : '', val, playing ? 'PLAYING' : 'START ▶');
       line.addEventListener('mouseenter', () => {
@@ -1268,11 +1266,7 @@ export class HUD {
         this.levelHint.textContent = playing
           ? `${level.blurb} (You're playing this one now.)`
           : `${level.blurb} Press A / Enter to start it from the beginning.`;
-        const prize = prizeFor(`win-${level.mission}`);
-        if (prize) {
-          const line = el('div', `prize${won ? ' won' : ''}`, undefined, won ? `★ You won it, and the toy: ${prize.title}` : `☆ Win it for a toy: ${prize.title}`);
-          this.levelHint.prepend(line);
-        }
+        this.levelHint.prepend(el('div', `prize${left.length ? '' : ' won'}`, undefined, left.length ? `☆ Toys to win here: ${inWords(left)}` : "★ You've won every toy here"));
       }
     });
   }
@@ -1359,6 +1353,8 @@ export class HUD {
     const now = performance.now();
     const dt = Math.min(0.1, (now - this.lastUpdate) / 1000);
     this.lastUpdate = now;
+    this.lastState = state;
+    if (this.pausedOpen && this.page === 'map' && !this.secondary) this.setHTML(this.plan, this.wholePlan(state));
     this.fps.hidden = !this.settings?.showFps;
 
     // Hull: segmented bar that shifts green → amber → red.
@@ -1527,18 +1523,26 @@ export class HUD {
     this.hitMarker.style.opacity = `${Math.max(0, 1 - this.hitMarkerAge / HIT_MARKER_TIME)}`;
     this.hitMarker.style.transform = `translateX(-50%) translateY(${-this.hitMarkerAge * 20}px)`;
 
-    this.updateToyCard(dt);
+    if (!this.started && !this.secondary) this.news.recall((toys, winners) => this.showNewToys(toys, winners));
+    this.started = true;
     this.bannerAge += dt;
+    this.news.update(dt, {
+      paused: this.pausedOpen,
+      busy: this.bannerAge < BANNER_TIME,
+      victory: this.victoryVisible,
+      button: !state.keyboardEnabled ? 'START' : this.secondary ? 'NUM ↵' : 'M',
+      at: { x: state.map.playerX, z: state.map.playerZ },
+      bases: state.map.friendlyBases,
+    });
     const bannerT = this.bannerAge / BANNER_TIME;
     this.banner.style.opacity = `${bannerT < 0.1 ? bannerT * 10 : Math.max(0, (1 - bannerT) * 2.5)}`;
     this.banner.style.transform = `translateX(-50%) scale(${1 + Math.max(0, 0.15 - this.bannerAge) * 2})`;
 
     if (prison) {
-      this.setHTML(
-        this.baseCounter,
-        `<div class="stencil title">${prison.title}</div>` +
-          prison.objectives.map((o) => `<div style="font-size:12px; ${o.done ? 'color:#9be27a' : ''}">${o.done ? '☑' : '☐'} ${o.label}</div>`).join('') +
-          (prison.status ?? []).map((line) => `<div style="font-size:12px; color:#c9d3dc">${line}</div>`).join('') +
+      this.showGoals(
+        prison.title,
+        prison.next ?? prison.objectives.filter((o) => !o.done && !o.optional).map((o) => o.label),
+          (prison.note ? `<div class="note">${prison.note}</div>` : '') +
           (prison.stealth
             ? `<div style="margin-top:6px; font-size:11px; letter-spacing:0.1em; color:${prison.stealth.color}">${prison.stealth.label}</div>` +
               `<div style="height:7px; background:rgba(255,255,255,0.16); border-radius:4px; overflow:hidden"><div style="height:100%; width:${Math.round(prison.stealth.level * 100)}%; background:${prison.stealth.color}"></div></div>`
@@ -1649,36 +1653,80 @@ export class HUD {
   }
 
   /** Enemy bases: a flag each, red while standing, green with a tick once taken, then the Fortress. */
+  /**
+   * The top of the screen: what to do next, two things at the very most. Everything there is to do, with
+   * how it's going, is beside the map on the pause screen (`wholePlan`).
+   */
+  private showGoals(title: string, goals: string[], extra = ''): void {
+    const lines = [...new Set(goals)].slice(0, 2).map((g) => `<div class="goal">${g}</div>`);
+    this.setHTML(this.baseCounter, `<div class="stencil title">${title}</div>${lines.join('')}${extra}`);
+  }
+
   private updateBaseCounter(state: HUDState): void {
-    const flags = state.map.enemyBases
-      .map(
-        (b) =>
-          `<div class="flag" style="color:${b.destroyed ? '#9be27a' : '#ff8a7a'}">${flagIcon(b.destroyed ? '#5fbf4a' : '#d23c32', b.destroyed)}${b.name.toUpperCase()}</div>`,
-      )
-      .join('');
     const fort = state.map.fortress;
+    const tanker = state.tanker;
+    if (fort.destroyed) this.showGoals(`VICTORY! ${fort.title.toUpperCase()} HAS FALLEN`, []);
+    // On the run the rig is the whole mission.
+    else if (tanker && tanker.phase !== 'hunt') this.showGoals('BOMB TANKER RUN', [], this.tankerPanel(tanker));
+    else if (state.enemyBasesLeft > 0) this.showGoals(this.basesLeft(state), this.baseGoals(state));
+    else this.showGoals(fort.locked ? 'BOMB TANKER' : 'FINAL ASSAULT', this.baseGoals(state));
+    this.updateChecklist(state);
+  }
+
+  private basesLeft(state: HUDState): string {
+    return `ENEMY ${KNIGHTS ? 'CASTLES' : 'BASES'} LEFT <span style="color:#ff8a7a">${state.enemyBasesLeft}</span> / ${state.enemyBasesTotal}`;
+  }
+
+  /** What's next, tank to tank: a bomb part that wants picking up or fitting, then the nearest base to each player. */
+  private baseGoals(state: HUDState): string[] {
+    const { siege, tanker, map: { fortress: fort, enemyBases } } = state;
+    const goals: string[] = [];
+    if (siege?.wave?.chased) goals.push(siege.wave.text);
+    if (tanker && fort.locked) {
+      const lying = tanker.parts.find((p) => p.lying);
+      if (tanker.carried > 0) goals.push("Take the bomb parts to the tanker outside Cooper's Base");
+      if (lying) goals.push(`Pick up the ${lying.name.toLowerCase()} in ${lying.source}'s ruins`);
+    }
+    const partner = this.root.classList.contains('coop') ? this.mirror?.lastState : null;
+    for (const s of partner ? [state, partner] : [state]) {
+      const at = s.map.objective;
+      const base = at && enemyBases.find((b) => b.x === at.x && b.z === at.z && !b.destroyed);
+      if (!base) continue;
+      const garrison = s.siege?.garrison?.name === base.name.toUpperCase() ? s.siege.garrison : null;
+      if (!garrison) goals.push(`Destroy ${base.title}`);
+      else if (garrison.knights + garrison.towers === 0) goals.push(`Hold on: ${base.title} is giving up!`);
+      else goals.push(`Destroy ${base.title}, or beat its ${count(garrison.knights, 'knight')} and ${count(garrison.towers, 'archer tower')}`);
+    }
+    if (!fort.locked) goals.push(`Destroy ${fort.title.replace(/^The /, 'the ')}`);
+    return goals;
+  }
+
+  /** Everything there is to do and how it's going, for the pause screen. */
+  private wholePlan(state: HUDState): string {
+    const { prison, zombies, tanker, map: { fortress: fort } } = state;
+    const title = (text: string) => `<div class="stencil title">${text}</div>`;
+    if (prison) {
+      return (
+        title(prison.title) +
+        prison.objectives.map((o) => `<div class="line${o.done ? ' done' : ''}">${o.done ? '☑' : '☐'} ${o.label}${o.optional ? ' <i>(optional)</i>' : ''}</div>`).join('') +
+        (prison.status ?? []).map((line) => `<div class="note">${line}</div>`).join('')
+      );
+    }
+    if (zombies) {
+      return (
+        this.zombiePanel(zombies) +
+        `<div class="zstats"><span>HELD <b>${clock(zombies.survived)}</b></span><span>ZOMBIES <b>${zombies.standing}</b></span><span>KNOCKED OVER <b>${zombies.downed}</b></span></div>`
+      );
+    }
+    const flags = state.map.enemyBases
+      .map((b) => `<div class="flag" style="color:${b.destroyed ? '#9be27a' : '#ff8a7a'}">${flagIcon(b.destroyed ? '#5fbf4a' : '#d23c32', b.destroyed)}${b.name.toUpperCase()}</div>`)
+      .join('');
     const fortColor = fort.destroyed ? '#9be27a' : fort.locked ? '#b8b09a' : '#ff5a4a';
     const fortIcon = fort.locked
       ? `<svg width="22" height="22" viewBox="0 0 22 22"><path d="M7 10V7a4 4 0 0 1 8 0v3" stroke="#d8d2bd" stroke-width="2" fill="none"/><rect x="5" y="10" width="12" height="9" rx="1.5" fill="#d9a520"/></svg>`
       : flagIcon(fort.destroyed ? '#5fbf4a' : '#8a3cc8', fort.destroyed);
-    const title = fort.destroyed
-      ? `VICTORY! ${fort.title.toUpperCase()} HAS FALLEN`
-      : state.enemyBasesLeft === 0
-        ? `FINAL ASSAULT <span style="color:#ff8a7a">DESTROY ${fort.title.toUpperCase()}</span>`
-        : `ENEMY ${KNIGHTS ? 'CASTLES' : 'BASES'} LEFT <span style="color:#ff8a7a">${state.enemyBasesLeft}</span> / ${state.enemyBasesTotal}`;
     const fortFlag = `<div class="flag" style="color:${fortColor}; margin-left:6px; padding-left:10px; border-left:1px solid rgba(214,196,138,0.35)">${fortIcon}${fort.name.toUpperCase()}</div>`;
-    const tanker = state.tanker;
-    if (tanker && tanker.phase !== 'hunt') {
-      // On the run the rig is the whole mission: nothing else to count.
-      this.setHTML(this.baseCounter, `<div class="stencil title">${fort.destroyed ? `VICTORY! ${fort.title.toUpperCase()} HAS FALLEN` : 'BOMB TANKER RUN'}</div>${fort.destroyed ? '' : this.tankerPanel(tanker)}${ARMY_KEY}`);
-      this.updateChecklist(state);
-      return;
-    }
-    this.setHTML(
-      this.baseCounter,
-      `<div class="stencil title">${title}</div><div class="flags">${flags}${fortFlag}</div>${this.airSupportLine(state)}${this.siegeLine(state)}${tanker && fort.locked ? this.tankerPanel(tanker) : ''}${ARMY_KEY}`,
-    );
-    this.updateChecklist(state);
+    return `${title(this.basesLeft(state))}<div class="flags">${flags}${fortFlag}</div>${this.airSupportLine(state)}${this.siegeLine(state)}${tanker && fort.locked ? this.tankerPanel(tanker) : ''}`;
   }
 
   /** The bomb tanker: the parts to find, then the ride to the Fortress. */
@@ -1710,11 +1758,10 @@ export class HUD {
     return '<div class="tanker"><div class="go">STAND BACK!</div></div>';
   }
 
-  /** The zombie mission's scoreboard: the wave, the next one's countdown, the wall's strength and the score. */
+  /** The zombie mission's: the wave, the countdown to the rocket and the wall's strength. */
   private zombiePanel(z: ZombieHUD): string {
     const frac = Math.max(0, z.fortStrength / z.fortMax);
     const color = frac > 0.5 ? '#6fd35a' : frac > 0.25 ? '#e8c23f' : '#e0503f';
-    const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
     const title = z.over
       ? 'THE ZOMBIES GOT IN!'
       : z.wave === 0
@@ -1729,9 +1776,7 @@ export class HUD {
       `<div class="stencil title">${title}</div>` +
       (z.over ? '' : rocket) +
       `<div class="zwall"><div class="row-label" style="margin:0 0 3px">${wall}<span>${Math.ceil(frac * 100)}%</span></div>` +
-      `<div class="bar"><div class="fill" style="width:${frac * 100}%; background:${color}"></div></div></div>` +
-      `<div class="zstats"><span>HELD <b>${clock(z.survived)}</b></span><span>ZOMBIES <b>${z.standing}</b></span><span>KNOCKED OVER <b>${z.downed}</b></span></div>` +
-      ARMY_KEY
+      `<div class="bar"><div class="fill" style="width:${frac * 100}%; background:${color}"></div></div></div>`
     );
   }
 

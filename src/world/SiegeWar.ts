@@ -230,14 +230,14 @@ export class SiegeWar {
   }
 
   /** The freed soldiers' wave now, for the HUD: what it's doing and how many are left, or null. */
-  waveStatus(): { text: string; left: number } | null {
+  waveStatus(): { text: string; left: number; /** They're running for it, with the enemy after them. */ chased: boolean } | null {
     const w = this.waves[0];
     if (!w) return null;
     const left = this.troops.soldiersOf(w.spawn).length;
     const chasing = this.troops.soldiersOf(w.chasers).length;
-    if (w.phase === 'escape') return { text: chasing > 0 ? `COVER THEIR ESCAPE to ${w.base.name} (${chasing} chasers)` : `Escorting them to ${w.base.name}`, left };
-    if (w.phase === 'regroup') return { text: `Regrouping at ${w.base.name}`, left };
-    return { text: `Taking ${w.target?.title ?? 'the castle'}`, left };
+    if (w.phase === 'escape') return { text: chasing > 0 ? `COVER THEIR ESCAPE to ${w.base.name} (${chasing} chasers)` : `Escorting them to ${w.base.name}`, left, chased: chasing > 0 };
+    if (w.phase === 'regroup') return { text: `Regrouping at ${w.base.name}`, left, chased: false };
+    return { text: `Taking ${w.target?.title ?? 'the castle'}`, left, chased: false };
   }
 
   /**

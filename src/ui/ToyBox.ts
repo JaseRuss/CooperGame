@@ -3,7 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { MenuInput } from '../input/InputManager';
 import { BASES_HINT, HATS, markSeen, medalCount, newToys, owned, PLASTICS, toyCount, type ToyInfo } from '../core/medals';
 import { createFigureMesh } from '../entities/Soldier';
-import { dressFigure, lookOf, setLook, type Look, type Who } from '../look/outfit';
+import { dressFigure, lookOf, setLook, setWearsNew, wearsNew, type Look, type Who } from '../look/outfit';
 import { dressUp, hatOn } from '../look/toys';
 import { ARMY_GREEN, matt } from '../utils/plastic';
 
@@ -11,7 +11,7 @@ export const TOY_BOX_STYLE = `
 .hud .toys { display:flex; gap:14px; align-items:stretch; }
 .hud .toys .who { width:min(400px, 46vw); padding:10px 12px 8px; box-sizing:border-box; display:flex; flex-direction:column; align-items:center; }
 .hud .toys .who > .stencil { font-size:16px; color:#e8d9a4; }
-.hud .toys canvas { width:330px; height:min(330px, 40vh); object-fit:contain; -webkit-mask-image:linear-gradient(#000 88%, transparent); mask-image:linear-gradient(#000 88%, transparent); }
+.hud .toys canvas { width:330px; height:min(330px, 36vh, max(90px, calc(100vh - 430px))); object-fit:contain; -webkit-mask-image:linear-gradient(#000 88%, transparent); mask-image:linear-gradient(#000 88%, transparent); }
 .hud .toys .opt { width:100%; box-sizing:border-box; padding:7px 10px; }
 .hud .toys .opt .name { font-size:13px; opacity:0.8; }
 .hud .toys .opt .val { gap:6px; }
@@ -28,9 +28,12 @@ export const TOY_BOX_STYLE = `
 .hud .toys-score { font-size:15px; letter-spacing:1px; color:#ffd24a; }
 `;
 
-type Row = 'plastic' | 'hat';
-const ROWS: Row[] = ['plastic', 'hat'];
-const SHELF: Record<Row, readonly ToyInfo[]> = { plastic: PLASTICS, hat: HATS };
+type Kind = 'plastic' | 'hat';
+/** The last is whether new toys go on by themselves. */
+export type Row = Kind | 'wear';
+const ROWS: Row[] = ['plastic', 'hat', 'wear'];
+const SHELF: Record<Kind, readonly ToyInfo[]> = { plastic: PLASTICS, hat: HATS };
+const ROW_NAMES: Record<Row, string> = { plastic: 'Plastic', hat: 'Hat', wear: 'Wear new toys' };
 /** How big each picture of a soldier is, in dots. */
 const SIZE = { w: 640, h: 640 };
 
@@ -38,7 +41,7 @@ const SIZE = { w: 640, h: 640 };
 interface Shopper {
   who: Who;
   row: Row;
-  at: Record<Row, number>;
+  at: Record<Kind, number>;
   box: HTMLElement;
   picture: HTMLCanvasElement;
   rows: HTMLElement;
@@ -79,11 +82,14 @@ export class ToyBox {
     return this.players === 2;
   }
 
-  show(): void {
+  /** `rows` is where each player starts. */
+  show(rows?: [Row, Row]): void {
     this.open = true;
     for (const s of this.shoppers) {
+      if (rows) s.row = rows[s.who];
       const look = lookOf(s.who);
       s.at = { plastic: Math.max(0, PLASTICS.findIndex((t) => t.id === look.finish)), hat: Math.max(0, HATS.findIndex((t) => t.id === (look.hat ?? 'none'))) };
+      if (s.who < this.players) for (const id of [look.finish, look.hat]) if (id) markSeen(id); // it may have gone on by itself
     }
     this.render();
     if (this.turntable === undefined) {
@@ -105,7 +111,7 @@ export class ToyBox {
   handle(who: Who, menu: MenuInput): void {
     const s = this.shoppers[who];
     if (menu.up || menu.down) {
-      s.row = s.row === 'hat' ? 'plastic' : 'hat';
+      s.row = ROWS[(ROWS.indexOf(s.row) + (menu.up ? ROWS.length - 1 : 1)) % ROWS.length];
       this.sfx('move');
       this.render();
     }
@@ -113,10 +119,17 @@ export class ToyBox {
   }
 
   private step(s: Shopper, row: Row, by: 1 | -1): void {
+    if (row === 'wear') {
+      s.row = row;
+      setWearsNew(s.who, !wearsNew(s.who));
+      this.sfx('change');
+      this.render();
+      return;
+    }
     this.pick(s, row, (s.at[row] + by + SHELF[row].length) % SHELF[row].length);
   }
 
-  private pick(s: Shopper, row: Row, index: number): void {
+  private pick(s: Shopper, row: Kind, index: number): void {
     s.row = row;
     s.at[row] = index;
     const toy = SHELF[row][index];
@@ -146,26 +159,30 @@ export class ToyBox {
       s.box.style.display = s.who < this.players ? '' : 'none';
       s.rows.replaceChildren();
       for (const row of ROWS) {
-        const shelf = SHELF[row];
-        const toy = shelf[s.at[row]];
+        const toy = row === 'wear' ? null : SHELF[row][s.at[row]];
         const line = make('div', `opt${s.row === row ? ' sel' : ''}`, s.rows);
-        make('div', 'name', line, row === 'plastic' ? 'Plastic' : 'Hat');
+        make('div', 'name', line, ROW_NAMES[row]);
         const val = make('div', 'val', line);
         for (const [arrow, by] of [['◀', -1], ['▶', 1]] as const) {
           const button = make('span', 'arrow', val, arrow);
-          if (by < 0) make('b', owned(toy) ? '' : 'locked', val, toy.title);
+          if (by < 0) make('b', !toy || owned(toy) ? '' : 'locked', val, toy ? toy.title : wearsNew(s.who) ? 'ON' : 'OFF');
           button.addEventListener('click', (e) => {
             e.stopPropagation();
             this.step(s, row, by);
           });
         }
         line.addEventListener('click', () => this.step(s, row, 1));
+        if (row === 'wear') continue;
         const pips = make('div', 'pips', s.rows);
-        shelf.forEach((t, i) => {
+        SHELF[row].forEach((t, i) => {
           const pip = make('i', `${fresh.has(t.id) ? 'new' : owned(t) ? 'won' : ''}${i === s.at[row] ? ' on' : ''}`, pips);
           pip.title = t.title;
           pip.addEventListener('click', () => this.pick(s, row, i));
         });
+      }
+      if (s.row === 'wear') {
+        make('div', 'how', s.rows, wearsNew(s.who) ? 'A new toy goes on as soon as you win it' : 'A new toy waits in here until you put it on');
+        continue;
       }
       const toy = SHELF[s.row][s.at[s.row]];
       const how = make('div', `how${owned(toy) ? ' won' : ''}`, s.rows);

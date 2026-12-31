@@ -1,4 +1,5 @@
-import { WORLD_SIZE, WORLD_HALF, TERRAIN_HEIGHT, BASE_RADIUS } from '../core/config';
+import { WORLD_SIZE, WORLD_HALF, TERRAIN_HEIGHT, BASE_RADIUS, type FriendlyBase } from '../core/config';
+import { toFind } from '../core/medals';
 import { heightAt } from '../world/Terrain';
 import { ROAD_WIDTH, type Town } from '../world/TownPlan';
 import { HIGHWAY_WIDTH, type Polyline } from '../world/RoadNetwork';
@@ -35,6 +36,9 @@ export interface MapMarker {
   friendly: boolean;
 }
 
+/** What marks a toy that can be won. */
+export const TOY_STAR = '#ffe45a';
+
 export interface MapBase {
   x: number;
   z: number;
@@ -47,7 +51,7 @@ export interface MapView {
   playerYaw: number;
   /** The other co-op player, shown on the minimap and pause map. */
   partner?: { x: number; z: number; name: string } | null;
-  friendlyBases: MapBase[];
+  friendlyBases: readonly FriendlyBase[];
   /** 	itle is the full label, e.g. "Blue Army Base Bravo". */
   enemyBases: (MapBase & { destroyed: boolean; title: string })[];
   buddies: { x: number; z: number; name: string }[];
@@ -287,6 +291,19 @@ export class WorldMap {
       ctx.beginPath();
       ctx.arc(b.x, b.z, Math.max(40, 7 / s), 0, Math.PI * 2);
       ctx.stroke();
+    }
+    // A star on the ones that still have a hat to give.
+    ctx.font = `900 ${Math.max(62, 13 / s)}px "Segoe UI", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    for (const b of view.friendlyBases) {
+      if (!toFind.has(`base-${b.keepsake}`)) continue;
+      ctx.lineWidth = 3 / s;
+      ctx.strokeStyle = '#2a1c05';
+      ctx.fillStyle = TOY_STAR;
+      ctx.strokeText('★', b.x, b.z);
+      ctx.fillText('★', b.x, b.z);
     }
 
     // Changing stations: a blue tile with a J for the jeep, an orange disc with an H for the chopper.

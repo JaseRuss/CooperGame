@@ -960,7 +960,7 @@ export class TrenchGame {
   private fireGun(): void {
     if (this.gunShells <= 0) return;
     this.gunShells--;
-    award('big-gun');
+    award('big-gun', [this.player === this.player2 ? 1 : 0]);
     this.cooldown = 1.6;
     const muzzle = new THREE.Vector3(0, 0, -GUN_MUZZLE).applyEuler(new THREE.Euler(this.gunBarrel.rotation.x, this.gunYaw, 0, 'YXZ')).add(GUN).setY(GUN.y + GUN_PIVOT_Y + GUN_MUZZLE * Math.sin(this.gunBarrel.rotation.x));
     this.gunKick = 1;

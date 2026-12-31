@@ -909,6 +909,12 @@ export class MoonGame {
     const weird = this.terrain.weirdOpen;
     const found = this.wonders.foundCount;
     const total = this.wonders.total;
+    // First whoever's crates are on board (either buggy's), then whoever's nearest to having them all.
+    const loaded = [this.buggy, this.buggy2].map((o) => (o && o.cargo > 0 ? o.cargoColor : null));
+    const next = this.unbuilt
+      .map((c) => ({ c, on: loaded.includes(c.faction.color) }))
+      .sort((a, z) => Number(z.on) - Number(a.on) || z.c.delivered - a.c.delivered)
+      .map(({ c, on }) => `${on ? 'Take the crates to' : 'Load crates for'} the ${c.faction.name} camp (${c.delivered} / ${CRATES_NEEDED})`);
     const hidden = this.wonders.entries.filter((e) => e.def.secret && !e.found).length;
     return {
       title: weird ? 'THE WEIRD SIDE' : 'MOON SUPPLY RUN',
@@ -921,6 +927,7 @@ export class MoonGame {
             label: c.built ? `${c.faction.name} Moon base built` : `${c.faction.name} camp: ${c.delivered} / ${CRATES_NEEDED} crates`,
             done: c.built,
           })),
+      next: weird ? undefined : next,
       prompt: this.prompt(input),
       downFor: 0,
       jam: 0,
@@ -938,7 +945,7 @@ export class MoonGame {
       vehicle: {
         gun: 'MOON BUGGY',
         hull: 'CARGO',
-        ready: b.cargo === 0 ? 'EMPTY' : `${b.cargo} / ${MAX_CRATES} CRATES`,
+        ready: b.cargo === 0 ? 'EMPTY' : `${b.cargo} / ${MAX_CRATES} ${(colorName ?? '').toUpperCase()} CRATES`,
         mode: 'Moon gravity · 1/6 g',
         keysPad: `${k('LS', 'drive')}${k('A', 'jump')}${k('RB', 'handbrake')}${k('Y', 'camera')}${k('Start', 'pause · options')}${k('Back', 'main base')}`,
         keysKb: this.buggy === this.buggy2 && this.settings.player2Controller === -1

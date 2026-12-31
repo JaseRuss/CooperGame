@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { initPhysics, createWorld } from '../physics/PhysicsWorld';
 import { InputManager, type InputState } from '../input/InputManager';
-import { HUD, type HUDState, type PrisonHUD } from '../ui/HUD';
+import { HUD, type HUDState, type ObjectiveLine, type PrisonHUD } from '../ui/HUD';
 import type { MapView } from '../ui/WorldMap';
 import { Sound } from '../audio/Sound';
 import { ImpactEffects } from '../combat/ImpactEffects';
@@ -1181,13 +1181,13 @@ export class JungleGame {
     return this.waypointTo(new THREE.Vector3(tower.x, 17, tower.z), 'LOOKOUT');
   }
 
-  private objectives(): { label: string; done: boolean }[] {
+  private objectives(): ObjectiveLine[] {
     const dumps = this.outposts.filter((o) => !o.dump.alive).length;
     const jets = this.airbase.jets.filter((j) => !j.alive).length;
     return [
-      { label: 'Climb a lookout tower to scout (optional)', done: this.scouted },
+      { label: 'Climb a lookout tower to scout', done: this.scouted, optional: true },
       { label: `Blow up the ammo dumps at the enemy outposts (${dumps} / ${this.outposts.length})`, done: dumps === this.outposts.length },
-      { label: `Wreck the airbase jets for air support (${jets} / ${this.airbase.jets.length}) (optional)`, done: jets === this.airbase.jets.length },
+      { label: `Wreck the airbase jets for air support (${jets} / ${this.airbase.jets.length})`, done: jets === this.airbase.jets.length, optional: true },
     ];
   }
 

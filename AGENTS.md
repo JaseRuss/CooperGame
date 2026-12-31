@@ -26,6 +26,12 @@ shipped once so it doesn't ship again.
   the HUD tells the player.
 - Friendly armies are green (player) and red; enemies are tan and blue.
 
+## The top of the screen
+
+- It has the next thing or two to do and no more, on every level: `showGoals` in `HUD.ts`. An on-foot level gives all its
+  `objectives` (`optional` ones are left out), or says what's `next` itself. `note` is one line for what has to be known that second.
+- Everything else (the whole list, scores, `status`) is beside the map on the pause screen: `wholePlan`.
+
 ## The look of things: `src/look/`
 
 The aim: glossy moulded-plastic toys in a world that could be a photograph. Before changing how

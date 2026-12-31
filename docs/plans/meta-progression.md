@@ -148,9 +148,12 @@ the trench's mist and in two-player games. Player 2 starts in an orange helmet c
 - **`src/ui/ToyBox.ts`** is the page: a column for each player, moved only by their own controls, so `HUD.handleMenu` is
   given each player's buttons and the keyboard's apart. The turning soldiers are drawn by a small second
   `WebGLRenderer`, made when the page is first opened. If it can't be made, the names still work.
-- **The NEW TOY card** waits for the banners and for the one before it, and shows on both screens.
+- **`src/ui/ToyNews.ts`** is each player's news. The NEW TOY card waits for the banners and for the one before it, and puts the toy on as
+  it comes up, if `award(id, winners)` said that player won it and their `waits` isn't set. The 30 seconds after
+  it (`takeOffer`) don't run while paused. Winning a level loads another page, so what hasn't been shown by then
+  goes over in `sessionStorage`. The corner panel is `toFind`, from `ON_LEVEL` in `medals.ts`.
 
-A new level needs: `award('win-N')` where it's won, a toy for it in `medals.ts`, each player's number passed to
+A new level needs: `award('win-N')` where it's won, a toy for it and its line in `ON_LEVEL` in `medals.ts`, each player's number passed to
 what they're in, and `hud.handleMenu` as the other levels call it.
 
 **Christmas:** the Santa hat is moulded into the figure (`costume`), so a chosen hat pokes through it. If

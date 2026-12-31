@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { initPhysics, createWorld } from '../physics/PhysicsWorld';
 import { InputManager, type InputState } from '../input/InputManager';
-import { HUD, type HUDState, type PrisonHUD } from '../ui/HUD';
+import { HUD, type HUDState, type ObjectiveLine, type PrisonHUD } from '../ui/HUD';
 import type { MapView } from '../ui/WorldMap';
 import { Sound } from '../audio/Sound';
 import { ImpactEffects } from '../combat/ImpactEffects';
@@ -1425,14 +1425,14 @@ export class TownGame {
     return this.waypointTo(target.clone().setY(target.y + 8), `${this.schoolCleared ? 'FLAGPOLE' : 'MAURICEWOOD PRIMARY'} ${Math.round(Math.hypot(target.x - p.x, target.z - p.z))} m`, w, h);
   }
 
-  private objectives(): { label: string; done: boolean }[] {
+  private objectives(): ObjectiveLine[] {
     const taken = this.blocks.filter((b) => b.taken).length;
     const left = this.standing(this.schoolMen);
     return [
       { label: `Break through the roadblocks on the way down (${taken} / ${this.blocks.length})`, done: taken === this.blocks.length },
-      { label: `Free your squad from the enemy's pens (${this.prisons.filter((pr) => pr.freed).length} / ${this.prisons.length}) (optional)`, done: this.prisons.every((pr) => pr.freed) },
-      { label: `Grab the upgrades at the supply depot, south-west: follow the green marker (${this.upgrades(this.kit)} / 3) (optional)`, done: this.upgrades(this.kit) === 3 },
-      { label: `Clear the streets of patrols (${this.streets.filter((st) => st.cleared).length} / ${this.streets.length}) (optional)`, done: this.streets.every((st) => st.cleared) },
+      { label: `Free your squad from the enemy's pens (${this.prisons.filter((pr) => pr.freed).length} / ${this.prisons.length})`, done: this.prisons.every((pr) => pr.freed), optional: true },
+      { label: `Grab the upgrades at the supply depot, south-west: follow the green marker (${this.upgrades(this.kit)} / 3)`, done: this.upgrades(this.kit) === 3, optional: true },
+      { label: `Clear the streets of patrols (${this.streets.filter((st) => st.cleared).length} / ${this.streets.length})`, done: this.streets.every((st) => st.cleared), optional: true },
       { label: `Clear Mauricewood Primary School (${this.schoolMen.length - left} / ${this.schoolMen.length} defenders)`, done: this.schoolCleared },
       { label: 'Raise our flag on the school flagpole', done: this.victoryAt !== null },
     ];
