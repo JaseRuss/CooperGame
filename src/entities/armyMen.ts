@@ -829,6 +829,10 @@ export function wear(item: THREE.Object3D, at: THREE.Matrix4 | undefined): void 
   at.decompose(item.position, item.quaternion, item.scale);
 }
 
+let hairy: THREE.BufferGeometry | null = null;
+/** Only a bare head, measured from the middle of it, to go under a hat on somebody who isn't one of these figures. */
+export const bareHead = (): THREE.BufferGeometry => (hairy ??= cast(head('cap'), { hips: v3(0, 0, 0) }));
+
 /** Just the helmet, a touch bigger, to go over his own as a cover in another colour. */
 export const helmetCover = (): THREE.BufferGeometry => helmet()[0].scale(1.06, 1.05, 1.06);
 
@@ -919,10 +923,10 @@ export function kneelingFigure(suit = false, hat: Hat = 'helmet', kind: Arms = '
 }
 
 /** Charging: leaning into it, up on the toe of his back foot, bayonet fixed. */
-export function chargingFigure(): THREE.BufferGeometry {
+export function chargingFigure(hat: Hat = 'helmet'): THREE.BufferGeometry {
   const hips = v3(0, HIPS[0] - 0.03, 0);
   const y = hips.y - 0.05;
-  const stance: Stance = { hips, twist: 0.12, lean: 0.24 };
+  const stance: Stance = { hips, hat, twist: 0.12, lean: 0.24 };
   return cast([
     stand(0.3, 0.56, 0.04),
     ...leg(v3(-HIP, y, -0.02), v3(-0.13, 0.57, -0.33), v3(-0.13, 0.13, -0.29), 0.05),

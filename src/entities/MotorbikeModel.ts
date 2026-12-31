@@ -3,6 +3,9 @@ import { PartBuilder, loftGeometry, tubeX, tubeZ } from '../utils/modelKit';
 import { plastic, shade, ARMY_RED } from '../utils/plastic';
 import { CHRISTMAS } from '../core/season';
 import { antlers, hang, lightString, put, redNose, santaHat } from '../look/festive';
+import { under } from '../look/outfit';
+import { dressUp, type ToyName } from '../look/toys';
+import { bareHead, wear } from './armyMen';
 
 /**
  * The toy sports bike, laid out at real motorbike size (metres) and scaled up to the toy army's
@@ -39,6 +42,8 @@ export interface MotorbikeParts {
   missiles: THREE.Object3D[];
   /** The twin machine guns' muzzles, left and right; the gun fires from them in turn. */
   muzzles: THREE.Object3D[];
+  /** Puts a hat from the Toy Box on the rider, or his helmet back. */
+  dressRider: (hat: ToyName | null) => void;
 }
 
 function starShape(outer: number, inner: number): THREE.Shape {
@@ -85,7 +90,7 @@ function buildWheel(front: boolean, mats: Record<'tyre' | 'rim' | 'steel' | 'dar
  * The rider: leaning over the tank in a ribbed jacket and helmet with a dark visor, hands on the
  * grips and boots on the pegs, in the same two plastic shades as the tank commander.
  */
-function addRider(b: PartBuilder, skin: THREE.Material, kit: THREE.Material, black: THREE.Material, visor: THREE.Material): void {
+function addRider(bike: THREE.Group, b: PartBuilder, skin: THREE.Material, kit: THREE.Material, black: THREE.Material, visor: THREE.Material): (hat: ToyName | null) => void {
   const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   const hip = v(0, 0.93, 0.24);
   const lean = -0.8; // forward, toward the bars
@@ -100,14 +105,15 @@ function addRider(b: PartBuilder, skin: THREE.Material, kit: THREE.Material, bla
   const back = chest.clone().add(v(0, 0.07, 0.09));
   b.add(new THREE.BoxGeometry(0.2, 0.2, 0.08), kit, back.x, back.y, back.z, lean);
   const neck = hip.clone().addScaledVector(up, torsoLen);
-  // Helmet, with a dark visor and a chin guard.
+  // Helmet, with a dark visor and a chin guard. It comes off, for a hat from the Toy Box.
   const head = neck.clone().add(v(0, 0.1, -0.06));
-  b.add(new THREE.SphereGeometry(0.125, 16, 12), kit, head.x, head.y, head.z, 0, 0, 0, 1, 0.95, 1.08);
+  const [helmet, santa] = [new PartBuilder(), new PartBuilder()];
+  helmet.add(new THREE.SphereGeometry(0.125, 16, 12), kit, head.x, head.y, head.z, 0, 0, 0, 1, 0.95, 1.08);
   // (The sphere's phi = -PI/2 faces -Z: the visor wraps round the front, just proud of the helmet.)
-  b.add(new THREE.SphereGeometry(0.128, 14, 6, -Math.PI * 0.85, Math.PI * 0.7, Math.PI * 0.34, Math.PI * 0.26), visor, head.x, head.y, head.z - 0.012);
-  if (CHRISTMAS) hang(b, kit, put(santaHat(0.138), head.x, head.y + 0.05, head.z + 0.015, 0.3));
-  b.add(new THREE.BoxGeometry(0.16, 0.05, 0.06), kit, head.x, head.y - 0.09, head.z - 0.1);
-  b.add(new THREE.BoxGeometry(0.03, 0.05, 0.22), skin, head.x, head.y + 0.1, head.z + 0.02); // a stripe down the middle
+  helmet.add(new THREE.SphereGeometry(0.128, 14, 6, -Math.PI * 0.85, Math.PI * 0.7, Math.PI * 0.34, Math.PI * 0.26), visor, head.x, head.y, head.z - 0.012);
+  if (CHRISTMAS) hang(santa, kit, put(santaHat(0.138), head.x, head.y + 0.05, head.z + 0.015, 0.3));
+  helmet.add(new THREE.BoxGeometry(0.16, 0.05, 0.06), kit, head.x, head.y - 0.09, head.z - 0.1);
+  helmet.add(new THREE.BoxGeometry(0.03, 0.05, 0.22), skin, head.x, head.y + 0.1, head.z + 0.02); // a stripe down the middle
   // Arms from the shoulders to the grips, bent at the elbows; gloves on the grips.
   for (const s of [-1, 1]) {
     const shoulder = neck.clone().add(v(s * 0.17, -0.04, 0.02));
@@ -126,6 +132,25 @@ function addRider(b: PartBuilder, skin: THREE.Material, kit: THREE.Material, bla
     b.add(new THREE.SphereGeometry(0.066, 10, 8), kit, knee.x, knee.y, knee.z);
     b.add(new THREE.BoxGeometry(0.09, 0.1, 0.2), black, peg.x, peg.y + 0.02, peg.z - 0.03);
   }
+  const [helmetOn, santaOn] = [new THREE.Group(), new THREE.Group()];
+  helmet.buildInto(helmetOn);
+  santa.buildInto(santaOn);
+  bike.add(helmetOn, santaOn);
+  // Both to the size of his head, which is smaller than a soldier's, and with no pack for things to hang over.
+  const headAt = new THREE.Matrix4().makeScale(0.94, 0.94, 0.94).setPosition(head.x, head.y - 0.005, head.z);
+  const chestAt = new THREE.Matrix4().makeRotationX(lean * 0.8).scale(v(0.86, 0.86, 0.6)).setPosition(neck.x, neck.y - 0.17, neck.z + 0.13);
+  const face = new THREE.Mesh(bareHead(), skin);
+  face.castShadow = true;
+  face.visible = false;
+  wear(face, headAt);
+  bike.add(face);
+  return (hat) => {
+    const has = under(hat);
+    face.visible = has === 'bare';
+    helmetOn.visible = has !== 'bare';
+    santaOn.visible = has === 'santa';
+    dressUp(bike, hat, headAt, chestAt);
+  };
 }
 
 /** Builds the bike. `color` is the army's plastic. */
@@ -283,7 +308,7 @@ export function buildMotorbike(color: number): MotorbikeParts {
     b.add(new THREE.BoxGeometry(0.17, 0.02, 0.34), dark, x, BOOSTER_Y + BOOSTER_RADIUS + 0.01, 0.34);
   }
 
-  addRider(b, skin, kit, black, visor);
+  const dressRider = addRider(bike, b, skin, kit, black, visor);
   b.buildInto(bike);
 
   // ---- twin machine guns, one each side of the fairing ----
@@ -375,5 +400,5 @@ export function buildMotorbike(color: number): MotorbikeParts {
     flames.push(flame);
   }
 
-  return { group, frontWheel, rearWheel, steer, flames, missiles, muzzles };
+  return { group, frontWheel, rearWheel, steer, flames, missiles, muzzles, dressRider };
 }

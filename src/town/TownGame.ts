@@ -1,3 +1,4 @@
+import { award } from '../core/medals';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { initPhysics, createWorld } from '../physics/PhysicsWorld';
@@ -837,7 +838,7 @@ export class TownGame {
 
   private addPlayer2(): void {
     const p = this.player.position;
-    this.player2 = new PlayerSoldier(this.world, p.x + 1.8, p.z, this.player.yaw);
+    this.player2 = new PlayerSoldier(this.world, p.x + 1.8, p.z, this.player.yaw, 1);
     this.player2.teleport(p.x + 1.8, p.z, this.player.yaw, this.ground(p.x + 1.8, p.z) + 0.05);
     this.scene.add(this.player2.root);
     this.cam2 = new ShoulderCam(this.camera2, this.world);
@@ -1223,6 +1224,7 @@ export class TownGame {
       this.buildings.school.raise(this.flag);
       if (this.flag >= 1) {
         this.victoryAt = this.time;
+        award('win-9');
         this.hud.showVictory('Mauricewood Primary is ours! Our flag flies over Penicuik.', '');
         if (document.pointerLockElement) document.exitPointerLock();
         this.sound.music.fanfare();
@@ -1599,15 +1601,7 @@ export class TownGame {
     if (this.victoryAt !== null) input.menu.confirm ||= kbMenu.menu.confirm;
     if (this.hud.paused) {
       this.sound.updateEngine(0, 'chopper', false);
-      this.hud.handleMenu({
-        up: input.menu.up || kbMenu.menu.up || !!input2?.menu.up,
-        down: input.menu.down || kbMenu.menu.down || !!input2?.menu.down,
-        left: input.menu.left || kbMenu.menu.left || !!input2?.menu.left,
-        right: input.menu.right || kbMenu.menu.right || !!input2?.menu.right,
-        confirm: input.menu.confirm || kbMenu.menu.confirm || !!input2?.menu.confirm,
-        back: input.menu.back || kbMenu.menu.back || !!input2?.menu.back,
-        options: input.menu.options || kbMenu.menu.options || !!input2?.menu.options,
-      });
+      this.hud.handleMenu(input.menu, input2?.menu, kbMenu.menu, p2Index === -1);
       if ((input.mapTogglePressed || input2?.mapTogglePressed) && this.hud.paused) this.hud.toggleBigMap();
       this.hud.update(this.hudState(input));
       if (input2 && this.player2) this.withPlayer2(() => this.hud2.update(this.hudState(input2)));

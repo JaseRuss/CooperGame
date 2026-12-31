@@ -189,7 +189,7 @@ function quiver(): THREE.BufferGeometry[] {
 // ---------- heads ----------
 
 /** A great helm: a flat-topped steel pot, riveted, with a cross on its face that has the slits for his eyes in it. */
-function greatHelm(): THREE.BufferGeometry[] {
+export function greatHelm(): THREE.BufferGeometry[] {
   const rings: Ring[] = [
     [v3(0, -0.175, -0.004), 0.112, 0.132], [v3(0, -0.12, -0.004), 0.124, 0.146], [v3(0, -0.02, 0), 0.129, 0.15], [v3(0, 0.05, 0), 0.128, 0.149],
     [v3(0, 0.128, 0.004), 0.113, 0.132], [v3(0, 0.143, 0.004), 0.104, 0.122],

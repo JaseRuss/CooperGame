@@ -1,3 +1,5 @@
+import { award } from '../core/medals';
+import { changeProfile, profile } from '../core/Profile';
 import * as THREE from 'three';
 import { InputManager, type InputState } from '../input/InputManager';
 import { HUD, type HUDState, type PrisonHUD } from '../ui/HUD';
@@ -210,6 +212,7 @@ export class MoonGame {
     for (const m of this.laterRoads) this.scene.add(m);
     this.roadWorks = new RoadWorks(this.scene, this.terrain, this.laterRoads);
     this.wonders = new WonderValley(this.scene, this.terrain, WONDERS);
+    this.wonders.recall(profile().wonders);
     const crystals = this.terrain.buildCrystals([]);
     this.wonders.root.add(crystals);
     // The maze goes up after the tableaux, so its walls keep clear of them.
@@ -222,11 +225,11 @@ export class MoonGame {
     this.effects = new ImpactEffects(this.scene, (x, z) => this.terrain.heightAt(x, z), 0x6e6b67);
     this.base = new MainBase(this.scene, this.terrain);
     this.camps = FACTIONS.map((f, i) => new Camp(this.scene, f, this.terrain, i));
-    this.buggy = new Buggy();
+    this.buggy = new Buggy(0);
     this.buggy.placeAt(START.x, START.z, START.yaw, this.terrain);
     this.scene.add(this.buggy.root);
     if (this.settings.player2Controller !== -2) {
-      this.buggy2 = new Buggy();
+      this.buggy2 = new Buggy(1);
       this.buggy2.placeAt(START.x + 3, START.z, START.yaw, this.terrain);
       this.scene.add(this.buggy2.root);
       this.camFocus2.copy(this.buggy2.pos);
@@ -305,13 +308,14 @@ export class MoonGame {
     if (!this.buggy || !this.terrain) return;
     const enabled = this.settings.player2Controller !== -2;
     if (enabled && !this.buggy2) {
-      this.buggy2 = new Buggy();
+      this.buggy2 = new Buggy(1);
       this.buggy2.placeAt(this.buggy.pos.x + 3, this.buggy.pos.z, this.buggy.yaw, this.terrain);
       this.scene.add(this.buggy2.root);
       this.camFocus2.copy(this.buggy2.pos);
       this.camYaw2 = this.buggy2.yaw;
     } else if (!enabled && this.buggy2) {
       this.scene.remove(this.buggy2.root);
+      this.buggy2.retire();
       this.buggy2 = null;
     }
     this.hud.setCoopLayout(!!this.buggy2);
@@ -513,6 +517,7 @@ export class MoonGame {
     const left = this.unbuilt.length;
     if (left === 0) {
       this.victoryAt = this.time;
+      award('win-7');
       this.hud.showVictory('All four armies have their Moon bases! The Green, Red, Tan and Blue armies are home at last.', 'But the road crews have one more surprise…');
       this.sound.music.fanfare();
       this.roadWorksIn = ROADWORKS_DELAY;
@@ -620,14 +625,16 @@ export class MoonGame {
     confetti: (at) => this.effects.confetti(at),
     boom: (at, size) => this.effects.explode(at, size),
     splash: (at, size) => this.effects.splash(at, size),
-    found: (def, count, total) => this.wonderFound(def, count, total),
+    found: (def, count, total, again) => this.wonderFound(def, count, total, again),
   };
 
-  private wonderFound(def: WonderDef, count: number, total: number): void {
+  private wonderFound(def: WonderDef, count: number, total: number, again: boolean): void {
     this.lastFound = def.title;
-    this.hud.showBanner(def.title, `${def.line}  (${count} / ${total})`);
+    this.hud.showBanner(def.title, `${def.line}  (${again ? 'found before' : `${count} / ${total}`})`);
     this.sound.music.stinger();
     this.refreshMap();
+    if (again) return;
+    changeProfile((p) => p.wonders.includes(def.id) || p.wonders.push(def.id));
     if (count === total) {
       this.victoryAt = this.time;
       this.hud.showVictory(`You found all ${total} wonders of the Weird Side! Cooper the explorer!`, 'Keep driving: the Moon is all yours');
@@ -1044,15 +1051,7 @@ export class MoonGame {
     input.menu.confirm ||= kbMenu.menu.confirm;
     if (this.hud.paused) {
       this.sound.updateEngine(0, 'jeep', false);
-      this.hud.handleMenu({
-        up: input.menu.up || kbMenu.menu.up || !!input2?.menu.up,
-        down: input.menu.down || kbMenu.menu.down || !!input2?.menu.down,
-        left: input.menu.left || kbMenu.menu.left || !!input2?.menu.left,
-        right: input.menu.right || kbMenu.menu.right || !!input2?.menu.right,
-        confirm: input.menu.confirm || kbMenu.menu.confirm || !!input2?.menu.confirm,
-        back: input.menu.back || kbMenu.menu.back || !!input2?.menu.back,
-        options: input.menu.options || kbMenu.menu.options || !!input2?.menu.options,
-      });
+      this.hud.handleMenu(input.menu, input2?.menu, kbMenu.menu, p2Index === -1);
       if ((input.mapTogglePressed || input2?.mapTogglePressed) && this.hud.paused) this.hud.toggleBigMap();
       this.hud.update(this.hudState(input));
       if (input2 && this.buggy2) this.withPlayer2(() => this.hud2.update(this.hudState(input2)));

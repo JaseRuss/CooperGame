@@ -9,6 +9,8 @@ import { damp, clamp } from '../utils/math';
 import type { MoonTerrain } from './MoonTerrain';
 import { CHRISTMAS } from '../core/season';
 import { hang, lightString, presents, put } from '../look/festive';
+import { dressAs, dressSpaceman, type Who } from '../look/outfit';
+import { repaint } from '../look/toys';
 
 /**
  * Moon gravity is about a sixth of Earth's (1.6 m/s²). The buggy's is a bit stronger than that so
@@ -161,7 +163,11 @@ export class Buggy {
   private lastVy = 0;
   private readonly tmp = new THREE.Vector2();
 
-  constructor() {
+  /** Call this when it's gone: it stops following the Toy Box. */
+  readonly retire: () => void;
+
+  /** `who` is whose outfit the driver wears, and what plastic the buggy's in (see the Toy Box). */
+  constructor(who: Who = 0) {
     const g = this.root;
     const p = new PartBuilder();
     const frame = plastic(0x4a4e56);
@@ -396,6 +402,11 @@ export class Buggy {
       this.wheels.push({ steer, spin, x: sx * HALF_TRACK, z: sz * HALF_BASE, drop: 0 });
     }
     g.rotation.order = 'YXZ';
+    const parts = [...g.children]; // (and not the crates it carries, which are the colour of whoever they're for)
+    this.retire = dressAs(who, (look) => {
+      for (const part of parts) repaint(part, look.finish);
+      dressSpaceman(driver, 'cheer', look);
+    });
   }
 
   /** The buggy's forward direction on the ground. */

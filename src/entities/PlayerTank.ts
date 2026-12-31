@@ -4,6 +4,8 @@ import { Tank, HULL_HALF_EXTENTS, type ArmorZone } from './Tank';
 import type { InputState } from '../input/InputManager';
 import { PLAYER_MAX_HEALTH, PLAYER_MAX_SPEED, EDGE_LIMIT } from '../core/config';
 import { ARMY_GREEN, plastic, shade } from '../utils/plastic';
+import { dressAs, type Who } from '../look/outfit';
+import { repaint } from '../look/toys';
 import { PartBuilder, tubeZ } from '../utils/modelKit';
 import { buildRocketModel } from '../combat/HomingRocket';
 import { buildMotorbike, BIKE_SCALE, BIKE_WHEEL_RADIUS, type MotorbikeParts } from './MotorbikeModel';
@@ -160,16 +162,21 @@ export class PlayerTank extends Tank {
   /** How far the tank's (and jeep's) gun can dip, put back after flying. */
   private readonly groundPitchMin = this.barrelPitchMin;
   private deckMounted = false;
+  /** The commander, once for each vehicle he rides in. */
+  private readonly crew: THREE.Object3D[] = [];
+  private readonly undress: () => void;
 
   constructor(
     world: RAPIER.World,
     spawnX: number,
     spawnZ: number,
     facingRadians = 0,
+    /** Whose outfit it, and everyone up top, wears (see the Toy Box). */
+    who: Who = 0,
   ) {
     super(world, spawnX, spawnZ, PLAYER_MAX_HEALTH, ARMY_GREEN, facingRadians, 'player');
     this.fasterOnRoads = true;
-    this.addCommander(ARMY_GREEN);
+    this.crew.push(this.addCommander(ARMY_GREEN));
 
     this.rocketRail.position.set(-0.98, 0.62, 0.15);
     this.turretPivot.add(this.rocketRail);
@@ -194,6 +201,16 @@ export class PlayerTank extends Tank {
     this.buildJeepRig();
     this.buildChopperRig();
     this.buildBikeRig();
+    this.undress = dressAs(who, (look) => {
+      repaint(this.root, look.finish);
+      for (const man of this.crew) Tank.dressCommander(man, look.hat);
+      this.bikeParts.dressRider(look.hat);
+    });
+  }
+
+  override dispose(): void {
+    this.undress();
+    super.dispose();
   }
 
   /** The toy sports bike from a changing station (see MotorbikeModel), hidden until it's swapped in. */
@@ -269,6 +286,7 @@ export class PlayerTank extends Tank {
     const gunner = Tank.createCommander(ARMY_GREEN);
     gunner.position.set(0, deckY - this.jeepMount.position.y, 0.55);
     this.jeepMount.add(gunner);
+    this.crew.push(gunner);
 
     this.jeepRig.visible = false;
     this.root.add(this.jeepRig);
@@ -289,6 +307,7 @@ export class PlayerTank extends Tank {
     const gunner = Tank.createCommander(ARMY_GREEN);
     gunner.position.y = -0.9 * gunner.scale.y; // his belt on the seat
     parts.frontSeat.add(gunner);
+    this.crew.push(gunner);
     for (const rail of parts.rails) {
       const missile = buildRocketModel();
       missile.scale.setScalar(0.5);

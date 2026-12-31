@@ -13,6 +13,8 @@ import { RepairBot } from './RepairBot';
 import { createJammedTag, createMuzzleGlob } from '../combat/JamCannon';
 import { CHRISTMAS } from '../core/season';
 import { isReindeer } from '../look/costumes';
+import { under, type Under } from '../look/outfit';
+import { dressUp, type ToyName } from '../look/toys';
 import { antlers, bulbs, garland, hang, lightString, presents, put, redNose, santaHat, strung, v3, wreath } from '../look/festive';
 
 export const HULL_HALF_EXTENTS = { x: 1.15, y: 0.5, z: 1.9 };
@@ -57,6 +59,10 @@ const REGEN_RATE = 1.5;
 const REGEN_DELAY = 10;
 
 /** Shared hull+turret+barrel tank rig: visuals, kinematic movement/collision, health, firing. */
+/** Where a commander's head is, for a hat, and his chest: he's got no pack for what hangs behind to hang over, so it's nearer. */
+const COMMANDER_HEAD = new THREE.Matrix4().makeScale(1.12, 1.12, 1.1).setPosition(0, 1.535, -0.004);
+const COMMANDER_CHEST = new THREE.Matrix4().makeScale(1.08, 1.08, 0.55).setPosition(0, 1.165, 0.02);
+
 /** Stand-in materials marking which shade each part gets; swapped for the army's plastic. */
 const SLOT = { body: new THREE.MeshBasicMaterial(), dark: new THREE.MeshBasicMaterial(), deep: new THREE.MeshBasicMaterial() };
 type TankShapes = Record<'hull' | 'turret' | 'gun', Map<THREE.Material, THREE.BufferGeometry>>;
@@ -402,17 +408,18 @@ export class Tank {
 
   private commander: THREE.Object3D | null = null;
 
-  private static commanderShapes: Map<THREE.Material, THREE.BufferGeometry> | null = null;
+  private static readonly commanderShapes: Partial<Record<Under, Map<THREE.Material, THREE.BufferGeometry>>> = {};
 
   /**
    * Puts a tank commander in the cupola: standing in the open hatch, scanning ahead through a
    * pair of binoculars held up to his eyes. Only the player's side gets one.
    */
-  addCommander(color: number): void {
+  addCommander(color: number): THREE.Object3D {
     const figure = Tank.createCommander(color);
     figure.position.set(0.3, 0.62 - 0.86 * figure.scale.y, 0.2); // down in the hatch to mid-chest, in turret space
     this.turretPivot.add(figure);
     this.commander = figure;
+    return figure;
   }
 
   /** Shows or hides the commander in the hatch (an empty tank, waiting for its crew, has nobody up top). */
@@ -422,20 +429,34 @@ export class Tank {
 
   /** The commander figure (belt at y 0.9 × its scale, facing -Z), in the given army's colours. */
   protected static createCommander(color: number): THREE.Group {
-    Tank.commanderShapes ??= Tank.buildCommander().buildGeometries();
     // Much lighter plastic than the tank so he reads at chase-cam distance; kit in a darker shade.
     const shades = new Map<THREE.Material, THREE.Material>([
       [SLOT.body, plastic(shade(color, 1.55))],
       [SLOT.dark, plastic(shade(color, 0.8))],
     ]);
     const figure = new THREE.Group();
-    for (const [slot, geo] of Tank.commanderShapes) {
+    for (const [slot, geo] of Tank.commanderShape('santa')) {
       const mesh = new THREE.Mesh(geo, shades.get(slot));
       mesh.castShadow = true;
+      mesh.name = slot === SLOT.dark ? 'kit' : 'body';
       figure.add(mesh);
     }
     figure.scale.setScalar(1.1);
     return figure;
+  }
+
+  private static commanderShape(under: Under): Map<THREE.Material, THREE.BufferGeometry> {
+    return (Tank.commanderShapes[CHRISTMAS || under === 'bare' ? under : 'santa'] ??= Tank.buildCommander(under).buildGeometries());
+  }
+
+  /** Puts a hat from the Toy Box on a commander, or his own helmet back. */
+  protected static dressCommander(figure: THREE.Object3D, hat: ToyName | null): void {
+    const shape = Tank.commanderShape(under(hat));
+    for (const mesh of figure.children) {
+      const slot = mesh.name === 'kit' ? SLOT.dark : mesh.name === 'body' ? SLOT.body : null;
+      if (slot) (mesh as THREE.Mesh).geometry = shape.get(slot)!;
+    }
+    dressUp(figure, hat, COMMANDER_HEAD, COMMANDER_CHEST);
   }
 
   /**
@@ -443,7 +464,7 @@ export class Tank {
    * and a cross strap, a ribbed padded helmet with earphones and a throat mic, and both hands
    * holding a pair of binoculars up to his eyes. Kit and binoculars are in the darker slot.
    */
-  private static buildCommander(): PartBuilder {
+  private static buildCommander(under: Under): PartBuilder {
     const skin = SLOT.body;
     const kit = SLOT.dark;
     const p = new PartBuilder();
@@ -468,15 +489,18 @@ export class Tank {
     // Head, chin and ears under a padded tanker's helmet with ribs and earphone cups.
     ball(0.13, v(0, 1.54, -0.01), skin);
     p.add(new THREE.SphereGeometry(0.08, 10, 8), skin, 0, 1.46, -0.06, 0, 0, 0, 1, 0.8, 1); // jaw
-    p.add(new THREE.SphereGeometry(0.155, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), kit, 0, 1.56, 0.01);
-    for (const x of [-0.07, 0, 0.07]) {
-      p.add(new THREE.TorusGeometry(0.15, 0.018, 5, 16, Math.PI), kit, x, 1.56, 0.01, 0, Math.PI / 2, 0); // padded ribs
+    if (under === 'bare') p.add(new THREE.SphereGeometry(0.128, 14, 10), skin, 0, 1.567, 0.012); // only his hair, to go under a hat
+    else {
+      p.add(new THREE.SphereGeometry(0.155, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), kit, 0, 1.56, 0.01);
+      for (const x of [-0.07, 0, 0.07]) {
+        p.add(new THREE.TorusGeometry(0.15, 0.018, 5, 16, Math.PI), kit, x, 1.56, 0.01, 0, Math.PI / 2, 0); // padded ribs
+      }
+      for (const s of [-1, 1]) {
+        p.add(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 12).rotateZ(Math.PI / 2), kit, s * 0.14, 1.53, 0.01); // earphones
+        p.beam(v(s * 0.13, 1.5, 0.01), v(s * 0.06, 1.42, -0.06), 0.02, kit); // chin strap
+      }
     }
-    for (const s of [-1, 1]) {
-      p.add(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 12).rotateZ(Math.PI / 2), kit, s * 0.14, 1.53, 0.01); // earphones
-      p.beam(v(s * 0.13, 1.5, 0.01), v(s * 0.06, 1.42, -0.06), 0.02, kit); // chin strap
-    }
-    if (CHRISTMAS) hang(p, kit, put(santaHat(0.165), 0, 1.64, 0.02, 0.4));
+    if (CHRISTMAS && under === 'santa') hang(p, kit, put(santaHat(0.165), 0, 1.64, 0.02, 0.4));
     p.add(new THREE.BoxGeometry(0.2, 0.04, 0.12), kit, 0, 1.43, -0.02); // throat mic band
     ball(0.03, v(0.06, 1.43, -0.09), kit);
     p.add(new THREE.BoxGeometry(0.045, 0.06, 0.05), skin, 0, 1.49, -0.14); // nose, under the binoculars

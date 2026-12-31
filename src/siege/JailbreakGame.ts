@@ -296,7 +296,7 @@ export class JailbreakGame {
   private syncPlayer2(): void {
     const enabled = this.settings.player2Controller !== -2;
     if (enabled && !this.player2 && this.world && this.player) {
-      this.player2 = new PlayerSoldier(this.world, this.player.position.x + 1.8, this.player.position.z, this.player.yaw);
+      this.player2 = new PlayerSoldier(this.world, this.player.position.x + 1.8, this.player.position.z, this.player.yaw, 1);
       this.scene.add(this.player2.root);
       this.cam2 = new ShoulderCam(this.camera2, this.world);
       this.hud2.setActive(true);
@@ -959,15 +959,7 @@ export class JailbreakGame {
     input.mapTogglePressed ||= kbMenu.mapTogglePressed;
     if (this.hud.paused) {
       this.sound.updateEngine(0, 'chopper', false);
-      this.hud.handleMenu({
-        up: input.menu.up || kbMenu.menu.up || (input2?.menu.up ?? false),
-        down: input.menu.down || kbMenu.menu.down || (input2?.menu.down ?? false),
-        left: input.menu.left || kbMenu.menu.left || (input2?.menu.left ?? false),
-        right: input.menu.right || kbMenu.menu.right || (input2?.menu.right ?? false),
-        confirm: input.menu.confirm || kbMenu.menu.confirm || (input2?.menu.confirm ?? false),
-        back: input.menu.back || kbMenu.menu.back || (input2?.menu.back ?? false),
-        options: input.menu.options || kbMenu.menu.options || (input2?.menu.options ?? false),
-      });
+      this.hud.handleMenu(input.menu, input2?.menu, kbMenu.menu, p2Index === -1);
       if ((input.mapTogglePressed || input2?.mapTogglePressed) && this.hud.paused) this.hud.toggleBigMap();
       this.hud.update(this.hudState(input));
       this.updateSecondHud(input2);

@@ -1,3 +1,4 @@
+import { award } from '../core/medals';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { initPhysics, createWorld } from '../physics/PhysicsWorld';
@@ -438,18 +439,20 @@ export class PrisonGame {
     const enabled = this.settings.player2Controller !== -2;
     if (enabled && !this.player2 && this.player) {
       const start = this.stage === 'raft' ? this.raft.position : this.player.position;
-      this.player2 = new PlayerSoldier(this.world, start.x + 1.6, start.z, this.player.yaw);
+      this.player2 = new PlayerSoldier(this.world, start.x + 1.6, start.z, this.player.yaw, 1);
       this.scene.add(this.player2.root);
       this.cam2 = new ShoulderCam(this.camera2, this.world);
       if (this.stage === 'raft') {
         this.player2.setVisible(false);
         this.player2.collider.setEnabled(false);
+        this.seatCrew();
       }
       this.hud2.setActive(true);
     } else if (!enabled && this.player2) {
       this.scene.remove(this.player2.root);
       this.player2.dispose();
       this.player2 = null;
+      if (this.stage === 'raft') this.seatCrew();
       this.hud2.setActive(false);
     }
     this.splitDivider.style.display = this.player2 ? 'block' : 'none';
@@ -903,6 +906,11 @@ export class PrisonGame {
     }
   }
 
+  /** Everyone into the raft: both players, and whichever buddies they freed. */
+  private seatCrew(): void {
+    this.raft.setCrew(this.player2 ? 2 : 1, this.followers.buddiesFreed.map((b) => this.settings.buddyNames[b]), this.settings.nameTags);
+  }
+
   /** The gear's all together at the end of the jetty: blow up the raft, and the squad climbs aboard. */
   private startRaft(): void {
     const layout = this.facility.layout;
@@ -918,9 +926,8 @@ export class PrisonGame {
     this.raft.setPressure(1);
     this.raftCheckpoint = { x: layout.launch.x, z: RAFT_START_Z, yaw: 0 };
     this.stats.startedAt = this.time;
-    const names = this.followers.buddiesFreed.map((b) => this.settings.buddyNames[b]);
     this.followers.board(this.squadWorld);
-    this.raft.setCrew(names, this.settings.nameTags);
+    this.seatCrew();
     this.raft.place(layout.launch.x, RAFT_START_Z, 0);
     this.raft.inflate(0);
     this.raft.setVisible(true);
@@ -1107,6 +1114,8 @@ export class PrisonGame {
     const crew = names.length ? `${[...names, 'you'].slice(0, -1).join(', ')} and you` : 'You';
     const alarms = this.stats.alarms + this.stats.helicopterAlarms;
     const rating = this.stealthRating();
+    award('win-5');
+    if (rating.grade === 'S') award('ghost');
     this.hud.showEnding(
       true,
       'MISSION ACCOMPLISHED!',
@@ -1651,16 +1660,7 @@ export class PrisonGame {
     const kbMenu = this.input.keyboardMenu();
     input.mapTogglePressed ||= kbMenu.mapTogglePressed;
     if (this.hud.paused) {
-      const menu = {
-        up: input.menu.up || kbMenu.menu.up || (p2Input?.menu.up ?? false),
-        down: input.menu.down || kbMenu.menu.down || (p2Input?.menu.down ?? false),
-        left: input.menu.left || kbMenu.menu.left || (p2Input?.menu.left ?? false),
-        right: input.menu.right || kbMenu.menu.right || (p2Input?.menu.right ?? false),
-        confirm: input.menu.confirm || kbMenu.menu.confirm || (p2Input?.menu.confirm ?? false),
-        back: input.menu.back || kbMenu.menu.back || (p2Input?.menu.back ?? false),
-        options: input.menu.options || kbMenu.menu.options || (p2Input?.menu.options ?? false),
-      };
-      this.hud.handleMenu(menu);
+      this.hud.handleMenu(input.menu, p2Input?.menu, kbMenu.menu, p2Index === -1);
       if ((input.mapTogglePressed || p2Input?.mapTogglePressed) && this.hud.paused) this.hud.toggleBigMap();
       this.hud.update(this.hudState(input));
       this.updateSecondHUD(p2Input);

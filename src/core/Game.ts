@@ -1,3 +1,4 @@
+import { award } from './medals';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { initPhysics, createWorld } from '../physics/PhysicsWorld';
@@ -1091,7 +1092,7 @@ export class Game {
     this.hud.setCoopLayout(enabled);
     if (enabled && !this.player2) {
       const offset = new THREE.Vector3(5, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.player.yaw);
-      this.player2 = new PlayerTank(this.world, this.player.position.x + offset.x, this.player.position.z + offset.z, this.player.yaw);
+      this.player2 = new PlayerTank(this.world, this.player.position.x + offset.x, this.player.position.z + offset.z, this.player.yaw, 1);
       this.player2.driveStyle = this.settings.driveStyle;
       this.scene.add(this.player2.root);
       this.hitRegistry.register(this.player2.physicsCollider, { kind: 'tank', tank: this.player2 });
@@ -2240,6 +2241,7 @@ export class Game {
     this.fortress.update(dt);
     if (!this.fortressAnnounced && this.fortress.isDestroyed) {
       this.fortressAnnounced = true;
+      if (!ZOMBIES) award(`win-${MISSION}`);
       this.troops.blast(this.fortress.center, 150, 'player'); // the last defenders scatter
       const message: Record<Mission, string> = {
         1: 'The Fortress has fallen in the night raid and every enemy base is yours. The toy box is saved!',
@@ -2783,6 +2785,7 @@ export class Game {
     this.hud.setFade(Math.max(0, 1 - e.timer / 1.5));
     if (!e.words && e.timer > 2) {
       e.words = true;
+      award('win-4');
       const clock = `${Math.floor(this.survived / 60)}:${String(Math.floor(this.survived % 60)).padStart(2, '0')}`;
       this.hud.showEnding(true, 'MISSION ACCOMPLISHED!', `Everyone made it to the Moon base! You held the Fortress for ${clock} and knocked over ${this.finalDowned} zombies.`);
       this.sound.music.fanfare();
@@ -3147,15 +3150,7 @@ export class Game {
 
     // Full map doubles as the pause screen: nothing moves while it's open.
     if (this.hud.paused) {
-      this.hud.handleMenu({
-        up: rawInput.menu.up || kbMenu.menu.up || (player2Input?.menu.up ?? false),
-        down: rawInput.menu.down || kbMenu.menu.down || (player2Input?.menu.down ?? false),
-        left: rawInput.menu.left || kbMenu.menu.left || (player2Input?.menu.left ?? false),
-        right: rawInput.menu.right || kbMenu.menu.right || (player2Input?.menu.right ?? false),
-        confirm: rawInput.menu.confirm || kbMenu.menu.confirm || (player2Input?.menu.confirm ?? false),
-        back: rawInput.menu.back || kbMenu.menu.back || (player2Input?.menu.back ?? false),
-        options: rawInput.menu.options || kbMenu.menu.options || (player2Input?.menu.options ?? false),
-      });
+      this.hud.handleMenu(rawInput.menu, player2Input?.menu, kbMenu.menu, p2Index === -1);
       if ((rawInput.mapTogglePressed || player2Input?.mapTogglePressed) && this.hud.paused) this.hud.toggleBigMap();
       this.sound.updateEngine(0, this.player.vehicle, false);
       this.hud.update(this.hudState(rawInput, false, { screen: null, range: null, target: 'none' }, null));
@@ -3587,6 +3582,8 @@ export class Game {
       this.siegeWarning = 6;
     }
     if (insideBase && !besieged) this.player.heal(BASE_HEAL_RATE * dt);
+    // Each family has a hat for whoever calls in on them, in either tank.
+    for (const { position } of this.allPlayers()) if (isInsideBase(position)) award(`base-${nearestFriendlyBase(position.x, position.z).keepsake}`);
     if (this.player2) {
       const p2Home = nearestFriendlyBase(this.player2.position.x, this.player2.position.z);
       if (this.atHome(this.player2.position) && !(this.warfront?.isBesieged(p2Home) ?? false)) this.player2.heal(BASE_HEAL_RATE * dt);

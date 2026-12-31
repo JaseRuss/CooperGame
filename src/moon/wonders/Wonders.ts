@@ -13,8 +13,8 @@ export interface WonderFx {
   confetti(at: THREE.Vector3): void;
   boom(at: THREE.Vector3, size: number): void;
   splash(at: THREE.Vector3, size: number): void;
-  /** A tableau has just been found (`count` of `total` so far). */
-  found(def: WonderDef, count: number, total: number): void;
+  /** A tableau has just been found (`count` of `total` so far). `again`: it was found on an earlier visit. */
+  found(def: WonderDef, count: number, total: number, again: boolean): void;
 }
 
 interface Entry {
@@ -22,6 +22,8 @@ interface Entry {
   group: THREE.Group;
   anim: WonderAnim | null;
   found: boolean;
+  /** Come across on this visit. */
+  visited: boolean;
   /** Handed to its animation each frame (made once; its numbers are refreshed). */
   ctx: WonderCtx | null;
 }
@@ -138,8 +140,13 @@ export class WonderValley {
         rng: mulberry32(9100 + i * 37),
       };
       const anim = def.build(group, tools) ?? null;
-      this.entries.push({ def, group, anim, found: false, ctx: null });
+      this.entries.push({ def, group, anim, found: false, visited: false, ctx: null });
     });
+  }
+
+  /** Marks the ones found on earlier visits (see `Profile`). */
+  recall(ids: readonly string[]): void {
+    for (const e of this.entries) if (ids.includes(e.def.id)) e.found = true;
   }
 
   get total(): number {
@@ -196,12 +203,13 @@ export class WonderValley {
     if (!this.open) return;
     this.gadgets(dt, buggies, fx);
     for (const e of this.entries) {
-      if (e.found) continue;
+      if (e.visited) continue;
       const d = Math.min(...buggies.map((buggy) => Math.hypot(e.group.position.x - buggy.pos.x, e.group.position.z - buggy.pos.z)));
       if (d > (e.def.find ?? e.def.r + 24)) continue;
-      e.found = true;
+      const again = e.found;
+      e.visited = e.found = true;
       fx.confetti(e.group.position.clone().setY(e.group.position.y + 8));
-      fx.found(e.def, this.foundCount, this.total);
+      fx.found(e.def, this.foundCount, this.total, again);
     }
   }
 

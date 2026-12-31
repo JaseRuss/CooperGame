@@ -1,3 +1,4 @@
+import { award } from '../core/medals';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { initPhysics, createWorld } from '../physics/PhysicsWorld';
@@ -362,7 +363,7 @@ export class JungleGame {
     this.scene.add(this.player.root);
     this.cam = new ShoulderCam(this.camera, this.world);
     if (this.settings.player2Controller !== -2) {
-      this.player2 = new PlayerSoldier(this.world, START.x + 1.8, START.z, START.yaw);
+      this.player2 = new PlayerSoldier(this.world, START.x + 1.8, START.z, START.yaw, 1);
       this.scene.add(this.player2.root);
       this.cam2 = new ShoulderCam(this.camera2, this.world);
     }
@@ -446,7 +447,7 @@ export class JungleGame {
     if (!this.player || !this.world) return;
     const enabled = this.settings.player2Controller !== -2;
     if (enabled && !this.player2) {
-      this.player2 = new PlayerSoldier(this.world, this.player.position.x + 1.8, this.player.position.z, this.player.yaw);
+      this.player2 = new PlayerSoldier(this.world, this.player.position.x + 1.8, this.player.position.z, this.player.yaw, 1);
       this.scene.add(this.player2.root);
       this.cam2 = new ShoulderCam(this.camera2, this.world);
     } else if (!enabled && this.player2) {
@@ -783,6 +784,7 @@ export class JungleGame {
     this.sound.music.stinger();
     if (left === 0) {
       this.victoryAt = this.time;
+      award('win-2');
       this.hud.showVictory('The jungle is ours! All three ammunition dumps are gone.', 'Starting the next mission shortly…');
       this.sound.music.fanfare();
     } else {
@@ -1321,15 +1323,7 @@ export class JungleGame {
     input.mapTogglePressed ||= kbMenu.mapTogglePressed;
     if (this.hud.paused) {
       this.sound.updateEngine(0, 'chopper', false);
-      this.hud.handleMenu({
-        up: input.menu.up || kbMenu.menu.up || !!input2?.menu.up,
-        down: input.menu.down || kbMenu.menu.down || !!input2?.menu.down,
-        left: input.menu.left || kbMenu.menu.left || !!input2?.menu.left,
-        right: input.menu.right || kbMenu.menu.right || !!input2?.menu.right,
-        confirm: input.menu.confirm || kbMenu.menu.confirm || !!input2?.menu.confirm,
-        back: input.menu.back || kbMenu.menu.back || !!input2?.menu.back,
-        options: input.menu.options || kbMenu.menu.options || !!input2?.menu.options,
-      });
+      this.hud.handleMenu(input.menu, input2?.menu, kbMenu.menu, p2Index === -1);
       if ((input.mapTogglePressed || input2?.mapTogglePressed) && this.hud.paused) this.hud.toggleBigMap();
       this.hud.update(this.hudState(input));
       if (input2 && this.player2) this.withPlayer2(() => this.hud2.update(this.hudState(input2)));
