@@ -569,16 +569,17 @@ export function footballFan(home = 0x15171b, away = 0xf6f6f2): Toy {
 export function tinHat(): Toy {
   const steel = 0x5d6044;
   const rows: Row[] = [
-    [0.052, 0.11, 0.128], [0.046, 0.15, 0.165], [0.038, 0.185, 0.199], [0.0375, 0.1915, 0.2055], [0.043, 0.193, 0.207], [0.048, 0.1905, 0.2045], [0.0475, 0.186, 0.2], [0.056, 0.164, 0.179],
-    [0.066, 0.15, 0.167], [0.083, 0.141, 0.159], [0.108, 0.13, 0.148], [0.132, 0.112, 0.128], [0.15, 0.086, 0.099], [0.161, 0.055, 0.063], [0.166, 0.024, 0.027],
+    [0.052, 0.11, 0.128], [0.046, 0.15, 0.165], [0.038, 0.185, 0.199], [0.0375, 0.1915, 0.2055], [0.043, 0.193, 0.207], [0.048, 0.1905, 0.2045], [0.0475, 0.186, 0.2], [0.052, 0.166, 0.182],
+    // A deep round bowl with steep sides, seven tenths as wide as the brim.
+    [0.058, 0.15, 0.168], [0.068, 0.14, 0.158], [0.09, 0.136, 0.154], [0.116, 0.128, 0.146], [0.141, 0.113, 0.129], [0.162, 0.09, 0.103], [0.178, 0.06, 0.069], [0.187, 0.03, 0.034],
   ];
   const bowl = wrap(40, rows.length, (a, i) => {
     const [y, w, d] = rows[i];
     const wide = THREE.MathUtils.clamp((w - 0.145) / 0.045, 0, 1);
     return round(a, [y - 0.02 * wide * Math.sin(a) ** 2, w, d]); // the brim's bent down at the sides
-  }, v3(0, 0.167, 0.014));
+  }, v3(0, 0.19, 0.014));
   const leather = 0x5a3a20;
-  const parts = [dyed(bowl, steel), dyed(ball(0.009, v3(0, 0.167, 0.014), 1, 0.5, 1, 7), 0x8a7a4a)];
+  const parts = [dyed(bowl, steel), dyed(ball(0.009, v3(0, 0.19, 0.014), 1, 0.5, 1, 7), 0x8a7a4a)];
   // The strap, under his chin and up over the brim on each side.
   const strap: Ring[] = [];
   for (let i = 0; i <= 16; i++) {
@@ -691,16 +692,17 @@ export function tartanBunnet(): Toy {
   });
   const rows: Row[] = [
     [0.05, 0.116, 0.134], [0.034, 0.124, 0.142], [0.04, 0.13, 0.148], [0.078, 0.133, 0.151], [0.084, 0.15, 0.166], [0.088, 0.186, 0.196], [0.098, 0.21, 0.218], [0.113, 0.219, 0.227],
-    [0.13, 0.213, 0.221], [0.146, 0.186, 0.194], [0.156, 0.146, 0.154], [0.161, 0.1, 0.106], [0.162, 0.05, 0.053],
+    [0.136, 0.214, 0.222], [0.158, 0.194, 0.202], [0.176, 0.162, 0.17], [0.185, 0.122, 0.128], [0.186, 0.08, 0.085], [0.18, 0.042, 0.045],
   ];
-  const cloth = wrap(48, rows.length, (a, i) => {
+  const cloth = wrap(72, rows.length, (a, i) => {
     const [y, w, d] = rows[i];
-    // Six segments, gathered in to the band, and it hangs over on his left.
+    // Gathered into nine deep pleats that run in to the toorie, and it hangs over on his left.
+    const crease = (1 - Math.abs(Math.sin(a * 4.5))) ** 2.2;
     const wide = THREE.MathUtils.clamp((w - 0.13) / 0.08, 0, 1);
-    const pucker = 1 + 0.018 * wide * Math.cos(a * 12) * (i < 7 ? 1 : 0.35);
+    const pucker = 1 - 0.055 * wide * crease;
     const sag = 0.052 * wide * Math.max(0, -Math.sin(a)) ** 1.4 + 0.012 * wide * Math.max(0, -Math.cos(a));
-    return round(a, [y - sag, w * pucker, d * pucker]);
-  }, v3(0, 0.16, 0.014));
+    return round(a, [y - sag - (i > 7 ? 0.022 * crease * Math.min(1, w / 0.12) : 0), w * pucker, d * pucker]);
+  }, v3(0, 0.176, 0.014));
   // The wig: a mop of curls, open round his face, over a darker lining so that you can't see through it.
   const ginger = [0xd8621a, 0xe67824, 0xc8550f, 0xdf6a1c];
   const open = 0.9;
@@ -725,7 +727,7 @@ export function tartanBunnet(): Toy {
     }
     hair.push(dyed(sweep(rings, 5, v3(Math.cos(a), 0, Math.sin(a)), [0.3, 0.6]), ginger[(i * 7) % 4]));
   }
-  const toorie = pompom(0.046, v3(-0.006, 0.192, 0.014), [0xc8161c, 0xd8262a], 40);
+  const toorie = pompom(0.046, v3(-0.006, 0.208, 0.014), [0xc8161c, 0xd8262a], 40);
   const head = group(mesh([patterned(cloth, 6.5, 0.16, 0.3)], tartan), mesh([toorie], WOOLLY), mesh(hair, HAIR));
   return { head };
 }

@@ -107,8 +107,8 @@ Thrown out:
 | A dinosaur hood by itself | A green lump on a green man from behind. The tail is what says dinosaur |
 | A plain gas mask | A black ball from behind, so the canister's on his back |
 
-No photo was found of a tin hat, a bar scarf, hearts on springs, or a bunnet with the hair sewn in. The
-tin hat was made from written measurements; the others from photos of their parts, or from memory.
+No photo was found of a bar scarf, hearts on springs, or a bunnet with the hair sewn in, so those are from
+photos of their parts, or from memory. The scarf and the hair are the ones to have a second look at.
 
 **To use them:** `dressUp(figure, toy)` puts one on, and again whenever the pose changes. Except for the hearts
 (`overHelmet`), he has to be bare-headed underneath: `standingFigure('rifle', false, 'cap')`, and the same
