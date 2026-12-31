@@ -919,10 +919,10 @@ export function kneelingFigure(suit = false, hat: Hat = 'helmet', kind: Arms = '
 }
 
 /** Charging: leaning into it, up on the toe of his back foot, bayonet fixed. */
-export function chargingFigure(): THREE.BufferGeometry {
+export function chargingFigure(hat: Hat = 'helmet'): THREE.BufferGeometry {
   const hips = v3(0, HIPS[0] - 0.03, 0);
   const y = hips.y - 0.05;
-  const stance: Stance = { hips, twist: 0.12, lean: 0.24 };
+  const stance: Stance = { hips, hat, twist: 0.12, lean: 0.24 };
   return cast([
     stand(0.3, 0.56, 0.04),
     ...leg(v3(-HIP, y, -0.02), v3(-0.13, 0.57, -0.33), v3(-0.13, 0.13, -0.29), 0.05),

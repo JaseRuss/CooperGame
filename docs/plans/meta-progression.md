@@ -1,6 +1,7 @@
 # Plan: the Toy Box (progress across the whole game)
 
-Status: proposed, nothing built. The choices for the owner are at the end.
+Status: proposed. The hats and finishes are modelled (`src/look/toys.ts`), but nothing in the game uses them
+yet. The choices for the owner are at the end.
 
 ## In one paragraph
 
@@ -24,7 +25,7 @@ and motorbike, on the raft and in the Moon buggy. Toys only change how you look.
 | Need | Today |
 | --- | --- |
 | A record of what's been won | **None.** Only options are saved (`Settings.ts`). `SiegeSave.ts` lasts until the tab closes. Winning a level is forgotten, and so are the Moon's 40 wonders (`Wonders.ts` keeps `found` in memory) |
-| Hats on a soldier in any pose | Done: `wear(item, headOf(geometry))`. Tested with rough hats: they sit right standing, charging, throwing and kneeling |
+| Hats on a soldier in any pose | Done: `dressUp(figure, toy)` in `toys.ts`. They sit right standing, charging, throwing and kneeling |
 | Other colours | `Tank`, the jeep, chopper and motorbike builders take a colour. `PlayerSoldier`, `PlayerTank`, `Raft` and `Buggy` have `ARMY_GREEN` written in |
 | Other bodies | `suit` in `armyMen.ts` already swaps the trunk and legs for a space suit and keeps the pose. The knights use the same skeleton (`SHOULDER`, `posture`, `headAt`) |
 | Telling players apart | Player 1 and player 2 are the same model in the same green |
@@ -54,40 +55,78 @@ is needed for helicopters and dragons (`removeEnemy`), critical hits and family 
 ## Toys
 
 **Hats from the family.** Drive into a family base for the first time and they give you a hat to match
-the monument outside (`Keepsake`): Cooper's gold star, Mum's hearts, Dad's chef's hat, Innes'
-dinosaur hood, Granny's bobble hat, Grandpa's golf cap, Auntie Claire's cupcake, Uncle Steven's
-football scarf and hat. These are the quick early ones, but Level 1 has no family base, so firing the
-big gun for the first time (you start beside it) wins a tin hat.
+the monument outside (`Keepsake`). These are the quick early ones, but Level 1 has no family base, so
+firing the big gun for the first time (you start beside it) wins the tin hat.
+
+| From | Toy | In `toys.ts` |
+| --- | --- | --- |
+| Cooper | A gold crown with jewels | `crown` |
+| Mum | Hearts on springs, over his helmet | `heartBoppers` |
+| Dad | A tall chef's hat | `chefsHat` |
+| Innes | A T. rex, hood and tail | `dinosaurHood` |
+| Granny | A knitted bobble hat | `bobbleHat` |
+| Grandpa | A tweed flat cap with a golf tee tucked in it | `flatCap` |
+| Auntie Claire | A cupcake | `cupcake` |
+| Uncle Steven | Half a football and a bar scarf | `footballFan(home, away)`, black and white until we know his team |
+| The big gun | A tin hat | `tinHat` |
 
 **One for winning each level.**
 
-| Level | Toy |
-| --- | --- |
-| Trench Jungle | Gas mask |
-| Day to Night | Night-raid black plastic |
-| Jungle Strike | Jungle camouflage |
-| Castle Siege | **Knight** figure |
-| Zombie Attack | **Astronaut** figure |
-| Prison Break | The jailer's tall hat (already modelled) |
-| Under Siege | Tam o' shanter |
-| Moon Buggy | Alien antennae |
-| Penicuik | School cap |
+| Level | Toy | In `toys.ts` |
+| --- | --- | --- |
+| Trench Jungle | Gas mask, with its hose and canister | `gasMask` |
+| Day to Night | Night-raid black plastic | `castIn(figure, 'black')` |
+| Jungle Strike | Jungle camouflage | `castIn(figure, 'camouflage')` |
+| Castle Siege | **Knight** figure | |
+| Zombie Attack | **Astronaut** figure | |
+| Prison Break | The jailer's tall hat (already modelled) | |
+| Under Siege | A tartan bunnet with ginger hair | `tartanBunnet` |
+| Moon Buggy | A flying saucer, with its pilot | `saucer` |
+| Penicuik | A mortarboard | `mortarboard` |
 
 **The hard ones.** Stealth rating S: see-through plastic, "the Ghost". All 40 wonders: a **robot**
 figure, after Claude the repair bot. All 27 medals: solid gold, tank and all.
 
 **In between.** A new plastic colour at 3, 6, 10, 15 and 20 medals, so any medal gets you nearer to something.
 
+### How the hats were judged
+
+You see your own man from behind, 4 m away, and the other player at 10 to 20 m. So a toy has to be
+recognised **from behind**, by its outline first. Each was made from photos of the real thing, then
+looked at close up, from the game's camera, at 14 m, standing, charging, kneeling and throwing.
+
+Thrown out:
+
+| Idea | Why |
+| --- | --- |
+| Gold star or general's cap (Cooper) | On Level 1 a peaked cap means "enemy officer: shoot him" |
+| Alien antennae (Moon) | The same joke as Mum's hearts |
+| School cap (Penicuik) | A skullcap from behind |
+| Triceratops hood (Innes) | The monument's a T. rex |
+| Golf ball on a tee on top (Grandpa) | Looked like a map pin |
+| A dinosaur hood by itself | A green lump on a green man from behind. The tail is what says dinosaur |
+| A plain gas mask | A black ball from behind, so the canister's on his back |
+
+No photo was found of a tin hat, a bar scarf, hearts on springs, or a bunnet with the hair sewn in. The
+tin hat was made from written measurements; the others from photos of their parts, or from memory.
+
+**To use them:** `dressUp(figure, toy)` puts one on, and again whenever the pose changes. Except for the hearts
+(`overHelmet`), he has to be bare-headed underneath: `standingFigure('rifle', false, 'cap')`, and the same
+for `kneelingFigure` and `chargingFigure`. They're 1,500 to 10,000 triangles, fine for two players and not for a
+crowd. No hat covers the wearer's own crosshair, but the dinosaur's tail sticks out half a metre behind his pack and will go through a wall
+he backs up to.
+
 ## Colours: the trap
 
 The game tells you who to shoot by colour. Rendered next to the enemy:
 
-- **Gold plastic looks like the tan army.** Real metal gold doesn't, but on Low graphics it's
-  nearly black, as there's nothing to reflect. So gold has to be metal, with a drawn-in sky on Low
-  (as `plainSkyInGlass` does for glass).
-- **Pale glow-in-the-dark plastic is what the zombies are made of.** Leave it out.
+- **Gold plastic looks like the tan army, and all-metal gold goes brown under a lamp,** as there's nothing to
+  reflect. `goldPlastic` is in between, with a drawn-in sky on Low. It's clearly not tan at 14 m by day; look
+  again in the trench's mist.
+- **Pale green is what the zombies are made of.** So no glow-in-the-dark, and the see-through plastic is a deep green.
+- **Black needs to be dark grey**, or he's a hole in the picture at night.
 - Nothing near tan or blue at all. Red is an ally's colour, so leave that to them too.
-- Pink, black, see-through green and camouflage all read clearly. Orange does too, but check it at dusk.
+- Pink and camouflage read clearly. Orange does too, but check it at dusk.
 
 Friendly fire does no harm, so a bad colour isn't unfair, only confusing, which matters most in
 the trench's mist and in two-player games. `toys.ts` should refuse, in development, any colour too close to
@@ -145,8 +184,8 @@ on the Steam Machine early.
 which would be overwritten by the next "base destroyed". The Levels page shows three medals a level.
 
 **Christmas:** the Santa hat is moulded into the figure (`costume`), so a chosen hat pokes through it. If
-a hat's been chosen, use the plain figure. Finishes that aren't `plastic` must be `paintable`, or the
-Santa hat comes out the colour of the man. It's over on 1 January 2027, but it'll be back.
+a hat's been chosen, use the plain bare-headed figure. The finishes in `toys.ts` leave the Santa hat red; a new
+one must too (`finished`). It's over on 1 January 2027, but it'll be back.
 
 ## Order of work
 
@@ -170,14 +209,16 @@ shoulder. An old save must still load. `npm run build`.
 
 ## Worth knowing
 
-- **Saves stay on one computer, in one browser.** The Linux app keeps separate saves for its live and
-  offline copies, so playing without a connection will show a different Toy Box. The save code in
-  step 5 is the way round it. If Cooper plays on more than one machine, move it up to step 2.
+- **Saves stay on one computer, in one browser.** That's all right: Cooper mostly plays on one. But
+  the Linux app keeps separate saves for its live and offline copies, so playing without a connection will
+  show a different Toy Box. The save code in step 5 is the way round it.
 - **Levels already beaten don't count,** as nothing was recorded.
 
 ## For the owner to decide
 
 1. Looks only, and no levels locked? (Recommended.)
 2. One shared Toy Box with an outfit each? (Recommended. The other way is a separate collection for each player.)
-3. Does Cooper play on more than one computer? If so, the save code comes sooner.
-4. Which toys? The lists above are a starting point. Cooper designed Level 1, so let him choose.
+3. What are Uncle Steven's team colours?
+4. Which toys? Cooper designed Level 1, so let him choose.
+
+Decided: Cooper mostly plays on one computer, so the save code stays in step 5.
